@@ -110,12 +110,12 @@ export const Navbar = ({
         <div className="flex items-center justify-between h-14 sm:h-16">
           {/* Left: Brand Logo & Title (Side Menu Removed across all roles) */}
           <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
-            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden ring-2 ring-[#0E7C86]/60 dark:ring-teal-400/60 shadow-sm shrink-0 bg-white relative">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl overflow-hidden ring-2 ring-[#0E7C86]/60 dark:ring-teal-400/60 shadow-sm shrink-0 bg-white relative p-0.5 flex items-center justify-center">
               <img
-                src="/amu-crest-square.png"
-                alt="Majlis Umariyya Wafy College"
-                className="w-full h-full object-cover"
-                onError={(e) => { e.currentTarget.src = '/college-campus.jpg'; }}
+                src="/musf-official-emblem.png"
+                alt="MUSF Official Emblem"
+                className="w-full h-full object-contain"
+                onError={(e) => { e.currentTarget.src = '/musf-logo-source.jpg'; }}
               />
             </div>
 

@@ -33,12 +33,12 @@ export const Header = ({ currentView, setCurrentView, isDark, setIsDark, deferre
           {/* Brand & College Crest */}
           <div className="flex items-center gap-3 cursor-pointer" onClick={() => setCurrentView('scoreboard')}>
             {/* Official College Crest */}
-            <div className="w-11 h-11 rounded-2xl overflow-hidden border-2 border-amber-400/90 flex items-center justify-center shadow-md shadow-emerald-950/20 shrink-0 bg-white">
+            <div className="w-11 h-11 rounded-2xl overflow-hidden border-2 border-amber-400/90 flex items-center justify-center shadow-md shadow-emerald-950/20 shrink-0 bg-white p-0.5">
               <img
-                src="/amu-crest-square.png"
-                alt="Majlis Umariyya Wafy College"
-                className="w-full h-full object-cover"
-                onError={(e) => { e.currentTarget.src = '/college-campus.jpg'; }}
+                src="/musf-official-emblem.png"
+                alt="MUSF Official Emblem"
+                className="w-full h-full object-contain"
+                onError={(e) => { e.currentTarget.src = '/musf-logo-source.jpg'; }}
               />
             </div>
 

@@ -96,36 +96,39 @@ export const LoginPage = ({ isDark, setIsDark }) => {
       {/* 1. DEDICATED MOBILE FULL-SCREEN BACKGROUND (Reference: Image Mockup)      */}
       {/* ========================================================================= */}
       <div className="fixed inset-0 z-0 md:hidden overflow-hidden pointer-events-none select-none">
-        {/* Full-bleed College Campus Photograph */}
+        {/* Full-bleed College Campus Photograph with rich color contrast */}
         <img
           src="/majlis-college-building.jpg"
           alt="Majlis Umariyya Wafy College Campus"
-          className="w-full h-full object-cover object-[center_20%]"
+          className="w-full h-full object-cover object-[center_20%] saturate-[1.28] contrast-[1.10] brightness-[1.02]"
         />
 
-        {/* Soft Blue Atmospheric Tint Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#BEE1FD]/85 via-[#D3E8FC]/70 to-[#A7D2F8]/90 dark:from-[#071322]/88 dark:via-[#091A2E]/82 dark:to-[#06101D]/92 backdrop-blur-[0.5px]" />
+        {/* Soft Blue Atmospheric Tint Overlay - keeping building colors & sky vivid */}
+        <div className="absolute inset-0 bg-gradient-to-b from-[#4A99F7]/38 via-[#78B7FA]/22 to-[#9CCBF8]/40 dark:from-[#071322]/88 dark:via-[#091A2E]/82 dark:to-[#06101D]/92" />
 
-        {/* Soft Blue Organic Curve Wave Top Left */}
+        {/* Soft Sky Light Radial Glow behind watermark */}
+        <div className="absolute top-[5%] left-1/2 -translate-x-1/2 w-80 h-80 rounded-full bg-white/25 blur-2xl pointer-events-none" />
+
+        {/* Vibrant Soft Blue Organic Curve Wave Top Left */}
         <svg
-          className="absolute -top-12 -left-12 w-64 h-64 text-blue-300/40 dark:text-blue-900/20"
+          className="absolute -top-10 -left-10 w-64 h-64 text-[#4092F5]/35 dark:text-blue-900/30"
           viewBox="0 0 100 100"
           fill="currentColor"
         >
           <path d="M0,0 L100,0 C65,30 35,70 0,100 Z" />
         </svg>
 
-        {/* Soft Blue Organic Curve Wave Bottom Right */}
+        {/* Vibrant Soft Blue Organic Curve Wave Bottom Right */}
         <svg
-          className="absolute -bottom-16 -right-16 w-80 h-80 text-blue-300/35 dark:text-blue-950/20"
+          className="absolute -bottom-16 -right-16 w-80 h-80 text-[#4092F5]/30 dark:text-blue-950/30"
           viewBox="0 0 100 100"
           fill="currentColor"
         >
           <path d="M100,100 L0,100 C35,70 70,35 100,0 Z" />
         </svg>
 
-        {/* Subtle Watermark MUSF Emblem in Sky (10-18% opacity) */}
-        <div className="absolute top-[8%] left-1/2 -translate-x-1/2 w-60 h-60 opacity-[0.16] dark:opacity-[0.22] pointer-events-none mix-blend-multiply dark:mix-blend-screen">
+        {/* Crisp Watermark MUSF Emblem in Sky matching Image 2 */}
+        <div className="absolute top-[8%] left-1/2 -translate-x-1/2 w-64 h-64 opacity-[0.38] dark:opacity-[0.45] pointer-events-none mix-blend-multiply dark:mix-blend-screen filter contrast-125">
           <img
             src="/musf-official-emblem.png"
             alt="MUSF Emblem Watermark"
@@ -135,7 +138,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
 
         {/* Flying Birds in Sky (Top Right) */}
         <svg
-          className="absolute top-12 right-10 w-20 h-14 text-[#5E83AB]/60 dark:text-blue-300/30"
+          className="absolute top-12 right-10 w-22 h-16 text-[#356191]/75 dark:text-blue-300/40"
           viewBox="0 0 100 60"
           fill="currentColor"
         >
@@ -146,7 +149,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
 
         {/* Soft Foliage Silhouette Curves at Bottom Corners */}
         <svg
-          className="absolute -bottom-6 -left-6 w-52 h-auto text-[#133868]/75 dark:text-[#0C2242]/70 drop-shadow-md"
+          className="absolute -bottom-6 -left-6 w-52 h-auto text-[#0E2C52]/80 dark:text-[#0C2242]/70 drop-shadow-md"
           viewBox="0 0 240 240"
           fill="currentColor"
         >
@@ -160,7 +163,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
         </svg>
 
         <svg
-          className="absolute -bottom-6 -right-6 w-44 h-auto text-[#274D80]/20 dark:text-blue-950/20"
+          className="absolute -bottom-6 -right-6 w-44 h-auto text-[#224A7E]/25 dark:text-blue-950/25"
           viewBox="0 0 200 200"
           fill="currentColor"
         >
@@ -268,7 +271,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
       {/* 4. MAIN CARD VIEWPORT: Responsive Glass Card (Mobile) & Split (Desktop)   */}
       {/* ========================================================================= */}
       <main className="relative z-10 w-full max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-6 flex-1 min-h-0 flex items-center justify-center py-2 sm:py-4">
-        <div className="w-[92%] sm:w-[88%] max-w-[380px] md:max-w-none md:w-full rounded-[24px] sm:rounded-[28px] md:rounded-[32px] bg-white/65 dark:bg-[#0C1A2E]/75 md:bg-white md:dark:bg-[#0D1929] backdrop-blur-xl md:backdrop-blur-none shadow-2xl shadow-blue-900/20 border border-white/80 dark:border-white/10 md:border-white/90 md:dark:border-slate-800/80 overflow-hidden flex flex-col md:flex-row transition-all duration-300">
+        <div className="w-[92%] sm:w-[88%] max-w-[380px] md:max-w-none md:w-full rounded-[28px] sm:rounded-[30px] md:rounded-[32px] bg-white/75 dark:bg-[#0C1A2E]/80 md:bg-white md:dark:bg-[#0D1929] backdrop-blur-2xl md:backdrop-blur-none shadow-[0_20px_50px_rgba(7,44,88,0.20)] border border-white/85 dark:border-white/10 md:border-white/90 md:dark:border-slate-800/80 overflow-hidden flex flex-col md:flex-row transition-all duration-300">
           
           {/* ===================================================================== */}
           {/* DESKTOP ONLY LEFT SECTION: Campus & Watermark Art (Hidden on mobile)  */}
@@ -289,10 +292,10 @@ export const LoginPage = ({ isDark, setIsDark }) => {
             
             {/* Heading & Subtitle */}
             <div className="mb-4 sm:mb-5 text-center md:text-left">
-              <h1 className="text-2xl sm:text-[28px] md:text-[32px] font-black text-[#0D244D] dark:text-white tracking-tight leading-tight">
+              <h1 className="text-2xl sm:text-[28px] md:text-[32px] font-black text-[#082247] dark:text-white tracking-tight leading-tight">
                 Welcome Back
               </h1>
-              <p className="text-xs sm:text-[13px] font-semibold text-[#5A7396] dark:text-slate-400 mt-1">
+              <p className="text-xs sm:text-[13px] font-semibold text-[#3E5C82] dark:text-slate-400 mt-1">
                 Sign in to continue to MUSF
               </p>
             </div>
@@ -317,8 +320,8 @@ export const LoginPage = ({ isDark, setIsDark }) => {
               
               {/* Username / CIC Field */}
               <div className="space-y-1">
-                <div className="relative rounded-2xl border border-white/80 dark:border-slate-700 bg-[#E8F2FD]/80 dark:bg-slate-800/80 focus-within:border-[#1E56A0] focus-within:bg-white/95 dark:focus-within:bg-slate-800 focus-within:ring-4 focus-within:ring-blue-500/10 transition-all">
-                  <User className="w-4.5 h-4.5 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 text-[#5F789D] dark:text-slate-400 pointer-events-none transition-colors" />
+                <div className="relative rounded-2xl border border-white/90 dark:border-slate-700 bg-[#E2EEFC]/85 dark:bg-slate-800/80 focus-within:border-[#1E56A0] focus-within:bg-white dark:focus-within:bg-slate-800 focus-within:ring-4 focus-within:ring-blue-500/15 transition-all">
+                  <User className="w-4.5 h-4.5 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 text-[#4A6A92] dark:text-slate-400 pointer-events-none transition-colors" />
                   <input
                     type="text"
                     required
@@ -327,26 +330,26 @@ export const LoginPage = ({ isDark, setIsDark }) => {
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder={tr('Username / Student ID', 'യൂസർനെയിം / CIC നമ്പർ')}
-                    className="w-full h-11 sm:h-12 pl-10 sm:pl-12 pr-4 text-xs sm:text-sm md:text-base text-slate-800 dark:text-white placeholder-[#8AA0BE] dark:placeholder-slate-500 bg-transparent outline-none font-medium rounded-2xl"
+                    className="w-full h-11 sm:h-12 pl-10 sm:pl-12 pr-4 text-xs sm:text-sm md:text-base text-[#082247] dark:text-white placeholder-[#718DAE] dark:placeholder-slate-500 bg-transparent outline-none font-semibold rounded-2xl"
                   />
                 </div>
               </div>
 
               {/* Password Field */}
               <div className="space-y-1">
-                <div className="relative rounded-2xl border border-white/80 dark:border-slate-700 bg-[#E8F2FD]/80 dark:bg-slate-800/80 focus-within:border-[#1E56A0] focus-within:bg-white/95 dark:focus-within:bg-slate-800 focus-within:ring-4 focus-within:ring-blue-500/10 transition-all">
-                  <Lock className="w-4.5 h-4.5 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 text-[#5F789D] dark:text-slate-400 pointer-events-none transition-colors" />
+                <div className="relative rounded-2xl border border-white/90 dark:border-slate-700 bg-[#E2EEFC]/85 dark:bg-slate-800/80 focus-within:border-[#1E56A0] focus-within:bg-white dark:focus-within:bg-slate-800 focus-within:ring-4 focus-within:ring-blue-500/15 transition-all">
+                  <Lock className="w-4.5 h-4.5 absolute left-3.5 sm:left-4 top-1/2 -translate-y-1/2 text-[#4A6A92] dark:text-slate-400 pointer-events-none transition-colors" />
                   <input
                     type={showPassword ? 'text' : 'password'}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder={tr('Password', 'പാസ്‌വേഡ്')}
-                    className="w-full h-11 sm:h-12 pl-10 sm:pl-12 pr-11 sm:pr-12 text-xs sm:text-sm md:text-base text-slate-800 dark:text-white placeholder-[#8AA0BE] dark:placeholder-slate-500 bg-transparent outline-none font-medium rounded-2xl"
+                    className="w-full h-11 sm:h-12 pl-10 sm:pl-12 pr-11 sm:pr-12 text-xs sm:text-sm md:text-base text-[#082247] dark:text-white placeholder-[#718DAE] dark:placeholder-slate-500 bg-transparent outline-none font-semibold rounded-2xl"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(prev => !prev)}
-                    className="absolute right-3 sm:right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#8AA0BE] hover:text-[#5F789D] dark:hover:text-slate-300 transition cursor-pointer"
+                    className="absolute right-3 sm:right-3.5 top-1/2 -translate-y-1/2 p-1 text-[#718DAE] hover:text-[#4A6A92] dark:hover:text-slate-300 transition cursor-pointer"
                     title={showPassword ? "Hide password" : "Show password"}
                   >
                     {showPassword ? <EyeOff className="w-4.5 h-4.5" /> : <Eye className="w-4.5 h-4.5" />}
@@ -364,11 +367,11 @@ export const LoginPage = ({ isDark, setIsDark }) => {
                     className="sr-only"
                   />
                   <div className={`w-4 h-4 rounded-[5px] flex items-center justify-center transition-all ${
-                    rememberMe ? 'bg-[#0E4B92] text-white shadow-xs' : 'border border-[#A8C2E2] dark:border-slate-600 bg-white/80 dark:bg-slate-800'
+                    rememberMe ? 'bg-[#0B3D7B] text-white shadow-xs' : 'border border-[#A2BEDE] dark:border-slate-600 bg-white/80 dark:bg-slate-800'
                   }`}>
                     {rememberMe && <Check className="w-3 h-3 stroke-[3]" />}
                   </div>
-                  <span className="text-[12px] font-semibold text-[#3D5677] dark:text-slate-300">
+                  <span className="text-[12px] font-semibold text-[#274871] dark:text-slate-300">
                     {tr('Remember Me', 'ഓർത്തു വെക്കുക')}
                   </span>
                 </label>
@@ -376,7 +379,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
                 <button
                   type="button"
                   onClick={() => setIsForgotModalOpen(true)}
-                  className="text-[12px] font-bold text-[#1E56A0] dark:text-blue-400 hover:underline transition cursor-pointer"
+                  className="text-[12px] font-bold text-[#0E52A7] dark:text-blue-400 hover:underline transition cursor-pointer"
                 >
                   {tr('Forgot Password?', 'പാസ്‌വേഡ് മറന്നോ?')}
                 </button>
@@ -387,7 +390,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
                 <button
                   type="submit"
                   disabled={loading}
-                  className="w-full py-3 sm:py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#07244C] via-[#092B57] to-[#0D3870] hover:from-[#0A2F5E] hover:to-[#104484] active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-lg shadow-blue-950/25 flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer disabled:opacity-60"
+                  className="w-full py-3 sm:py-3.5 px-6 rounded-2xl bg-gradient-to-r from-[#062650] via-[#093269] to-[#0D4084] hover:from-[#093269] hover:to-[#114C9A] active:scale-[0.99] text-white font-bold text-sm sm:text-base shadow-lg shadow-[#062650]/30 flex items-center justify-center gap-2 transition-all duration-200 cursor-pointer disabled:opacity-60"
                 >
                   {loading ? (
                     <>
@@ -405,15 +408,15 @@ export const LoginPage = ({ isDark, setIsDark }) => {
 
               {/* Divider */}
               <div className="relative my-2 sm:my-3 flex items-center justify-center">
-                <div className="border-t border-[#D5E4F5] dark:border-slate-700/80 w-full" />
-                <span className="bg-[#EBF3FC]/90 dark:bg-slate-800/90 px-3 py-0.5 rounded-full text-[10px] text-[#7890B2] dark:text-slate-400 font-bold select-none">
+                <div className="border-t border-[#CEE0F5] dark:border-slate-700/80 w-full" />
+                <span className="bg-[#E0EDFA]/95 dark:bg-slate-800/90 px-3 py-0.5 rounded-full text-[10px] text-[#5A799F] dark:text-slate-400 font-bold select-none">
                   or
                 </span>
               </div>
 
               {/* Footer text */}
               <div className="text-center pt-0.5">
-                <p className="text-[11px] sm:text-xs text-[#6680A4] dark:text-slate-400 font-semibold tracking-wide">
+                <p className="text-[11px] sm:text-xs text-[#4B6B92] dark:text-slate-400 font-semibold tracking-wide">
                   Powered by MUSF
                 </p>
               </div>

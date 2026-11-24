@@ -100,12 +100,12 @@ export const Hero = ({
       <div className="flex items-center justify-between gap-3 pb-4">
         {/* Institutional Crest Icon (Replacing Drawer Hamburger Menu) */}
         <div className="flex items-center gap-2.5 shrink-0">
-          <div className="w-10 h-10 rounded-full overflow-hidden ring-2 ring-white/30 shadow-xs bg-white">
+          <div className="w-10 h-10 rounded-full overflow-hidden ring-2 ring-white/30 shadow-xs bg-white p-0.5 flex items-center justify-center">
             <img
-              src="/amu-crest-square.png"
-              alt="MUSF Crest"
-              className="w-full h-full object-cover"
-              onError={(e) => { e.currentTarget.src = '/college-campus.jpg'; }}
+              src="/musf-official-emblem.png"
+              alt="MUSF Official Emblem"
+              className="w-full h-full object-contain"
+              onError={(e) => { e.currentTarget.src = '/musf-logo-source.jpg'; }}
             />
           </div>
         </div>

@@ -9,13 +9,13 @@
   "orientation": "portrait-primary",
   "icons": [
     {
-      "src": "/college-campus.jpg",
-      "type": "image/jpeg",
+      "src": "/musf-official-emblem.png",
+      "type": "image/png",
       "sizes": "192x192"
     },
     {
-      "src": "/college-campus.jpg",
-      "type": "image/jpeg",
+      "src": "/musf-official-emblem.png",
+      "type": "image/png",
       "sizes": "512x512"
     }
   ]

@@ -17,7 +17,7 @@ export const LogoLoader = ({
   fullScreen = false,
   showText = true,
   className = '',
-  logoSrc = '/amu-crest-logo.png'
+  logoSrc = '/musf-official-emblem.png'
 }) => {
   // Size configurations
   const config = {
