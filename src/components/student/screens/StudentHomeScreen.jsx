@@ -101,8 +101,8 @@ export const StudentHomeScreen = ({
     return myReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   }, [myReceipts]);
 
-  // Standard requirement: 6 active academic months (June–Nov 2026) @ ₹1,000 = ₹6,000 commitment
-  const totalTarget = 6000;
+  // Standard requirement: Annual ₹1,000 Subscription target
+  const totalTarget = 1000;
   const balanceDue = Math.max(0, totalTarget - totalPaid);
 
   // Only Admin, Executive, and Wing Convener roles can manage poster slides (students cannot)
@@ -224,7 +224,7 @@ export const StudentHomeScreen = ({
   };
 
   return (
-    <div className="space-y-6 pb-12 select-none">
+    <div className="space-y-4 pb-20 select-none">
       {/* 1. COLORED HERO */}
       <Hero
         variant="home"
@@ -266,169 +266,54 @@ export const StudentHomeScreen = ({
         )}
       </AnimatePresence>
 
-      {/* 2. OVERLAPPING QUICK ACCESS CARD (8 ICON TILES, 4 PER ROW) */}
-      <OverlapCard>
-        <div className="grid grid-cols-4 gap-2 sm:gap-3">
-          <IconTile
-            icon={Folder}
-            label={tr('Wings', 'വിംഗുകൾ')}
-            iconColor="#0E7C86"
-            bgColor="#0E7C8615"
-            animationType="pulse"
-            onClick={() => onNavigate('wings')}
-            index={0}
-          />
-          <IconTile
-            icon={Calendar}
-            label={tr('Programs', 'പരിപാടികൾ')}
-            iconColor="#6366F1"
-            bgColor="#6366F115"
-            animationType="flip"
-            badge={upcomingProgramsList.length}
-            onClick={() => onNavigate('programs')}
-            index={1}
-          />
-          <IconTile
-            icon={Trophy}
-            label={tr('Prizes', 'നേട്ടങ്ങൾ')}
-            iconColor="#F59E0B"
-            bgColor="#F59E0B15"
-            animationType="tilt"
-            badge={myUnionWins.length}
-            onClick={() => onNavigate('prizes')}
-            index={2}
-          />
-          <IconTile
-            icon={Award}
-            label={tr('Certificates', 'സർട്ടിഫിക്കറ്റ്')}
-            iconColor="#10B981"
-            bgColor="#10B98115"
-            animationType="pulse"
-            badge={myCertificates.length}
-            onClick={() => onNavigate('certificates')}
-            index={3}
-          />
-          <IconTile
-            icon={Users}
-            label={tr('Leaders', 'ഭാരവാഹികൾ')}
-            iconColor="#0F2A4A"
-            bgColor="#0F2A4A15"
-            animationType="bounce"
-            onClick={() => onNavigate('leaders')}
-            index={4}
-          />
-          <IconTile
-            icon={Bell}
-            label={tr('Notices', 'അറിയിപ്പുകൾ')}
-            iconColor="#EC4899"
-            bgColor="#EC489915"
-            animationType="ring"
-            badge={notifications.length}
-            onClick={() => onNavigate('notices')}
-            index={5}
-          />
-          <IconTile
-            icon={Palette}
-            label={tr('Summit', 'സമ്മിറ്റ്')}
-            iconColor="#8B5CF6"
-            bgColor="#8B5CF615"
-            animationType="pulse"
-            onClick={() => onNavigate('summit')}
-            index={6}
-          />
-          <IconTile
-            icon={User}
-            label={tr('Profile', 'പ്രൊഫൈൽ')}
-            iconColor="#0E7C86"
-            bgColor="#0E7C8615"
-            animationType="pulse"
-            onClick={() => onNavigate('profile')}
-            index={7}
-          />
-        </div>
-      </OverlapCard>
-
-      {/* 2.5 MONTHLY STUDENT SUBSCRIPTION & UNLOCKED RECEIPTS */}
-      <div className="px-4 sm:px-6">
-        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-teal-50/20 to-amber-50/20 dark:from-[#0C1929] dark:via-[#0F2238] dark:to-[#142334] border border-teal-200/80 dark:border-teal-800/60 shadow-xs space-y-3.5">
-          {/* Header */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-[#0E7C86] text-white flex items-center justify-center shadow-xs">
-                <Receipt className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-[#07244C] dark:text-white leading-tight">
-                  {tr('Union Monthly Subscription', 'യൂണിയൻ പ്രതിമാസ വരിസംഖ്യ')}
-                </h3>
-                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  {tr('Standard Requirement: ₹1,000 / Month', 'പ്രതിമാസ വരിസംഖ്യ: ₹1,000')}
-                </p>
-              </div>
-            </div>
-
-            <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
-              balanceDue === 0
-                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
-                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+      {/* 2. COMPACT COHESIVE BENTO STATUS RIBBON (NO DUPLICATE ICONS) */}
+      <div className="px-4 sm:px-6 -mt-6 relative z-10">
+        <div className="p-3 sm:p-3.5 rounded-2xl bg-white/95 dark:bg-[#0C1929]/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-md flex items-center justify-between gap-3">
+          {/* Annual ₹1,000 Fee Status Summary Chip (One clear tap to Me & Receipts) */}
+          <button
+            type="button"
+            onClick={() => onNavigate('subscriptions')}
+            className="flex items-center gap-2.5 text-left group cursor-pointer min-w-0 flex-1"
+            title="View Annual ₹1,000 Subscription & Receipts"
+          >
+            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              balanceDue === 0 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
             }`}>
-              {balanceDue === 0 ? tr('All Cleared', 'പൂർത്തിയായി') : tr('Active Dues', 'ബാക്കി ഉണ്ട്')}
-            </span>
-          </div>
-
-          {/* Dues & Paid Amounts (Malayalam & English prominent stats) */}
-          <div className="grid grid-cols-2 gap-2.5">
-            {/* Paid Amount Card */}
-            <div className="p-3 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-300/70 dark:border-emerald-700/60 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
-                <span>{tr('എത്ര കൊടുത്തു (Paid)', 'എത്ര കൊടുത്തു')}</span>
-                <Check className="w-3.5 h-3.5" />
-              </div>
-              <div className="mt-1">
-                <span className="text-lg sm:text-xl font-black text-emerald-900 dark:text-emerald-200 font-mono tracking-tight">
-                  ₹{totalPaid.toLocaleString('en-IN')}
+              <Receipt className="w-4.5 h-4.5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 dark:text-slate-500 block">
+                {tr('Union Fund (₹1,000/yr)', 'യൂണിയൻ ഫണ്ട്')}
+              </span>
+              <div className="flex items-center gap-1.5 text-xs font-black text-[#07244C] dark:text-white truncate">
+                <span className="text-emerald-600 dark:text-emerald-400">₹{totalPaid.toLocaleString('en-IN')}</span>
+                <span className="text-slate-300 dark:text-slate-600">/</span>
+                <span className={balanceDue === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
+                  {balanceDue === 0 ? tr('Cleared', 'പൂർത്തിയായി') : `₹${balanceDue.toLocaleString('en-IN')} ${tr('Due', 'ബാക്കി')}`}
                 </span>
-                <span className="block text-[10px] text-emerald-700 dark:text-emerald-400 font-medium">
-                  {myReceipts.length} {tr('receipts unlocked', 'രസീതുകൾ')}
-                </span>
+                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
               </div>
             </div>
+          </button>
 
-            {/* Balance Due Card */}
-            <div className="p-3 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-300/70 dark:border-amber-700/60 flex flex-col justify-between">
-              <div className="flex items-center justify-between text-[11px] font-bold text-amber-800 dark:text-amber-300">
-                <span>{tr('എത്ര കൊടുക്കാൻ ഉണ്ട് (Due)', 'എത്ര കൊടുക്കാൻ ഉണ്ട്')}</span>
-                <Clock className="w-3.5 h-3.5" />
-              </div>
-              <div className="mt-1">
-                <span className="text-lg sm:text-xl font-black text-amber-900 dark:text-amber-200 font-mono tracking-tight">
-                  ₹{balanceDue.toLocaleString('en-IN')}
-                </span>
-                <span className="block text-[10px] text-amber-700 dark:text-amber-400 font-medium">
-                  {balanceDue === 0 ? tr('Nil', 'ഇല്ല') : tr('Current Term', '2026-2027')}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Action Row */}
-          <div className="pt-0.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <span className="text-[11px] text-slate-500 dark:text-slate-400">
-              {myReceipts.length > 0
-                ? tr('Official receipts unlocked by Treasurer.', 'ട്രഷറർ നൽകിയ രസീതുകൾ ലഭ്യമാണ്.')
-                : tr('Pay ₹1,000 to Union Treasurer to unlock official receipts.', 'വരിസംഖ്യ അടച്ച് ട്രഷററിൽ നിന്ന് രസീത് കൈപ്പറ്റുക.')}
-            </span>
-
-            {myReceipts.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setIsReceiptListOpen(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-[#0E7C86] hover:bg-[#14919D] active:scale-95 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer shrink-0"
-              >
-                <Eye className="w-3.5 h-3.5" />
-                <span>{tr('View Receipts', 'രസീതുകൾ കാണുക')} ({myReceipts.length})</span>
-              </button>
-            )}
+          {/* Quick Pillars Counters */}
+          <div className="flex items-center gap-1.5 shrink-0 border-l border-slate-100 dark:border-slate-800 pl-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('wings')}
+              className="px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 text-[11px] font-bold flex items-center gap-1 hover:bg-teal-100 dark:hover:bg-teal-900/40 transition cursor-pointer"
+            >
+              <Folder className="w-3.5 h-3.5" />
+              <span>{wings.length} {tr('Wings', 'വിംഗുകൾ')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('programs')}
+              className="px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold flex items-center gap-1 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer"
+            >
+              <Calendar className="w-3.5 h-3.5" />
+              <span>{upcomingProgramsList.length} {tr('Events', 'ഇവന്റ്സ്')}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -635,132 +520,6 @@ export const StudentHomeScreen = ({
           </div>
         </div>
       )}
-
-      {/* 6. DISCOVER WINGS (2 CARDS WITH REQUEST TO JOIN) */}
-      <div className="px-4 sm:px-6 space-y-3">
-        <SectionHeader
-          title={tr('Discover wings', 'വിംഗുകൾ പരിചയപ്പെടാം')}
-          subtitle={tr('Join autonomous co-curricular wings', 'യൂണിയൻ പ്രവർത്തനങ്ങളിൽ പങ്കാളിയാകൂ')}
-          actionLabel={tr('All wings', 'എല്ലാ വിംഗുകളും')}
-          onAction={() => onNavigate('wings')}
-          icon={Folder}
-        />
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {discoverWings.map((wing, idx) => (
-            <Card key={wing.id || idx} className="space-y-3">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {/* Floating Icon on press/hover */}
-                    <motion.div
-                      whileHover={reduced ? undefined : { y: -3 }}
-                      whileTap={reduced ? undefined : { scale: 0.9 }}
-                      className="w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0"
-                      style={{
-                        backgroundColor: `${wing.color || '#0E7C86'}18`,
-                        color: wing.color || '#0E7C86'
-                      }}
-                    >
-                      <Folder className="w-5 h-5" />
-                    </motion.div>
-
-                    <div className="min-w-0">
-                      <h4 className="text-xs sm:text-sm font-extrabold text-[#0F2A4A] dark:text-white truncate">
-                        {wing.name}
-                      </h4>
-                      <p className="text-[11px] text-slate-500 truncate mt-0.5">
-                        {wing.shortName} Wing
-                      </p>
-                    </div>
-                  </div>
-
-                  <Tag variant="grey" size="sm">
-                    Autonomous
-                  </Tag>
-                </div>
-
-                <p className="text-[11px] text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                  {wing.description || 'Active campus operations and co-curricular programs.'}
-                </p>
-
-                <div className="pt-2 flex items-center justify-between border-t border-slate-100 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('wings')}
-                    className="text-xs font-bold text-[#0E7C86] dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>View activities</span>
-                    <ChevronRight className="w-3.5 h-3.5" />
-                  </button>
-
-                  <motion.button
-                    type="button"
-                    whileTap={reduced ? undefined : { scale: 0.94 }}
-                    onClick={() => onNavigate('wings')}
-                    className="px-3.5 py-1.5 rounded-[10px] bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-bold transition cursor-pointer"
-                  >
-                    {tr('Explore wing', 'വിംഗ് കാണുക')}
-                  </motion.button>
-                </div>
-              </Card>
-            ))}
-          </div>
-      </div>
-
-      {/* 7. CELEBRATING WINNERS */}
-      <div className="px-4 sm:px-6 space-y-3">
-        <SectionHeader
-          title={tr('Celebrating winners', 'വിജയികളെ ആദരിക്കുന്നു')}
-          subtitle={tr('Recent contest honors and point leaders', 'മത്സര വിജയികൾ')}
-          actionLabel={tr('View my prizes', 'എന്റെ നേട്ടങ്ങൾ')}
-          onAction={() => onNavigate('prizes')}
-          icon={Trophy}
-        />
-
-        {recentWinnersList.length === 0 ? (
-          <Card className="text-center py-6 text-slate-400 text-xs">
-            {tr('No recent contest winners recorded yet.', 'വിജയികളുടെ വിവരങ്ങൾ ഉടൻ ചേർക്കുന്നതാണ്.')}
-          </Card>
-        ) : (
-          <div className="space-y-2.5">
-            {recentWinnersList.map((win, idx) => (
-              <Card key={idx} className="space-y-1.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <motion.div
-                      initial={reduced ? { scale: 1 } : { scale: 0 }}
-                      whileInView={{ scale: [1, 1.25, 1] }}
-                      viewport={{ once: true }}
-                      transition={{ duration: 0.4, delay: idx * 0.05 }}
-                      className="w-10 h-10 rounded-full bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800/60 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0"
-                    >
-                      <Trophy className="w-5 h-5" />
-                    </motion.div>
-
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <h4 className="text-xs sm:text-sm font-bold text-[#0F2A4A] dark:text-white truncate">
-                          {win.winnerName}
-                        </h4>
-                        <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-900 dark:text-amber-300 font-black">
-                          {win.place} Place
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                        {win.program?.title} &bull; {win.cicNo ? `CIC ${win.cicNo}` : (win.teamName || 'House')}
-                      </p>
-                    </div>
-                  </div>
-
-                  <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300 shrink-0">
-                    +{win.points} pts
-                  </span>
-                </div>
-              </Card>
-            ))}
-          </div>
-        )}
-      </div>
 
       {/* EXPANDABLE LEADER PROFILE BOTTOM SHEET */}
       <ProfileBottomSheet

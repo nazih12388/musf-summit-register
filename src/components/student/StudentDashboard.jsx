@@ -139,14 +139,17 @@ export const StudentDashboard = ({ activeTab, setActiveTab }) => {
   const totalTarget = 1000;
   const balanceDue = Math.max(0, totalTarget - totalPaid);
 
+  const upcomingCount = useMemo(() => {
+    const today = new Date().toISOString().split('T')[0];
+    return (wingPrograms || []).filter(p => p.type !== 'meeting' && (p.status === 'upcoming' || p.date >= today)).length;
+  }, [wingPrograms]);
+
   const studentDockTabs = useMemo(() => [
     { id: 'overview', label: tr('Home', 'ഹോം'), icon: LayoutDashboard },
-    { id: 'subscriptions', label: tr('Fees', 'വരിസംഖ്യ'), icon: Receipt, badge: balanceDue > 0 ? `₹${balanceDue}` : undefined },
-    { id: 'wings', label: tr('Wings', 'വിംഗുകൾ'), icon: Folder },
-    { id: 'programs', label: tr('Programs', 'പരിപാടികൾ'), icon: Calendar },
-    { id: 'prizes', label: tr('Prizes', 'നേട്ടങ്ങൾ'), icon: Trophy },
-    { id: 'profile', label: tr('Profile', 'പ്രൊഫൈൽ'), icon: User }
-  ], [tr, balanceDue]);
+    { id: 'wings', label: tr('Wings', 'വിംഗുകൾ'), icon: Folder, badge: wings.length || undefined },
+    { id: 'programs', label: tr('Programs', 'പരിപാടികൾ'), icon: Calendar, badge: upcomingCount || undefined },
+    { id: 'subscriptions', label: tr('Me & Receipts', 'വരിസംഖ്യ / മീ'), icon: Receipt, badge: balanceDue > 0 ? `₹${balanceDue}` : undefined }
+  ], [tr, wings.length, upcomingCount, balanceDue]);
 
   const team = useMemo(() => (teams || []).find(t => t?.id === student?.teamId), [teams, student]);
   const cl = useMemo(() => (classes || []).find(c => c?.id === student?.classId), [classes, student]);
@@ -669,7 +672,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab }) => {
           initial="initial"
           animate="animate"
           exit="exit"
-          className="w-full"
+          className="w-full max-w-5xl mx-auto"
         >
           {renderCurrentScreen()}
         </motion.div>
