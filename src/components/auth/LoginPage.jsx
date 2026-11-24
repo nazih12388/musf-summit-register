@@ -93,21 +93,39 @@ export const LoginPage = ({ isDark, setIsDark }) => {
     <div className="min-h-[100dvh] h-[100dvh] w-full overflow-y-auto md:overflow-hidden relative flex flex-col justify-between bg-gradient-to-br from-[#E2EDFD] via-[#ECF3FE] to-[#D5E6FC] dark:from-[#081220] dark:via-[#0C1B30] dark:to-[#07101C] text-slate-800 dark:text-slate-100 font-sans select-none selection:bg-[#07244C] selection:text-white">
       
       {/* ========================================================================= */}
-      {/* 1. DEDICATED MOBILE FULL-SCREEN BACKGROUND (Reference: media_de63d4bb)    */}
+      {/* 1. DEDICATED MOBILE FULL-SCREEN BACKGROUND (Reference: Image Mockup)      */}
       {/* ========================================================================= */}
       <div className="fixed inset-0 z-0 md:hidden overflow-hidden pointer-events-none select-none">
         {/* Full-bleed College Campus Photograph */}
         <img
           src="/majlis-college-building.jpg"
           alt="Majlis Umariyya Wafy College Campus"
-          className="w-full h-full object-cover object-[center_28%] scale-105"
+          className="w-full h-full object-cover object-[center_20%]"
         />
 
         {/* Soft Blue Atmospheric Tint Overlay */}
-        <div className="absolute inset-0 bg-gradient-to-b from-[#BEE1FD]/82 via-[#D3E8FC]/68 to-[#A7D2F8]/88 dark:from-[#071322]/88 dark:via-[#091A2E]/82 dark:to-[#06101D]/92 backdrop-blur-[0.5px]" />
+        <div className="absolute inset-0 bg-gradient-to-b from-[#BEE1FD]/85 via-[#D3E8FC]/70 to-[#A7D2F8]/90 dark:from-[#071322]/88 dark:via-[#091A2E]/82 dark:to-[#06101D]/92 backdrop-blur-[0.5px]" />
+
+        {/* Soft Blue Organic Curve Wave Top Left */}
+        <svg
+          className="absolute -top-12 -left-12 w-64 h-64 text-blue-300/40 dark:text-blue-900/20"
+          viewBox="0 0 100 100"
+          fill="currentColor"
+        >
+          <path d="M0,0 L100,0 C65,30 35,70 0,100 Z" />
+        </svg>
+
+        {/* Soft Blue Organic Curve Wave Bottom Right */}
+        <svg
+          className="absolute -bottom-16 -right-16 w-80 h-80 text-blue-300/35 dark:text-blue-950/20"
+          viewBox="0 0 100 100"
+          fill="currentColor"
+        >
+          <path d="M100,100 L0,100 C35,70 70,35 100,0 Z" />
+        </svg>
 
         {/* Subtle Watermark MUSF Emblem in Sky (10-18% opacity) */}
-        <div className="absolute top-[7%] left-1/2 -translate-x-1/2 w-64 h-64 opacity-[0.16] dark:opacity-[0.20] pointer-events-none mix-blend-multiply dark:mix-blend-screen">
+        <div className="absolute top-[8%] left-1/2 -translate-x-1/2 w-60 h-60 opacity-[0.16] dark:opacity-[0.22] pointer-events-none mix-blend-multiply dark:mix-blend-screen">
           <img
             src="/musf-official-emblem.png"
             alt="MUSF Emblem Watermark"
@@ -117,7 +135,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
 
         {/* Flying Birds in Sky (Top Right) */}
         <svg
-          className="absolute top-10 right-8 w-20 h-14 text-[#6384AD]/60 dark:text-blue-300/30"
+          className="absolute top-12 right-10 w-20 h-14 text-[#5E83AB]/60 dark:text-blue-300/30"
           viewBox="0 0 100 60"
           fill="currentColor"
         >
@@ -128,7 +146,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
 
         {/* Soft Foliage Silhouette Curves at Bottom Corners */}
         <svg
-          className="absolute -bottom-6 -left-6 w-52 h-auto text-[#133868]/70 dark:text-[#0C2242]/70 drop-shadow-md"
+          className="absolute -bottom-6 -left-6 w-52 h-auto text-[#133868]/75 dark:text-[#0C2242]/70 drop-shadow-md"
           viewBox="0 0 240 240"
           fill="currentColor"
         >
@@ -217,8 +235,8 @@ export const LoginPage = ({ isDark, setIsDark }) => {
       {/* ========================================================================= */}
       <header className="shrink-0 relative z-20 w-full max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-6 pt-3 sm:pt-4 flex items-center justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-[11px] font-black uppercase tracking-wider text-[#1E56A0] dark:text-blue-300 bg-white/80 dark:bg-slate-900/80 px-3.5 py-1.5 rounded-full border border-blue-200/90 dark:border-blue-800/80 shadow-2xs backdrop-blur-md">
-            MUSF Portal
+          <span className="text-[11px] sm:text-xs font-black uppercase tracking-wider text-[#15467C] dark:text-blue-300 bg-white/75 dark:bg-slate-900/75 px-3.5 sm:px-4 py-1.5 rounded-full border border-white/80 dark:border-blue-800/80 shadow-2xs backdrop-blur-md">
+            MUSF PORTAL
           </span>
         </div>
 
@@ -226,22 +244,22 @@ export const LoginPage = ({ isDark, setIsDark }) => {
           <button
             type="button"
             onClick={toggleLanguage}
-            className="px-3.5 py-1.5 rounded-full border border-blue-200/90 dark:border-blue-800/80 bg-white/80 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-900 text-blue-950 dark:text-blue-200 font-bold text-xs flex items-center gap-1.5 transition-all duration-200 shadow-2xs hover:shadow hover:scale-102 active:scale-95 cursor-pointer backdrop-blur-md"
+            className="px-3.5 py-1.5 rounded-full border border-white/80 dark:border-blue-800/80 bg-white/75 dark:bg-slate-900/75 hover:bg-white dark:hover:bg-slate-900 text-[#15467C] dark:text-blue-200 font-bold text-xs flex items-center gap-1.5 transition-all duration-200 shadow-2xs hover:shadow hover:scale-102 active:scale-95 cursor-pointer backdrop-blur-md"
             title={lang === 'ml' ? 'Switch to English' : 'മലയാളത്തിലേക്ക് മാറ്റുക'}
           >
-            <Globe className="w-3.5 h-3.5 text-[#1E56A0] dark:text-blue-400" />
+            <Globe className="w-3.5 h-3.5 text-[#15467C] dark:text-blue-400" />
             <span>{lang === 'en' ? 'മലയാളം' : 'English'}</span>
-            <ChevronDown className="w-3 h-3 text-[#1E56A0] dark:text-blue-400 opacity-70" />
+            <ChevronDown className="w-3 h-3 text-[#15467C] dark:text-blue-400 opacity-70" />
           </button>
 
           <button
             type="button"
             onClick={() => setIsDark(prev => !prev)}
-            className="p-2 rounded-full border border-blue-200/90 dark:border-blue-800/80 bg-white/80 dark:bg-slate-900/80 hover:bg-white dark:hover:bg-slate-900 text-slate-700 dark:text-slate-300 transition-all duration-200 shadow-2xs hover:shadow hover:scale-102 active:scale-95 cursor-pointer backdrop-blur-md"
+            className="p-2 rounded-full border border-white/80 dark:border-blue-800/80 bg-white/75 dark:bg-slate-900/75 hover:bg-white dark:hover:bg-slate-900 text-[#15467C] dark:text-slate-300 transition-all duration-200 shadow-2xs hover:shadow hover:scale-102 active:scale-95 cursor-pointer backdrop-blur-md"
             title={isDark ? "Switch to Light Mode" : "Switch to Dark Mode"}
             aria-label="Toggle Theme"
           >
-            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-[#1E56A0]" />}
+            {isDark ? <Sun className="w-4 h-4 text-amber-400" /> : <Moon className="w-4 h-4 text-[#15467C]" />}
           </button>
         </div>
       </header>
@@ -395,16 +413,8 @@ export const LoginPage = ({ isDark, setIsDark }) => {
 
               {/* Footer text */}
               <div className="text-center pt-0.5">
-                <p className="text-[11px] sm:text-xs text-[#6680A4] dark:text-slate-400 font-semibold tracking-wide inline-flex items-center gap-1.5">
-                  <span>Powered by MUSF</span>
-                  <button
-                    type="button"
-                    onClick={() => setIsBatchModalOpen(true)}
-                    className="md:hidden text-[10px] text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
-                    title="Swada Union Batch 7"
-                  >
-                    &bull; Batch 7
-                  </button>
+                <p className="text-[11px] sm:text-xs text-[#6680A4] dark:text-slate-400 font-semibold tracking-wide">
+                  Powered by MUSF
                 </p>
               </div>
             </form>

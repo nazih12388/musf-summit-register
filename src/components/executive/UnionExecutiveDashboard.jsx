@@ -135,6 +135,12 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, [isMoreDockOpen]);
 
+  // KPI calculations
+  const totalPrograms = (wingPrograms || []).filter(p => p.type !== 'meeting').length;
+  const totalCompetitions = (wingPrograms || []).filter(p => p.type === 'competition').length;
+  const totalMeetings = (wingPrograms || []).filter(p => p.type === 'meeting').length;
+  const announcedResults = (wingPrograms || []).filter(p => p.type === 'competition' && p.winners?.firstPlace).length;
+
   const execDockTabs = useMemo(() => [
     { id: 'executive_panel', label: tr('Council', 'കൗൺസിൽ'), icon: Crown },
     { id: 'wings_control', label: tr('Wings', 'വിംഗുകൾ'), icon: Folder, badge: wings.length },
@@ -203,12 +209,6 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
     pointsThird: 3,
     remarks: ''
   });
-
-  // KPI calculations
-  const totalPrograms = wingPrograms.filter(p => p.type !== 'meeting').length;
-  const totalCompetitions = wingPrograms.filter(p => p.type === 'competition').length;
-  const totalMeetings = wingPrograms.filter(p => p.type === 'meeting').length;
-  const announcedResults = wingPrograms.filter(p => p.type === 'competition' && p.winners?.firstPlace).length;
 
   // Filtered lists
   const filteredGeneralPrograms = useMemo(() => {
