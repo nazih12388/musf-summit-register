@@ -18,6 +18,7 @@ import { Modal } from '../common/Modal';
 import { StatusBadge } from '../common/Badge';
 import { PostNotificationModal } from '../common/PostNotificationModal';
 import { BannerSlideManagerModal } from '../common/BannerSlideManagerModal';
+import { UnionFundAccountBook } from '../fund/UnionFundAccountBook';
 import {
   Users,
   Calendar,
@@ -59,7 +60,9 @@ import {
   MoreHorizontal,
   Activity,
   Check,
-  LogOut
+  LogOut,
+  Receipt,
+  DollarSign
 } from 'lucide-react';
 
 const WING_ICON_MAP = {
@@ -105,9 +108,35 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
     settings = {},
     banners = [],
     addBanner,
-    deleteBanner
+    deleteBanner,
+    accountBook = [],
+    subscriptions = []
   } = useApp();
   const { t, lang, tr } = useLanguage();
+
+  const designatedTreasurer = useMemo(() => {
+    return (unionOfficials || []).find(o =>
+      o.designation?.toLowerCase().includes('treasurer') ||
+      o.role === 'treasurer' ||
+      o.username?.toLowerCase() === 'treasurer'
+    );
+  }, [unionOfficials]);
+
+  const treasuryKpis = useMemo(() => {
+    const opening = Number(settings.fundOpeningBalance || 25000);
+    let inc = 0;
+    let exp = 0;
+    (accountBook || []).forEach(t => {
+      inc += Number(t.incomeAmount || (t.type === 'INCOME' ? t.amount : 0) || 0);
+      exp += Number(t.expenseAmount || (t.type === 'EXPENSE' ? t.amount : 0) || 0);
+    });
+    return {
+      opening,
+      income: inc,
+      expense: exp,
+      balance: opening + inc - exp
+    };
+  }, [accountBook, settings.fundOpeningBalance]);
 
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isClassReportModalOpen, setIsClassReportModalOpen] = useState(false);
@@ -308,7 +337,7 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
     { id: 'reports', label: tr('Reports', 'റിപ്പോർട്ട്'), icon: FileText }
   ];
 
-  const isMoreTabActive = ['college_sports', 'notices', 'settings', 'summit_register'].includes(activeTab);
+  const isMoreTabActive = ['college_sports', 'notices', 'settings', 'summit_register', 'treasury'].includes(activeTab);
 
   return (
     <div className="relative min-h-[calc(100dvh-4rem)] bg-[#F6F8FB] dark:bg-[#080E18] text-slate-800 dark:text-slate-100">
@@ -827,6 +856,72 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
                   </button>
                 </div>
               </div>
+
+              {/* ======================================================= */}
+              {/* BENTO CARD 5: UNION TREASURY & ACCOUNT BOOK (2026-2027) */}
+              {/* Central ledger, opening reserve, subs & receipts       */}
+              {/* ======================================================= */}
+              <div className="md:col-span-2 rounded-3xl p-5 sm:p-6 bg-gradient-to-br from-[#07244C]/6 via-[#F7FAFD] to-[#0E7C86]/8 dark:from-[#0D1929] dark:via-[#091522] dark:to-teal-950/20 border border-teal-200/90 dark:border-teal-900/60 shadow-sm space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-teal-100 dark:border-teal-900/40">
+                  <div className="flex items-center gap-2.5">
+                    <div className="w-9 h-9 rounded-2xl bg-gradient-to-tr from-[#07244C] to-[#0E7C86] text-white flex items-center justify-center shadow-xs">
+                      <Receipt className="w-4.5 h-4.5" />
+                    </div>
+                    <div>
+                      <h2 className="text-base font-extrabold text-[#0F2A4A] dark:text-white leading-tight flex items-center gap-2">
+                        <span>Union Treasury &amp; Account Book : 2026–2027</span>
+                        <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-bold">
+                          Live Ledger
+                        </span>
+                      </h2>
+                      <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                        Designated Treasurer: <strong className="text-slate-800 dark:text-white">{designatedTreasurer?.name || 'Sayyid Munavvar Ali'}</strong> &bull; Monthly ₹1,000 subscriptions &amp; receipts
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('treasury')}
+                      className="px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0c6b74] active:scale-98 text-white font-bold text-xs transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <DollarSign className="w-3.5 h-3.5" />
+                      <span>Open Account Book Ledger &rarr;</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-center">
+                  <div className="p-3 rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Opening Reserve</span>
+                    <span className="text-base sm:text-lg font-black text-slate-900 dark:text-white block mt-0.5 tabular-nums">
+                      ₹{treasuryKpis.opening.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-emerald-200/80 dark:border-emerald-900/50">
+                    <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 uppercase tracking-wider block">Total Income</span>
+                    <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400 block mt-0.5 tabular-nums">
+                      +₹{treasuryKpis.income.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-white/90 dark:bg-slate-900/80 border border-rose-200/80 dark:border-rose-900/50">
+                    <span className="text-[10px] font-bold text-rose-600 dark:text-rose-400 uppercase tracking-wider block">Total Expenses</span>
+                    <span className="text-base sm:text-lg font-black text-rose-600 dark:text-rose-400 block mt-0.5 tabular-nums">
+                      -₹{treasuryKpis.expense.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+
+                  <div className="p-3 rounded-2xl bg-gradient-to-br from-teal-50 to-emerald-50 dark:from-teal-950/40 dark:to-emerald-950/40 border border-teal-300 dark:border-teal-700">
+                    <span className="text-[10px] font-bold text-[#0E7C86] dark:text-teal-300 uppercase tracking-wider block">Net Balance</span>
+                    <span className="text-base sm:text-lg font-black text-[#07244C] dark:text-white block mt-0.5 tabular-nums">
+                      ₹{treasuryKpis.balance.toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+              </div>
             </div>
 
             {/* 5. "NEEDS ATTENTION" HIGHLIGHT BANNER (If any alerts exist) */}
@@ -896,6 +991,7 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
                 {activeTab === 'notices' && 'Notices & Announcements'}
                 {activeTab === 'settings' && 'Audit Log & Settings'}
                 {activeTab === 'summit_register' && 'Summit Fine Arts Register'}
+                {activeTab === 'treasury' && 'Union Fund & Account Book : 2026–2027'}
               </span>
             </div>
 
@@ -1139,6 +1235,8 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
             {activeTab === 'notices' && <NoticesManagement />}
 
             {activeTab === 'settings' && <SettingsAuditLog />}
+
+            {activeTab === 'treasury' && <UnionFundAccountBook />}
           </div>
         )}
       </div>
@@ -1288,6 +1386,22 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
                   >
                     <Settings className="w-4 h-4 text-slate-500" />
                     <span>Settings &amp; Audit Log</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('treasury');
+                      setIsMoreDockOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition cursor-pointer ${
+                      activeTab === 'treasury'
+                        ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-200 font-bold'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Receipt className="w-4 h-4 text-[#0E7C86]" />
+                    <span>Union Fund &amp; Treasury</span>
                   </button>
 
                   <button

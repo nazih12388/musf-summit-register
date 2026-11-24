@@ -53,6 +53,7 @@ import { createAccountSecondary, createBulkAccounts, generateSecurePassword } fr
 import { hashPassword } from '../utils/crypto';
 import { getSummitRunningInfo, formatMonthLabel, computeComprehensiveReport } from '../utils/reportCalculations';
 import { INITIAL_INSTAGRAM_POSTS } from '../services/instagramFeedService';
+import { INITIAL_ACCOUNT_BOOK, INITIAL_SUBSCRIPTIONS } from '../services/fundService';
 
 export const DEFAULT_MANDATORY_WINGS = [
   {
@@ -116,6 +117,8 @@ export const AppProvider = ({ children }) => {
   const [banners, setBanners] = useState([]);
   const [sportsGroups, setSportsGroups] = useState([]);
   const [sportsFixtures, setSportsFixtures] = useState([]);
+  const [accountBook, setAccountBook] = useState(INITIAL_ACCOUNT_BOOK);
+  const [subscriptions, setSubscriptions] = useState(INITIAL_SUBSCRIPTIONS);
 
   // User state for logged-in session (only session is stored in localStorage)
   const [activeUser, setActiveUser] = useState(() => {
@@ -480,6 +483,8 @@ export const AppProvider = ({ children }) => {
     bindCollection(COLLECTIONS.SPORTS_GROUPS, setSportsGroups);
     bindCollection(COLLECTIONS.SPORTS_FIXTURES, setSportsFixtures);
     bindCollection(COLLECTIONS.BANNERS, setBanners);
+    bindCollection(COLLECTIONS.ACCOUNT_BOOK, setAccountBook, INITIAL_ACCOUNT_BOOK);
+    bindCollection(COLLECTIONS.SUBSCRIPTIONS, setSubscriptions, INITIAL_SUBSCRIPTIONS);
     bindCollection(COLLECTIONS.ENTRIES, setEntries);
     bindCollection(COLLECTIONS.MARKS, setMarks);
     bindCollection(COLLECTIONS.ATTENDANCE, setAttendance);
@@ -3922,6 +3927,156 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
+    // =========================================================================
+    // UNION FUND, ACCOUNT BOOK & STUDENT SUBSCRIPTION ENGINE
+    // =========================================================================
+    const addAccountBookTransaction = async (txnData, actor = 'Treasurer') => {
+      const newTxn = {
+        id: `ab_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        date: txnData.date || new Date().toISOString().split('T')[0],
+        subcommittee: txnData.subcommittee || 'General',
+        purpose: txnData.purpose || 'Union Expenditure',
+        type: txnData.type || 'INCOME',
+        incomeAmount: Number(txnData.incomeAmount || 0),
+        expenseAmount: Number(txnData.expenseAmount || 0),
+        paymentMethod: txnData.paymentMethod || 'Cash',
+        referenceNo: txnData.referenceNo || `REF-${Date.now().toString().slice(-4)}`,
+        remarks: txnData.remarks || '',
+        recordedBy: txnData.recordedBy || actor,
+        timestamp: txnData.timestamp || Date.now(),
+        createdAt: new Date().toISOString()
+      };
+      setAccountBook(prev => [newTxn, ...prev]);
+      await saveDoc(COLLECTIONS.ACCOUNT_BOOK, newTxn.id, newTxn);
+      addAuditLog(actor, 'ADD_ACCOUNT_BOOK_ENTRY', `Recorded ${newTxn.type} of ₹${newTxn.incomeAmount || newTxn.expenseAmount} for "${newTxn.purpose}" [${newTxn.subcommittee}]`);
+      return newTxn;
+    };
+
+    const updateAccountBookTransaction = async (id, updates, actor = 'Treasurer') => {
+      let updatedTxn = null;
+      setAccountBook(prev => prev.map(t => {
+        if (t.id === id) {
+          updatedTxn = {
+            ...t,
+            ...updates,
+            incomeAmount: updates.incomeAmount !== undefined ? Number(updates.incomeAmount) : t.incomeAmount,
+            expenseAmount: updates.expenseAmount !== undefined ? Number(updates.expenseAmount) : t.expenseAmount,
+            updatedAt: new Date().toISOString()
+          };
+          saveDoc(COLLECTIONS.ACCOUNT_BOOK, id, updatedTxn);
+          addAuditLog(actor, 'UPDATE_ACCOUNT_BOOK_ENTRY', `Updated transaction #${id}: ${updatedTxn.purpose}`);
+          return updatedTxn;
+        }
+        return t;
+      }));
+      return updatedTxn;
+    };
+
+    const deleteAccountBookTransaction = async (id, actor = 'Treasurer') => {
+      const target = accountBook.find(t => t.id === id);
+      setAccountBook(prev => prev.filter(t => t.id !== id));
+      await removeDoc(COLLECTIONS.ACCOUNT_BOOK, id);
+      addAuditLog(actor, 'DELETE_ACCOUNT_BOOK_ENTRY', `Deleted transaction #${id} (${target?.purpose || 'Entry'})`);
+    };
+
+    const recordStudentSubscription = async ({ studentId, cicNo, studentName, studentClass, amount, months, paymentMethod = 'Cash', remarks = '', treasurerName = 'Treasurer' }, actor = 'Treasurer') => {
+      const numAmount = Number(amount || 1000);
+      const receiptNo = `MUSF-REC-${Date.now().toString().slice(-4)}`;
+      const monthsList = Array.isArray(months) ? months : [months || 'Current Month'];
+      const monthsStr = monthsList.join(', ');
+
+      const newReceipt = {
+        id: `rec_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        receiptNo,
+        studentId: studentId || '',
+        studentCic: cicNo || '',
+        studentName: studentName || 'Student',
+        studentClass: studentClass || 'Wafy College',
+        amount: numAmount,
+        months: monthsList,
+        month: monthsStr,
+        date: new Date().toISOString().split('T')[0],
+        paymentMethod,
+        issuedBy: treasurerName,
+        unlocked: true,
+        remarks: remarks || `Subscription payment for ${monthsStr}`,
+        timestamp: Date.now(),
+        createdAt: new Date().toISOString()
+      };
+
+      // 1. Save Receipt to subscriptions collection
+      setSubscriptions(prev => [newReceipt, ...prev]);
+      await saveDoc(COLLECTIONS.SUBSCRIPTIONS, newReceipt.id, newReceipt);
+
+      // 2. Automatically save corresponding INCOME transaction in Account Book!
+      const autoTxn = {
+        id: `ab_sub_${newReceipt.id}`,
+        date: newReceipt.date,
+        subcommittee: 'Student Subscription',
+        purpose: `Monthly Subscription - ${studentName} (${cicNo}) - [${monthsStr}]`,
+        type: 'INCOME',
+        incomeAmount: numAmount,
+        expenseAmount: 0,
+        paymentMethod,
+        referenceNo: receiptNo,
+        remarks: `Auto-credited via Receipt #${receiptNo} issued by ${treasurerName}`,
+        recordedBy: treasurerName,
+        receiptId: newReceipt.id,
+        studentId,
+        timestamp: Date.now(),
+        createdAt: new Date().toISOString()
+      };
+
+      setAccountBook(prev => [autoTxn, ...prev]);
+      await saveDoc(COLLECTIONS.ACCOUNT_BOOK, autoTxn.id, autoTxn);
+
+      addAuditLog(actor, 'RECORD_STUDENT_SUBSCRIPTION', `Recorded ₹${numAmount} subscription payment for ${studentName} (${cicNo}) - Receipt #${receiptNo} unlocked`);
+
+      // 3. Dispatch in-app notification to student
+      try {
+        sendNotification(
+          studentId,
+          `🧾 Subscription Receipt Issued: #${receiptNo}`,
+          `Assalamu Alaikum ${studentName}, your subscription payment of ₹${numAmount} for ${monthsStr} has been recorded by the Union Treasurer. Your official receipt is unlocked on your dashboard.`,
+          'notification',
+          { receiptId: newReceipt.id, linkTab: 'subscription' }
+        );
+      } catch (notifErr) {
+        console.warn('Subscription notification dispatch notice:', notifErr);
+      }
+
+      return newReceipt;
+    };
+
+    const deleteSubscriptionReceipt = async (receiptId, actor = 'Treasurer') => {
+      const target = subscriptions.find(r => r.id === receiptId);
+      setSubscriptions(prev => prev.filter(r => r.id !== receiptId));
+      await removeDoc(COLLECTIONS.SUBSCRIPTIONS, receiptId);
+
+      const autoTxnId = `ab_sub_${receiptId}`;
+      setAccountBook(prev => prev.filter(t => t.id !== autoTxnId && t.receiptId !== receiptId));
+      await removeDoc(COLLECTIONS.ACCOUNT_BOOK, autoTxnId);
+
+      addAuditLog(actor, 'DELETE_SUBSCRIPTION_RECEIPT', `Revoked receipt #${target?.receiptNo || receiptId}`);
+    };
+
+    const designateTreasurer = async (officialIdOrStudentId, actor = 'admin') => {
+      const updatedOfficials = unionOfficials.map(o => {
+        if (o.id === officialIdOrStudentId || o.studentId === officialIdOrStudentId) {
+          const upd = { ...o, designation: 'Treasurer', role: 'executive', category: 'executive' };
+          saveDoc(COLLECTIONS.UNION_OFFICIALS, o.id, upd);
+          return upd;
+        } else if (o.designation?.toLowerCase() === 'treasurer') {
+          const upd = { ...o, designation: 'Executive Member' };
+          saveDoc(COLLECTIONS.UNION_OFFICIALS, o.id, upd);
+          return upd;
+        }
+        return o;
+      });
+      setUnionOfficials(updatedOfficials);
+      addAuditLog(actor, 'DESIGNATE_TREASURER', `Designated official ${officialIdOrStudentId} as Central Union Treasurer`);
+    };
+
     return (
       <AppContext.Provider value={{
         sections,
@@ -4100,7 +4255,17 @@ export const AppProvider = ({ children }) => {
         exportFullAppData,
         importFullAppData,
         cloudSyncStatus,
-        manualCloudSync
+        manualCloudSync,
+        accountBook,
+        setAccountBook,
+        subscriptions,
+        setSubscriptions,
+        addAccountBookTransaction,
+        updateAccountBookTransaction,
+        deleteAccountBookTransaction,
+        recordStudentSubscription,
+        deleteSubscriptionReceipt,
+        designateTreasurer
       }}>
         {children}
       </AppContext.Provider>

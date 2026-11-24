@@ -20,9 +20,17 @@ import {
   CheckCircle2,
   ChevronRight,
   Crown,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Receipt,
+  DollarSign,
+  Printer,
+  Download,
+  Eye,
+  ShieldCheck,
+  FileText
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { Modal } from '../../common/Modal';
 
 import { Hero } from '../ui/Hero';
 import { OverlapCard } from '../ui/OverlapCard';
@@ -58,6 +66,7 @@ export const StudentHomeScreen = ({
   addBanner,
   deleteBanner,
   currentUser: propCurrentUser,
+  subscriptions = [],
   onNavigate,
   onOpenDrawer,
   onOpenNotifications,
@@ -69,9 +78,32 @@ export const StudentHomeScreen = ({
   const { tr } = useLanguage();
   const reduced = isReducedMotion();
 
-  // State for selected leader bottom sheet
+  // State for selected leader bottom sheet & subscription receipt modals
   const [selectedLeader, setSelectedLeader] = useState(null);
   const [isBannerModalOpen, setIsBannerModalOpen] = useState(false);
+  const [isReceiptListOpen, setIsReceiptListOpen] = useState(false);
+  const [viewingReceipt, setViewingReceipt] = useState(null);
+
+  // Calculate Monthly Subscription stats (Requirement: ₹1,000/month)
+  const studentCic = student?.cicNo || currentUser?.cicNo || '';
+  const studentId = student?.id || currentUser?.studentId || '';
+
+  const myReceipts = useMemo(() => {
+    return (subscriptions || []).filter(sub => {
+      const matchCic = studentCic && (sub.studentCicNo === studentCic || sub.studentCic === studentCic);
+      const matchId = studentId && (sub.studentId === studentId);
+      const matchName = student?.name && sub.studentName && sub.studentName.toLowerCase().trim() === student.name.toLowerCase().trim();
+      return matchCic || matchId || matchName;
+    });
+  }, [subscriptions, studentCic, studentId, student?.name]);
+
+  const totalPaid = useMemo(() => {
+    return myReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
+  }, [myReceipts]);
+
+  // Standard requirement: 6 active academic months (June–Nov 2026) @ ₹1,000 = ₹6,000 commitment
+  const totalTarget = 6000;
+  const balanceDue = Math.max(0, totalTarget - totalPaid);
 
   // Only Admin, Executive, and Wing Convener roles can manage poster slides (students cannot)
   const canManageBanners = currentUser?.role === 'admin' ||
@@ -315,6 +347,91 @@ export const StudentHomeScreen = ({
           />
         </div>
       </OverlapCard>
+
+      {/* 2.5 MONTHLY STUDENT SUBSCRIPTION & UNLOCKED RECEIPTS */}
+      <div className="px-4 sm:px-6">
+        <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-white via-teal-50/20 to-amber-50/20 dark:from-[#0C1929] dark:via-[#0F2238] dark:to-[#142334] border border-teal-200/80 dark:border-teal-800/60 shadow-xs space-y-3.5">
+          {/* Header */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <div className="w-9 h-9 rounded-xl bg-[#0E7C86] text-white flex items-center justify-center shadow-xs">
+                <Receipt className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="text-sm font-extrabold text-[#07244C] dark:text-white leading-tight">
+                  {tr('Union Monthly Subscription', 'യൂണിയൻ പ്രതിമാസ വരിസംഖ്യ')}
+                </h3>
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {tr('Standard Requirement: ₹1,000 / Month', 'പ്രതിമാസ വരിസംഖ്യ: ₹1,000')}
+                </p>
+              </div>
+            </div>
+
+            <span className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold uppercase tracking-wider ${
+              balanceDue === 0
+                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/80 dark:text-emerald-300'
+                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/80 dark:text-amber-300'
+            }`}>
+              {balanceDue === 0 ? tr('All Cleared', 'പൂർത്തിയായി') : tr('Active Dues', 'ബാക്കി ഉണ്ട്')}
+            </span>
+          </div>
+
+          {/* Dues & Paid Amounts (Malayalam & English prominent stats) */}
+          <div className="grid grid-cols-2 gap-2.5">
+            {/* Paid Amount Card */}
+            <div className="p-3 rounded-xl bg-emerald-500/10 dark:bg-emerald-500/15 border border-emerald-300/70 dark:border-emerald-700/60 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-[11px] font-bold text-emerald-800 dark:text-emerald-300">
+                <span>{tr('എത്ര കൊടുത്തു (Paid)', 'എത്ര കൊടുത്തു')}</span>
+                <Check className="w-3.5 h-3.5" />
+              </div>
+              <div className="mt-1">
+                <span className="text-lg sm:text-xl font-black text-emerald-900 dark:text-emerald-200 font-mono tracking-tight">
+                  ₹{totalPaid.toLocaleString('en-IN')}
+                </span>
+                <span className="block text-[10px] text-emerald-700 dark:text-emerald-400 font-medium">
+                  {myReceipts.length} {tr('receipts unlocked', 'രസീതുകൾ')}
+                </span>
+              </div>
+            </div>
+
+            {/* Balance Due Card */}
+            <div className="p-3 rounded-xl bg-amber-500/10 dark:bg-amber-500/15 border border-amber-300/70 dark:border-amber-700/60 flex flex-col justify-between">
+              <div className="flex items-center justify-between text-[11px] font-bold text-amber-800 dark:text-amber-300">
+                <span>{tr('എത്ര കൊടുക്കാൻ ഉണ്ട് (Due)', 'എത്ര കൊടുക്കാൻ ഉണ്ട്')}</span>
+                <Clock className="w-3.5 h-3.5" />
+              </div>
+              <div className="mt-1">
+                <span className="text-lg sm:text-xl font-black text-amber-900 dark:text-amber-200 font-mono tracking-tight">
+                  ₹{balanceDue.toLocaleString('en-IN')}
+                </span>
+                <span className="block text-[10px] text-amber-700 dark:text-amber-400 font-medium">
+                  {balanceDue === 0 ? tr('Nil', 'ഇല്ല') : tr('Current Term', '2026-2027')}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Action Row */}
+          <div className="pt-0.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {myReceipts.length > 0
+                ? tr('Official receipts unlocked by Treasurer.', 'ട്രഷറർ നൽകിയ രസീതുകൾ ലഭ്യമാണ്.')
+                : tr('Pay ₹1,000 to Union Treasurer to unlock official receipts.', 'വരിസംഖ്യ അടച്ച് ട്രഷററിൽ നിന്ന് രസീത് കൈപ്പറ്റുക.')}
+            </span>
+
+            {myReceipts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setIsReceiptListOpen(true)}
+                className="px-3.5 py-1.5 rounded-xl bg-[#0E7C86] hover:bg-[#14919D] active:scale-95 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-xs cursor-pointer shrink-0"
+              >
+                <Eye className="w-3.5 h-3.5" />
+                <span>{tr('View Receipts', 'രസീതുകൾ കാണുക')} ({myReceipts.length})</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
 
       {/* ANIMATED POSTER SLIDES CAROUSEL */}
       <BannerCarousel
@@ -663,6 +780,189 @@ export const StudentHomeScreen = ({
         wings={wings}
         currentUser={currentUser || { name: student?.name, role: isOfficial ? 'executive' : 'student' }}
       />
+
+      {/* UNLOCKED SUBSCRIPTION RECEIPTS LIST MODAL */}
+      {isReceiptListOpen && (
+        <Modal
+          isOpen={isReceiptListOpen}
+          onClose={() => setIsReceiptListOpen(false)}
+          title={tr('My Unlocked Subscription Receipts', 'എന്റെ വരിസംഖ്യാ രസീതുകൾ')}
+        >
+          <div className="space-y-4">
+            <div className="p-3.5 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-950 dark:text-teal-200 text-xs flex items-center justify-between">
+              <div>
+                <span className="font-extrabold block text-sm">
+                  {tr('Total Paid:', 'ആകെ അടച്ചത്:')} ₹{totalPaid.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[11px] text-teal-800 dark:text-teal-300">
+                  {myReceipts.length} {tr('official verified vouchers', 'അംഗീകൃത രസീതുകൾ')}
+                </span>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-teal-600 text-white font-bold text-[10px] uppercase">
+                {tr('Verified by Treasurer', 'ട്രഷറർ വെരിഫൈഡ്')}
+              </span>
+            </div>
+
+            <div className="space-y-2 max-h-80 overflow-y-auto no-scrollbar pr-1">
+              {myReceipts.map((rec) => (
+                <div
+                  key={rec.id}
+                  className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-3"
+                >
+                  <div className="space-y-0.5">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-bold text-xs text-[#0E7C86]">
+                        #{rec.receiptNo || rec.id}
+                      </span>
+                      <span className="text-[11px] text-slate-400 font-mono">
+                        {rec.date}
+                      </span>
+                    </div>
+                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                      Months: <strong className="text-slate-900 dark:text-white">{Array.isArray(rec.months) ? rec.months.join(', ') : rec.month}</strong>
+                    </p>
+                    <p className="text-[10px] text-slate-400">
+                      Issued by: {rec.issuedBy || 'Treasurer'} &bull; Mode: {rec.paymentMethod || 'Cash'}
+                    </p>
+                  </div>
+
+                  <div className="text-right space-y-1.5 shrink-0">
+                    <span className="block font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
+                      ₹{Number(rec.amount).toLocaleString('en-IN')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setViewingReceipt(rec)}
+                      className="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px] transition flex items-center gap-1 cursor-pointer"
+                    >
+                      <Eye className="w-3 h-3" />
+                      <span>{tr('View Voucher', 'രസീത് കാണുക')}</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className="pt-2 flex justify-end border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsReceiptListOpen(false)}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300"
+              >
+                {tr('Close', 'അടയ്ക്കുക')}
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* OFFICIAL PRINTABLE VOUCHER MODAL */}
+      {viewingReceipt && (
+        <Modal
+          isOpen={Boolean(viewingReceipt)}
+          onClose={() => setViewingReceipt(null)}
+          title="Official MUSF Subscription Receipt"
+        >
+          <div className="space-y-4 print:p-0">
+            <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-b from-[#F7FAFD] to-white border-2 border-[#0E7C86]/30 text-slate-800 space-y-4 shadow-xs">
+              <div className="text-center pb-3 border-b border-slate-200 space-y-1">
+                <span className="text-[10px] font-mono tracking-widest text-[#0E7C86] font-extrabold uppercase">
+                  MAJLIS UMARIYYA STUDENTS' FEDERATION (MUSF)
+                </span>
+                <h3 className="text-base font-black text-[#07244C] tracking-tight">
+                  OFFICIAL UNION SUBSCRIPTION RECEIPT
+                </h3>
+                <p className="text-[11px] text-slate-500 font-medium">
+                  Majlis Umariyya Wafy College &bull; Puramannur
+                </p>
+              </div>
+
+              <div className="flex items-center justify-between text-xs pt-1">
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Receipt No.</span>
+                  <span className="font-mono font-black text-slate-900 text-sm">
+                    #{viewingReceipt.receiptNo || viewingReceipt.id}
+                  </span>
+                </div>
+                <div className="text-right">
+                  <span className="text-slate-400 block text-[10px]">Date of Issue</span>
+                  <span className="font-mono font-semibold text-slate-800">
+                    {viewingReceipt.date}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Student Name:</span>
+                  <span className="font-bold text-slate-900">{viewingReceipt.studentName || student?.name}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">CIC Number:</span>
+                  <span className="font-mono font-bold text-slate-900">{viewingReceipt.studentCic || student?.cicNo}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-500">Months Credited:</span>
+                  <span className="font-bold text-[#0E7C86]">
+                    {Array.isArray(viewingReceipt.months) ? viewingReceipt.months.join(', ') : viewingReceipt.month}
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
+                <div>
+                  <span className="text-[11px] text-emerald-800 font-bold block uppercase tracking-wider">
+                    Amount Received
+                  </span>
+                  <span className="text-xs text-emerald-700 italic">
+                    Rupees {Number(viewingReceipt.amount).toLocaleString('en-IN')} Only
+                  </span>
+                </div>
+                <span className="text-2xl font-black text-emerald-900 font-mono">
+                  ₹{Number(viewingReceipt.amount).toLocaleString('en-IN')}
+                </span>
+              </div>
+
+              <div className="pt-4 flex items-end justify-between text-xs border-t border-slate-200">
+                <div className="space-y-1">
+                  <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0E7C86] text-[10px] font-bold">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    <span>Unlocked &amp; Verified</span>
+                  </div>
+                  <p className="text-[10px] text-slate-400">Payment: {viewingReceipt.paymentMethod || 'Cash'}</p>
+                </div>
+
+                <div className="text-right space-y-1">
+                  <span className="text-xs font-bold text-slate-900 block">
+                    {viewingReceipt.issuedBy || 'Union Treasurer'}
+                  </span>
+                  <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block">
+                    Union Treasurer &bull; MUSF
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setViewingReceipt(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#14919D] active:scale-95 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print Voucher</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 };

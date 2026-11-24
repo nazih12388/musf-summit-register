@@ -46,7 +46,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab }) => {
     deleteBanner,
     registerForWingProgram,
     cancelWingProgramRegistration,
-    markNotificationRead
+    markNotificationRead,
+    subscriptions = []
   } = useApp();
 
   // Screen navigation state (synced with activeTab prop if provided)
@@ -459,6 +460,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab }) => {
             addBanner={addBanner}
             deleteBanner={deleteBanner}
             currentUser={currentUser}
+            subscriptions={subscriptions}
             onNavigate={handleNavigate}
             onOpenDrawer={() => setDrawerOpen(true)}
             onOpenNotifications={() => handleNavigate('notices')}

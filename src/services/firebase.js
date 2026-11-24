@@ -136,7 +136,9 @@ export const COLLECTIONS = {
   INSTAGRAM_POSTS: 'instagramPosts',
   BANNERS: 'banners',
   SPORTS_GROUPS: 'sportsGroups',
-  SPORTS_FIXTURES: 'sportsFixtures'
+  SPORTS_FIXTURES: 'sportsFixtures',
+  ACCOUNT_BOOK: 'accountBook',
+  SUBSCRIPTIONS: 'subscriptions'
 };
 
 // Legacy storage keys retained strictly for backward migration & direct backup

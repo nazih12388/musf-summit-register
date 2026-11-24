@@ -8,6 +8,7 @@ import { InstagramPosterGallery } from '../instagram/InstagramPosterGallery';
 import { UnionOfficialsManager } from '../admin/UnionOfficialsManager';
 import { UnionWingsManager } from '../admin/UnionWingsManager';
 import { SportsWingManager } from '../sports/SportsWingManager';
+import { UnionFundAccountBook } from '../fund/UnionFundAccountBook';
 import {
   LayoutDashboard,
   Crown,
@@ -40,7 +41,9 @@ import {
   MapPin,
   Phone,
   MessageCircle,
-  Megaphone
+  Megaphone,
+  DollarSign,
+  Receipt
 } from 'lucide-react';
 import { PostNotificationModal } from '../common/PostNotificationModal';
 import { Modal } from '../common/Modal';
@@ -80,12 +83,36 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
     settings = {},
     banners = [],
     addBanner,
-    deleteBanner
+    deleteBanner,
+    accountBook = [],
+    subscriptions = []
   } = useApp();
+
+  const isTreasurer = useMemo(() => {
+    const userDesig = (currentUser?.designation || '').toLowerCase();
+    const userName = (currentUser?.username || '').toLowerCase();
+    if (userDesig.includes('treasurer') || userName === 'treasurer') return true;
+    return unionOfficials.some(o =>
+      (o.designation?.toLowerCase().includes('treasurer') || o.username?.toLowerCase() === 'treasurer') &&
+      (o.studentId === currentUser?.id || o.studentId === currentUser?.cicNo || o.cicNo === currentUser?.cicNo || o.username === currentUser?.username)
+    );
+  }, [currentUser, unionOfficials]);
+
+  const treasurySummary = useMemo(() => {
+    let income = 0;
+    let expense = 0;
+    (accountBook || []).forEach(tx => {
+      income += Number(tx.income) || 0;
+      expense += Number(tx.expense) || 0;
+    });
+    const opening = 25000;
+    const balance = opening + income - expense;
+    return { opening, income, expense, balance, totalTxs: (accountBook || []).length };
+  }, [accountBook]);
 
   const [isBannerModalOpen, setIsBannerModalOpen] = useState(false);
 
-  const [activeSection, setActiveSection] = useState('executive_panel'); // 'executive_panel', 'overview', 'programs', 'competitions', 'meetings', 'summit_monitor', 'officials'
+  const [activeSection, setActiveSection] = useState('executive_panel'); // 'executive_panel', 'overview', 'programs', 'competitions', 'meetings', 'summit_monitor', 'officials', 'treasury'
   const [execSubTab, setExecSubTab] = useState('programs'); // 'programs' (Executive programs) | 'minutes' (Council meetings)
   const [selectedWingFilter, setSelectedWingFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
@@ -95,6 +122,7 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
   useEffect(() => {
     if (parentActiveTab === 'exec_panel') setActiveSection('executive_panel');
     else if (parentActiveTab === 'college_sports' || parentActiveTab === 'sports') setActiveSection('college_sports');
+    else if (parentActiveTab === 'treasury') setActiveSection('treasury');
     else if (parentActiveTab === 'meetings') {
       setActiveSection('executive_panel');
       setExecSubTab('minutes');
@@ -528,6 +556,7 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
         <div className="flex items-center gap-1.5 min-w-max">
           {[
             { id: 'executive_panel', label: tr('Executive Council Panel (Programs & Minutes)', 'എക്സിക്യൂട്ടീവ് പാനൽ (പ്രോഗ്രാം & മിനിറ്റ്സ്)'), icon: Crown, isHighlight: true },
+            { id: 'treasury', label: tr('Union Treasury & Fund', 'യൂണിയൻ ഫണ്ട് & അക്കൗണ്ട് ബുക്ക്'), icon: DollarSign, isHighlight: isTreasurer },
             { id: 'wings_control', label: tr('Manage & Control Wings', 'വിംഗുകൾ നിയന്ത്രിക്കുക'), icon: Folder, isHighlight: true },
             { id: 'college_sports', label: tr('College Sports (Teams & Points)', 'കോളേജ് സ്പോർട്സ്'), icon: Trophy, isHighlight: true },
             { id: 'overview', label: tr('Overview & Analytics', 'പൊതു അവലോകനം'), icon: LayoutDashboard },
@@ -666,9 +695,53 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
                   <Plus className="w-3.5 h-3.5 text-amber-300" />
                   <span>{tr('+ Record Minutes', '+ മിനിറ്റ്സ്')}</span>
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('treasury')}
+                  className="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition active:scale-95 shadow-2xs cursor-pointer"
+                >
+                  <DollarSign className="w-3.5 h-3.5" />
+                  <span>{tr('Union Fund', 'യൂണിയൻ ഫണ്ട്')}</span>
+                </button>
               </div>
             </div>
           </Card>
+
+          {/* Treasury & Account Book Quick Banner Card */}
+          <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/10 via-amber-500/5 to-teal-500/10 border border-amber-300 dark:border-amber-800/80 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs shrink-0">
+                <Receipt className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-bold text-amber-950 dark:text-amber-200">
+                    {tr('Central Union Fund & Account Book : 2026–2027', 'യൂണിയൻ ഫണ്ട് & അക്കൗണ്ട് ബുക്ക്')}
+                  </span>
+                  {isTreasurer && (
+                    <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-black uppercase">
+                      Sole Write Control
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-3 text-xs mt-1 text-slate-600 dark:text-slate-300">
+                  <span>Balance: <strong className="text-emerald-600 font-extrabold font-mono">₹{treasurySummary.balance.toLocaleString('en-IN')}</strong></span>
+                  <span>&bull;</span>
+                  <span>Income: <strong className="text-slate-800 dark:text-white font-mono">₹{treasurySummary.income.toLocaleString('en-IN')}</strong></span>
+                  <span>&bull;</span>
+                  <span>Expense: <strong className="text-rose-600 font-mono">₹{treasurySummary.expense.toLocaleString('en-IN')}</strong></span>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveSection('treasury')}
+              className="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 active:scale-95 text-white font-bold text-xs transition shadow-xs flex items-center gap-1.5 shrink-0 self-start sm:self-center cursor-pointer"
+            >
+              <span>{isTreasurer ? tr('Manage Treasury & Subscriptions →', 'ട്രഷറി മാനേജ് ചെയ്യുക →') : tr('View Account Book →', 'അക്കൗണ്ട് ബുക്ക് കാണുക →')}</span>
+            </button>
+          </div>
 
           {/* Sub-Tab Segmented Control Bar */}
           <div className="bg-slate-100 dark:bg-slate-900/80 p-1 rounded-xl flex items-center gap-1 border border-slate-200/80 dark:border-slate-800">
@@ -1537,6 +1610,44 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
             onOpenReportModal={() => setIsReportModalOpen(true)}
             onOpenPostNotice={() => setIsPostNotifOpen(true)}
           />
+        </div>
+      )}
+
+      {/* SECTION: UNION TREASURY & FUND (2026-2027 ACCOUNT BOOK) */}
+      {activeSection === 'treasury' && (
+        <div className="px-4 sm:px-6 space-y-4">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-xs">
+                <DollarSign className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-extrabold text-[#0F2A4A] dark:text-white">
+                    {tr('Union Treasury & Fund Management', 'യൂണിയൻ ഫണ്ട് & ട്രഷറി മാനേജ്‌മെന്റ്')}
+                  </h3>
+                  <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300 text-[10px] font-black uppercase">
+                    {isTreasurer ? 'Designated Treasurer' : 'Council Transparency'}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {isTreasurer
+                    ? 'You have sole write control over 2026–2027 Account Book, Student Cash Subscriptions and Receipt Vouchers.'
+                    : 'Council view: Real-time Account Book audit, running balance, and receipt voucher records.'}
+                </p>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveSection('executive_panel')}
+              className="px-3.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 transition"
+            >
+              ← Back to Executive Panel
+            </button>
+          </div>
+
+          <UnionFundAccountBook />
         </div>
       )}
 

@@ -165,11 +165,6 @@ export function AppContent() {
           <QuotaBanner />
 
           <div className="flex-1 flex w-full">
-            {/* Desktop Left Sidebar: Removed for admin, executive, student, and convener to eliminate sidebar clutter and route through front Bento and floating pill dock */}
-            {currentUser?.role !== 'admin' && currentUser?.role !== 'executive' && currentUser?.role !== 'student' && currentUser?.role !== 'convener' && (
-              <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
-            )}
-
             {/* Main Content Viewport with centered container max-w-[1200px] */}
             <main className={`flex-1 overflow-y-auto min-w-0 bg-[#F6F8FB] dark:bg-[#080E18] ${
               currentUser?.role === 'student' || currentUser?.role === 'executive' || currentUser?.role === 'admin' || currentUser?.role === 'convener'
