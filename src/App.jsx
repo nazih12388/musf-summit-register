@@ -146,8 +146,6 @@ export function AppContent() {
                 setIsDark={setIsDark}
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
-                mobileDrawerOpen={mobileDrawerOpen}
-                setMobileDrawerOpen={setMobileDrawerOpen}
               />
             </div>
           ) : (
@@ -156,8 +154,6 @@ export function AppContent() {
               setIsDark={setIsDark}
               activeTab={activeTab}
               setActiveTab={setActiveTab}
-              mobileDrawerOpen={mobileDrawerOpen}
-              setMobileDrawerOpen={setMobileDrawerOpen}
             />
           )}
 

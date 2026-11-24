@@ -96,19 +96,19 @@ export const Hero = ({
       style={{ originY: 0 }}
       className={`relative w-full bg-[#0E7C86] dark:bg-[#071F2C] text-white rounded-b-[24px] px-4 sm:px-6 pt-4 pb-12 sm:pb-14 overflow-hidden select-none ${className}`}
     >
-      {/* Top Header Row: Menu, "MUSF Union", Bell */}
+      {/* Top Header Row: Crest Badge, "MUSF Union", Bell (No Drawer) */}
       <div className="flex items-center justify-between gap-3 pb-4">
-        {/* Menu Button with Icon Rotation on press */}
-        <motion.button
-          type="button"
-          onClick={onOpenDrawer}
-          aria-label="Open navigation menu"
-          whileTap={reduced ? undefined : { rotate: 90, scale: 0.9 }}
-          transition={{ duration: 0.18 }}
-          className="w-11 h-11 rounded-full bg-white/15 hover:bg-white/25 active:bg-white/30 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
-        >
-          <Menu className="w-5 h-5" />
-        </motion.button>
+        {/* Institutional Crest Icon (Replacing Drawer Hamburger Menu) */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <div className="w-10 h-10 rounded-full overflow-hidden ring-2 ring-white/30 shadow-xs bg-white">
+            <img
+              src="/amu-crest-square.png"
+              alt="MUSF Crest"
+              className="w-full h-full object-cover"
+              onError={(e) => { e.currentTarget.src = '/college-campus.jpg'; }}
+            />
+          </div>
+        </div>
 
         <div className="flex items-center gap-2 min-w-0">
           <span className="text-sm font-black tracking-wide uppercase text-white/95">

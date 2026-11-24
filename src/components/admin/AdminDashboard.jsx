@@ -333,11 +333,10 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
     { id: 'programs', label: tr('Programs', 'പരിപാടികൾ'), icon: Layers },
     { id: 'students', label: tr('Students', 'വിദ്യാർത്ഥികൾ'), icon: Users, badge: totalStudents },
     { id: 'officials', label: tr('Leaders', 'ഭാരവാഹികൾ'), icon: Crown, badge: unionOfficials.length },
-    { id: 'meetings', label: tr('Minutes', 'മിനിറ്റ്സ്'), icon: Lock },
-    { id: 'reports', label: tr('Reports', 'റിപ്പോർട്ട്'), icon: FileText }
+    { id: 'treasury', label: tr('Fund', 'ട്രഷറി'), icon: DollarSign }
   ];
 
-  const isMoreTabActive = ['college_sports', 'notices', 'settings', 'summit_register', 'treasury'].includes(activeTab);
+  const isMoreTabActive = ['meetings', 'reports', 'college_sports', 'notices', 'settings', 'summit_register'].includes(activeTab);
 
   return (
     <div className="relative min-h-[calc(100dvh-4rem)] bg-[#F6F8FB] dark:bg-[#080E18] text-slate-800 dark:text-slate-100">
@@ -1391,17 +1390,33 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
                   <button
                     type="button"
                     onClick={() => {
-                      setActiveTab('treasury');
+                      setActiveTab('meetings');
                       setIsMoreDockOpen(false);
                     }}
                     className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition cursor-pointer ${
-                      activeTab === 'treasury'
-                        ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-200 font-bold'
+                      activeTab === 'meetings'
+                        ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200 font-bold'
                         : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
                     }`}
                   >
-                    <Receipt className="w-4 h-4 text-[#0E7C86]" />
-                    <span>Union Fund &amp; Treasury</span>
+                    <Lock className="w-4 h-4 text-amber-500" />
+                    <span>Minutes &amp; Resolutions</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('reports');
+                      setIsMoreDockOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition cursor-pointer ${
+                      activeTab === 'reports'
+                        ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-900 dark:text-blue-200 font-bold'
+                        : 'text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <FileText className="w-4 h-4 text-teal-600" />
+                    <span>Executive Reports &amp; Prints</span>
                   </button>
 
                   <button

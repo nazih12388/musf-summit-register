@@ -1,4 +1,5 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -43,7 +44,8 @@ import {
   MessageCircle,
   Megaphone,
   DollarSign,
-  Receipt
+  Receipt,
+  MoreHorizontal
 } from 'lucide-react';
 import { PostNotificationModal } from '../common/PostNotificationModal';
 import { Modal } from '../common/Modal';
@@ -118,6 +120,30 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
   const [searchQuery, setSearchQuery] = useState('');
   const [isReportModalOpen, setIsReportModalOpen] = useState(false);
   const [isPostNotifOpen, setIsPostNotifOpen] = useState(false);
+  const [isMoreDockOpen, setIsMoreDockOpen] = useState(false);
+  const moreDockRef = useRef(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e) => {
+      if (moreDockRef.current && !moreDockRef.current.contains(e.target)) {
+        setIsMoreDockOpen(false);
+      }
+    };
+    if (isMoreDockOpen) {
+      document.addEventListener('mousedown', handleClickOutside);
+    }
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [isMoreDockOpen]);
+
+  const execDockTabs = useMemo(() => [
+    { id: 'executive_panel', label: tr('Council', 'കൗൺസിൽ'), icon: Crown },
+    { id: 'wings_control', label: tr('Wings', 'വിംഗുകൾ'), icon: Folder, badge: wings.length },
+    { id: 'meetings', label: tr('Minutes', 'മിനിറ്റ്സ്'), icon: Lock, badge: totalMeetings },
+    { id: 'treasury', label: tr('Fund', 'ട്രഷറി'), icon: DollarSign, isHighlight: isTreasurer },
+    { id: 'college_sports', label: tr('Sports', 'സ്പോർട്സ്'), icon: Trophy }
+  ], [tr, wings.length, totalMeetings, isTreasurer]);
+
+  const isMoreTabActive = ['overview', 'programs', 'competitions', 'summit_monitor', 'officials'].includes(activeSection);
 
   useEffect(() => {
     if (parentActiveTab === 'exec_panel') setActiveSection('executive_panel');
@@ -430,10 +456,10 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
   };
 
   return (
-    <div className="space-y-6 pb-12 select-none">
+    <div className="space-y-6 pb-28 sm:pb-32 select-none">
       {/* 1. SOLID ACCENT EXECUTIVE HERO (Student Design System) */}
       <div className="bg-[#0F2A4A] dark:bg-[#07131F] text-white pt-6 pb-12 px-4 sm:px-6 rounded-b-[24px] shadow-sm">
-        <div className="max-w-7xl mx-auto space-y-3">
+        <div className="max-w-5xl mx-auto space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 dark:bg-white/5 border border-white/15 text-xs font-bold text-amber-300 uppercase tracking-wider">
               <Crown className="w-3.5 h-3.5 text-amber-400" />
@@ -2072,6 +2098,188 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
         wings={wings}
         currentUser={currentUser}
       />
+
+      {/* =========================================================================
+          FLOATING BOTTOM PILL DOCK FOR EXECUTIVES (Standard App Navigation)
+         ========================================================================= */}
+      <nav
+        aria-label="Executive Floating Dock"
+        className="fixed bottom-4 sm:bottom-6 left-1/2 -translate-x-1/2 z-50 select-none pointer-events-auto"
+      >
+        <div className="relative flex items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-full bg-white/92 dark:bg-[#0B1522]/92 backdrop-blur-2xl border border-slate-200/90 dark:border-slate-700/80 shadow-[0_12px_36px_rgba(15,42,74,0.18)] dark:shadow-[0_14px_40px_rgba(0,0,0,0.6)]">
+          {execDockTabs.map(tab => {
+            const Icon = tab.icon;
+            const isActive = activeSection === tab.id;
+
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => {
+                  setActiveSection(tab.id);
+                  setIsMoreDockOpen(false);
+                }}
+                className={`relative flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
+                  isActive
+                    ? 'text-white'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+                }`}
+                title={tab.label}
+              >
+                {isActive && (
+                  <motion.div
+                    layoutId="execActiveDockPill"
+                    className="absolute inset-0 rounded-full bg-gradient-to-r from-[#0F2A4A] to-[#0E7C86] shadow-md shadow-blue-950/25"
+                    transition={{ type: 'spring', stiffness: 450, damping: 35 }}
+                  />
+                )}
+                <Icon className={`relative z-10 w-4 h-4 shrink-0 ${isActive ? (tab.isHighlight ? 'text-amber-300' : 'text-teal-300') : 'text-slate-500 dark:text-slate-400'}`} strokeWidth={isActive ? 2.5 : 2} />
+                <span className={`relative z-10 hidden md:inline leading-none ${isActive ? 'text-white' : ''}`}>
+                  {tab.label}
+                </span>
+                {tab.badge !== undefined && tab.badge > 0 && (
+                  <span className={`relative z-10 text-[9px] px-1.5 py-0.2 rounded-full font-black leading-tight ${
+                    isActive ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-300'
+                  }`}>
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          {/* More Menu Trigger */}
+          <div className="relative" ref={moreDockRef}>
+            <button
+              type="button"
+              onClick={() => setIsMoreDockOpen(prev => !prev)}
+              className={`relative flex items-center gap-1 px-2.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 cursor-pointer ${
+                isMoreTabActive
+                  ? 'bg-[#0E7C86]/20 text-[#0E7C86] dark:text-teal-300 border border-teal-400/40'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100/70 dark:hover:bg-slate-800/60'
+              }`}
+              title="More Modules"
+            >
+              <MoreHorizontal className="w-4 h-4 text-slate-500 dark:text-slate-400" />
+              <span className="hidden md:inline">More</span>
+              {isMoreTabActive && (
+                <span className="w-1.5 h-1.5 rounded-full bg-[#0E7C86] dark:bg-teal-400 animate-pulse" />
+              )}
+            </button>
+
+            {/* Floating Popover Above Dock */}
+            <AnimatePresence>
+              {isMoreDockOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10, scale: 0.95 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 8, scale: 0.95 }}
+                  transition={{ duration: 0.15 }}
+                  className="absolute bottom-full right-0 mb-3 w-56 rounded-2xl bg-white/95 dark:bg-[#0B1522]/95 backdrop-blur-2xl border border-slate-200 dark:border-slate-700 shadow-2xl p-2 space-y-1 z-50 overflow-hidden"
+                >
+                  <div className="px-3 py-1.5 text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100 dark:border-slate-800">
+                    Additional Modules
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSection('overview');
+                      setIsMoreDockOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition cursor-pointer ${
+                      activeSection === 'overview'
+                        ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 font-bold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <LayoutDashboard className="w-3.5 h-3.5 text-teal-600" />
+                    <span>Overview &amp; Analytics</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSection('programs');
+                      setIsMoreDockOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition cursor-pointer ${
+                      activeSection === 'programs'
+                        ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 font-bold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5 text-indigo-500" />
+                    <span>General Programs</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSection('competitions');
+                      setIsMoreDockOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition cursor-pointer ${
+                      activeSection === 'competitions'
+                        ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 font-bold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Trophy className="w-3.5 h-3.5 text-amber-500" />
+                    <span>Competitions &amp; Results</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSection('summit_monitor');
+                      setIsMoreDockOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition cursor-pointer ${
+                      activeSection === 'summit_monitor'
+                        ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 font-bold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Palette className="w-3.5 h-3.5 text-rose-500" />
+                    <span>Fine Arts Standings</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSection('officials');
+                      setIsMoreDockOpen(false);
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-left transition cursor-pointer ${
+                      activeSection === 'officials'
+                        ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 font-bold'
+                        : 'text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5 text-blue-500" />
+                    <span>Office Bearers</span>
+                  </button>
+
+                  <div className="pt-1 border-t border-slate-100 dark:border-slate-800">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsReportModalOpen(true);
+                        setIsMoreDockOpen(false);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-1.5 text-xs font-bold text-[#0E7C86] hover:bg-teal-50 dark:hover:bg-teal-950/30 rounded-xl transition cursor-pointer"
+                    >
+                      <Printer className="w-3.5 h-3.5" />
+                      <span>Monthly Report (Docx/PDF)</span>
+                    </button>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        </div>
+      </nav>
     </div>
   );
 };
