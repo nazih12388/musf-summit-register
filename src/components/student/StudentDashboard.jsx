@@ -134,7 +134,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab }) => {
     return myReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
   }, [myReceipts]);
 
-  const totalTarget = 6000;
+  // Annual Subscription target: ₹1,000 per year
+  const totalTarget = 1000;
   const balanceDue = Math.max(0, totalTarget - totalPaid);
 
   const studentDockTabs = useMemo(() => [
@@ -483,7 +484,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab }) => {
                         {tr('Student Subscription Status', 'വിദ്യാർത്ഥി വരിസംഖ്യാ വിവരങ്ങൾ')}
                       </h2>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {tr('Academic Term 2026–2027 • Standard ₹1,000 / Month Requirement', 'പ്രതിമാസ വരിസംഖ്യ: ₹1,000')}
+                        {tr('Academic Term 2026–2027 • Annual ₹1,000 Subscription Requirement', 'പ്രതിവർഷ വരിസംഖ്യ: ₹1,000')}
                       </p>
                     </div>
                   </div>
@@ -554,7 +555,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab }) => {
                       {tr('No subscription receipts unlocked yet.', 'ഇതുവരെ രസീതുകൾ ലഭ്യമായിട്ടില്ല.')}
                     </p>
                     <p className="text-[11px] text-slate-400 max-w-sm mx-auto">
-                      {tr('Pay your monthly ₹1,000 cash subscription to the designated Union Treasurer to record your payment and unlock official receipts.', 'നിങ്ങളുടെ പ്രതിമാസ ₹1,000 വരിസംഖ്യ യൂണിയൻ ട്രഷററെ ഏൽപ്പിച്ച് രസീത് ലഭ്യമാക്കുക.')}
+                      {tr('Pay your annual ₹1,000 subscription to the designated Union Treasurer to record your payment and unlock official receipts.', 'നിങ്ങളുടെ വാർഷിക ₹1,000 വരിസംഖ്യ യൂണിയൻ ട്രഷററെ ഏൽപ്പിച്ച് രസീത് ലഭ്യമാക്കുക.')}
                     </p>
                   </div>
                 ) : (

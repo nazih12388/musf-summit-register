@@ -35,6 +35,7 @@ import {
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { StatusBadge } from '../common/Badge';
+import { printHtmlDocument } from '../../utils/printHelper';
 
 export const SUBCOMMITTEES = [
   'General',
@@ -57,6 +58,7 @@ export const PAYMENT_METHODS = [
 ];
 
 export const ACADEMIC_MONTHS = [
+  'Full Year 2026–2027',
   'June 2026',
   'July 2026',
   'August 2026',
@@ -78,13 +80,16 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
     students = [],
     unionOfficials = [],
     settings = {},
+    updateSettings,
     addAccountBookTransaction,
     updateAccountBookTransaction,
     deleteAccountBookTransaction,
-    recordStudentSubscription
+    recordStudentSubscription,
+    updateStudentSubscription,
+    deleteSubscriptionReceipt
   } = useApp();
 
-  // Identify designated Treasurer
+  // Identify designated Treasurer official
   const designatedTreasurerOfficial = useMemo(() => {
     return (unionOfficials || []).find(o =>
       o.designation?.toLowerCase().includes('treasurer') ||
@@ -95,10 +100,11 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
 
   const treasurerName = designatedTreasurerOfficial?.name || settings.treasurerName || 'Treasurer';
 
-  // Check if current user is the Designated Treasurer or Apex Admin
+  // Check if current user is the Designated Executive Treasurer
+  // Explicit constraint: Admin has read-only overview, sole write control belongs to designated Treasurer
   const isTreasurer = useMemo(() => {
     if (!currentUser) return false;
-    if (currentUser.role === 'admin') return true;
+    if (currentUser.role === 'admin') return false;
     if (currentUser.role === 'executive') {
       const isDesignationTreasurer = currentUser.designation?.toLowerCase().includes('treasurer');
       const isUsernameTreasurer = currentUser.username?.toLowerCase() === 'treasurer';
@@ -114,11 +120,16 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
   // Configurable Opening Balance
   const openingBalance = Number(settings.fundOpeningBalance || 25000);
 
+  // View mode: 'LEDGER' (All Account Book Txns) | 'SUBSCRIPTIONS' (Student Subscriptions)
+  const [viewMode, setViewMode] = useState('LEDGER');
+
   // Filters & Search
   const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'INCOME' | 'EXPENSE'
   const [filterSubcommittee, setFilterSubcommittee] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedMonth, setSelectedMonth] = useState('ALL');
+  const [filterStartDate, setFilterStartDate] = useState('');
+  const [filterEndDate, setFilterEndDate] = useState('');
 
   // Modals
   const [isTxnModalOpen, setIsTxnModalOpen] = useState(false);
@@ -126,6 +137,22 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
   const [isCashSubModalOpen, setIsCashSubModalOpen] = useState(false);
   const [isReceiptViewOpen, setIsReceiptViewOpen] = useState(false);
   const [viewingReceipt, setViewingReceipt] = useState(null);
+  const [isOpeningBalModalOpen, setIsOpeningBalModalOpen] = useState(false);
+  const [openingBalInput, setOpeningBalInput] = useState(openingBalance);
+  const [isPrintRangeModalOpen, setIsPrintRangeModalOpen] = useState(false);
+  const [printStartDate, setPrintStartDate] = useState('');
+  const [printEndDate, setPrintEndDate] = useState('');
+
+  // Edit Subscription Modal State
+  const [isEditSubModalOpen, setIsEditSubModalOpen] = useState(false);
+  const [editingSub, setEditingSub] = useState(null);
+  const [editSubForm, setEditSubForm] = useState({
+    amount: 1000,
+    date: '',
+    paymentMethod: 'Cash',
+    remarks: '',
+    months: ['Full Year 2026–2027']
+  });
 
   // Form states
   const [txnForm, setTxnForm] = useState({
@@ -139,13 +166,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
     remarks: ''
   });
 
-  // Cash subscription form state
+  // Cash subscription form state (Target: ₹1,000 per year)
   const [subForm, setSubForm] = useState({
     studentId: '',
-    months: [ACADEMIC_MONTHS[5]], // Default November 2026
+    months: ['Full Year 2026–2027'],
     amount: 1000,
     paymentMethod: 'Cash',
-    remarks: 'Monthly student subscription cash entry'
+    remarks: 'Annual student union subscription payment'
   });
 
   const [studentSearchText, setStudentSearchText] = useState('');
@@ -156,15 +183,15 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
     return students.find(s => s.id === subForm.studentId) || null;
   }, [subForm.studentId, students]);
 
-  // Calculations for selected student
+  // Calculations for selected student (Annual target ₹1,000)
   const studentSubStats = useMemo(() => {
-    if (!selectedSubStudent) return { totalPaid: 0, balanceDue: 10000, receipts: [] };
+    if (!selectedSubStudent) return { totalPaid: 0, balanceDue: 1000, receipts: [] };
     const studentReceipts = (subscriptions || []).filter(r =>
       r.studentId === selectedSubStudent.id ||
       r.studentCic === selectedSubStudent.cicNo
     );
     const totalPaid = studentReceipts.reduce((sum, r) => sum + Number(r.amount || 0), 0);
-    const targetAnnual = 10 * 1000; // 10 academic months * ₹1000 = ₹10,000
+    const targetAnnual = 1000; // Required ₹1,000 per year
     const balanceDue = Math.max(0, targetAnnual - totalPaid);
     return { totalPaid, balanceDue, receipts: studentReceipts };
   }, [selectedSubStudent, subscriptions]);
@@ -211,6 +238,9 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
         const itemMonth = item.date ? item.date.substring(0, 7) : '';
         if (itemMonth !== selectedMonth) return false;
       }
+      if (filterStartDate && item.date && item.date < filterStartDate) return false;
+      if (filterEndDate && item.date && item.date > filterEndDate) return false;
+
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const purposeMatch = item.purpose?.toLowerCase().includes(q);
@@ -229,7 +259,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
       finalRunningBalance: currentBalance,
       subscriptionIncome: sumSubIncome
     };
-  }, [accountBook, openingBalance, filterType, filterSubcommittee, selectedMonth, searchQuery]);
+  }, [accountBook, openingBalance, filterType, filterSubcommittee, selectedMonth, filterStartDate, filterEndDate, searchQuery]);
 
   // Open modal for new transaction
   const handleOpenAddTxn = () => {
@@ -315,7 +345,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
       return;
     }
     if (!subForm.months || subForm.months.length === 0) {
-      alert('Please select at least one month.');
+      alert('Please select at least one period or month.');
       return;
     }
     const numAmount = Number(subForm.amount);
@@ -343,9 +373,148 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
     }
   };
 
-  // Print Account Book
+  // Save Opening Balance in Firestore
+  const handleSaveOpeningBalance = (e) => {
+    e.preventDefault();
+    const val = Number(openingBalInput);
+    if (isNaN(val) || val < 0) {
+      alert('Please enter a valid opening balance amount.');
+      return;
+    }
+    if (typeof updateSettings === 'function') {
+      updateSettings({ fundOpeningBalance: val }, treasurerName);
+    }
+    setIsOpeningBalModalOpen(false);
+  };
+
+  // Open Edit Subscription Modal
+  const handleOpenEditSub = (sub) => {
+    setEditingSub(sub);
+    setEditSubForm({
+      amount: sub.amount || 1000,
+      date: sub.date || new Date().toISOString().split('T')[0],
+      paymentMethod: sub.paymentMethod || 'Cash',
+      remarks: sub.remarks || '',
+      months: Array.isArray(sub.months) ? sub.months : [sub.month || 'Full Year 2026–2027']
+    });
+    setIsEditSubModalOpen(true);
+  };
+
+  // Save Edit Subscription
+  const handleSaveEditSub = async (e) => {
+    e.preventDefault();
+    if (!editingSub) return;
+    const numAmount = Number(editSubForm.amount);
+    if (isNaN(numAmount) || numAmount <= 0) {
+      alert('Please enter a valid amount.');
+      return;
+    }
+    if (typeof updateStudentSubscription === 'function') {
+      await updateStudentSubscription(editingSub.id, {
+        amount: numAmount,
+        date: editSubForm.date,
+        paymentMethod: editSubForm.paymentMethod,
+        remarks: editSubForm.remarks,
+        months: editSubForm.months,
+        month: editSubForm.months.join(', ')
+      }, treasurerName);
+    }
+    setIsEditSubModalOpen(false);
+    setEditingSub(null);
+  };
+
+  // Delete/Revoke Subscription
+  const handleDeleteSub = async (id) => {
+    if (!window.confirm('Are you sure you want to revoke this student subscription receipt? The corresponding income entry in the Account Book will also be deleted.')) return;
+    if (typeof deleteSubscriptionReceipt === 'function') {
+      await deleteSubscriptionReceipt(id, treasurerName);
+    }
+  };
+
+  // Print Full Account Book
   const handlePrintAccountBook = () => {
     window.print();
+  };
+
+  // Print Selected Days Statement (Clean Date Range Print)
+  const handlePrintDateRange = () => {
+    const sDate = printStartDate || filterStartDate || '2026-06-01';
+    const eDate = printEndDate || filterEndDate || new Date().toISOString().split('T')[0];
+
+    const rangeTxns = [...(accountBook || [])]
+      .filter(t => t.date && t.date >= sDate && t.date <= eDate)
+      .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    let rangeIncome = 0;
+    let rangeExpense = 0;
+    rangeTxns.forEach(t => {
+      rangeIncome += Number(t.incomeAmount || (t.type === 'INCOME' ? t.amount : 0) || 0);
+      rangeExpense += Number(t.expenseAmount || (t.type === 'EXPENSE' ? t.amount : 0) || 0);
+    });
+
+    const rowsHtml = rangeTxns.map((t, idx) => `
+      <tr style="border-bottom: 1px solid #e2e8f0; font-size: 11px;">
+        <td style="padding: 6px 8px; text-align: center;">${idx + 1}</td>
+        <td style="padding: 6px 8px; font-family: monospace;">${t.date || '-'}</td>
+        <td style="padding: 6px 8px;">${t.subcommittee || 'General'}</td>
+        <td style="padding: 6px 8px; font-weight: 600;">${t.purpose || '-'}</td>
+        <td style="padding: 6px 8px; text-align: center; font-weight: bold; color: ${t.type === 'INCOME' ? '#047857' : '#b91c1c'}">${t.type}</td>
+        <td style="padding: 6px 8px; text-align: right; font-family: monospace; color: #047857;">${Number(t.incomeAmount || (t.type === 'INCOME' ? t.amount : 0)) > 0 ? '+₹' + Number(t.incomeAmount || t.amount).toLocaleString('en-IN') : '-'}</td>
+        <td style="padding: 6px 8px; text-align: right; font-family: monospace; color: #b91c1c;">${Number(t.expenseAmount || (t.type === 'EXPENSE' ? t.amount : 0)) > 0 ? '-₹' + Number(t.expenseAmount || t.amount).toLocaleString('en-IN') : '-'}</td>
+        <td style="padding: 6px 8px; font-size: 10px;">${t.paymentMethod || 'Cash'} ${t.referenceNo ? `(${t.referenceNo})` : ''}</td>
+        <td style="padding: 6px 8px; font-size: 10px; color: #64748b;">${t.remarks || '-'}</td>
+      </tr>
+    `).join('');
+
+    const htmlDoc = `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; padding: 20px; color: #0f172a;">
+        <div style="text-align: center; border-bottom: 2px solid #0f2a4a; padding-bottom: 12px; margin-bottom: 16px;">
+          <h3 style="margin: 0; font-size: 11px; letter-spacing: 2px; color: #0e7c86; text-transform: uppercase;">Majlis Umariyya Students' Federation (MUSF)</h3>
+          <h1 style="margin: 4px 0; font-size: 20px; color: #0f2a4a;">CENTRAL UNION TREASURY • ACCOUNT BOOK STATEMENT</h1>
+          <p style="margin: 0; font-size: 12px; color: #475569;">Official Financial Ledger for Period: <strong>${sDate}</strong> to <strong>${eDate}</strong></p>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; margin-bottom: 16px; background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px;">
+          <div><span style="font-size: 10px; color: #64748b; display: block;">PERIOD TRANSACTIONS</span><strong style="font-size: 14px;">${rangeTxns.length} records</strong></div>
+          <div><span style="font-size: 10px; color: #047857; display: block;">TOTAL INCOME</span><strong style="font-size: 14px; color: #047857;">+₹${rangeIncome.toLocaleString('en-IN')}</strong></div>
+          <div><span style="font-size: 10px; color: #b91c1c; display: block;">TOTAL EXPENSES</span><strong style="font-size: 14px; color: #b91c1c;">-₹${rangeExpense.toLocaleString('en-IN')}</strong></div>
+          <div><span style="font-size: 10px; color: #0f2a4a; display: block;">NET PERIOD FLOW</span><strong style="font-size: 14px; color: #0f2a4a;">₹${(rangeIncome - rangeExpense).toLocaleString('en-IN')}</strong></div>
+        </div>
+
+        <table style="width: 100%; border-collapse: collapse; text-align: left; margin-bottom: 24px;">
+          <thead>
+            <tr style="background: #0f2a4a; color: white; font-size: 10px; text-transform: uppercase;">
+              <th style="padding: 8px; text-align: center;">#</th>
+              <th style="padding: 8px;">Date</th>
+              <th style="padding: 8px;">Subcommittee</th>
+              <th style="padding: 8px;">Purpose / Description</th>
+              <th style="padding: 8px; text-align: center;">Type</th>
+              <th style="padding: 8px; text-align: right;">Income (₹)</th>
+              <th style="padding: 8px; text-align: right;">Expense (₹)</th>
+              <th style="padding: 8px;">Method / Ref</th>
+              <th style="padding: 8px;">Remarks</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml || '<tr><td colspan="9" style="text-align: center; padding: 20px; color: #94a3b8;">No transactions found in this date range.</td></tr>'}
+          </tbody>
+        </table>
+
+        <div style="margin-top: 40px; display: flex; justify-content: space-between; border-top: 1px solid #cbd5e1; padding-top: 20px; font-size: 11px;">
+          <div>
+            <p style="margin: 0; font-weight: bold;">${treasurerName}</p>
+            <p style="margin: 0; color: #64748b;">Designated Executive Treasurer &bull; MUSF</p>
+          </div>
+          <div style="text-align: right;">
+            <p style="margin: 0; font-weight: bold;">General Secretary / Staff Advisor</p>
+            <p style="margin: 0; color: #64748b;">Majlis Umariyya Wafy College</p>
+          </div>
+        </div>
+      </div>
+    `;
+
+    printHtmlDocument(htmlDoc, `MUSF-Statement-${sDate}-to-${eDate}`);
+    setIsPrintRangeModalOpen(false);
   };
 
   return (
@@ -389,13 +558,31 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
           {/* Quick Treasury KPI Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
             {/* Opening Balance */}
-            <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15">
-              <span className="text-[11px] font-bold text-teal-200 block uppercase tracking-wider">
-                Opening Balance
-              </span>
-              <span className="text-lg sm:text-xl font-black text-white tabular-nums block mt-0.5">
-                ₹{openingBalance.toLocaleString('en-IN')}
-              </span>
+            <div className="p-3.5 rounded-2xl bg-white/10 backdrop-blur-md border border-white/15 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-bold text-teal-200 block uppercase tracking-wider">
+                    Opening Balance
+                  </span>
+                  {isTreasurer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpeningBalInput(openingBalance);
+                        setIsOpeningBalModalOpen(true);
+                      }}
+                      className="text-[10px] font-bold text-teal-200 hover:text-white bg-white/15 hover:bg-white/25 px-2 py-0.5 rounded-lg transition cursor-pointer flex items-center gap-1"
+                      title="Edit Opening Balance"
+                    >
+                      <Edit2 className="w-2.5 h-2.5" />
+                      <span>Edit</span>
+                    </button>
+                  )}
+                </div>
+                <span className="text-lg sm:text-xl font-black text-white tabular-nums block mt-0.5">
+                  ₹{openingBalance.toLocaleString('en-IN')}
+                </span>
+              </div>
               <span className="text-[10px] text-slate-300 block truncate">Audited starting reserve</span>
             </div>
 
@@ -443,28 +630,72 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
         </div>
       </div>
 
+      {/* Admin Read-Only Notice Banner */}
+      {!isTreasurer && (
+        <div className="p-3.5 px-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-xs flex items-center justify-between gap-3 shadow-2xs">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+            <span>
+              <strong>Admin Read-Only Overview:</strong> Sole write, edit, and student receipt issuance authority is held exclusively by the designated Union Treasurer (<strong className="underline">{treasurerName}</strong>).
+            </span>
+          </div>
+          <span className="text-[10px] font-mono uppercase px-2 py-0.5 rounded-full bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200 font-extrabold shrink-0">
+            Audited View
+          </span>
+        </div>
+      )}
+
       {/* ========================================================================= */}
       {/* 2. TREASURER ACTION BAR & ACCESS GATEWAY                                  */}
       {/* ========================================================================= */}
       <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-[#0E7C86] dark:text-teal-400 flex items-center justify-center">
-            <DollarSign className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-slate-900 dark:text-white leading-tight">
-              Treasury Controls & Cash Receipts
-            </h3>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              {isTreasurer
-                ? 'Authorized Access &bull; Full write, edit, delete and student receipt issuance permissions.'
-                : 'Audited View Mode &bull; Read-only ledger view. Only the Designated Treasurer has edit permissions.'}
-            </p>
-          </div>
+        {/* View Mode Toggle: Ledger vs Subscriptions */}
+        <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80">
+          <button
+            type="button"
+            onClick={() => setViewMode('LEDGER')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              viewMode === 'LEDGER'
+                ? 'bg-white dark:bg-[#07244C] text-[#07244C] dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>Account Book Ledger</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setViewMode('SUBSCRIPTIONS')}
+            className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              viewMode === 'SUBSCRIPTIONS'
+                ? 'bg-white dark:bg-[#07244C] text-[#07244C] dark:text-white shadow-xs'
+                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+            }`}
+          >
+            <Receipt className="w-3.5 h-3.5" />
+            <span>Student Subscriptions ({subscriptions.length})</span>
+          </button>
         </div>
 
+        {/* Action Buttons */}
         <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-          {/* Print button */}
+          {/* Print Selected Days Statement Button */}
+          <button
+            type="button"
+            onClick={() => {
+              setPrintStartDate(filterStartDate || '2026-06-01');
+              setPrintEndDate(filterEndDate || new Date().toISOString().split('T')[0]);
+              setIsPrintRangeModalOpen(true);
+            }}
+            className="px-3.5 py-2 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50/60 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/60 text-[#0E7C86] dark:text-teal-300 font-bold text-xs transition flex items-center gap-1.5 cursor-pointer shadow-2xs"
+            title="Print statement for chosen date range"
+          >
+            <Calendar className="w-3.5 h-3.5" />
+            <span>Print Selected Days</span>
+          </button>
+
+          {/* Print Full Ledger */}
           <button
             type="button"
             onClick={handlePrintAccountBook}
@@ -472,7 +703,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
             title="Print Official Account Book"
           >
             <Printer className="w-3.5 h-3.5 text-slate-500" />
-            <span>Print Ledger</span>
+            <span>Print All</span>
           </button>
 
           {/* Record Student Cash Payment button (Treasurer only) */}
@@ -502,254 +733,405 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. FILTER, SEARCH & SUBCOMMITTEE TABS                                      */}
+      {/* 3. LEDGER VIEW: FILTER, SEARCH & SUBCOMMITTEE TABS                        */}
       {/* ========================================================================= */}
-      <div className="space-y-3">
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-[#0D1929] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
-          {/* Type Filter Buttons */}
-          <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
-            {[
-              { id: 'ALL', label: 'All Transactions' },
-              { id: 'INCOME', label: 'Income Only' },
-              { id: 'EXPENSE', label: 'Expense Only' }
-            ].map(tab => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setFilterType(tab.id)}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
-                  filterType === tab.id
-                    ? 'bg-[#0E7C86] text-white shadow-xs'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
-          {/* Search Input & Subcommittee Filter */}
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-56">
-              <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search purpose, ref, notes..."
-                className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
-              />
+      {viewMode === 'LEDGER' ? (
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-[#0D1929] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+            {/* Type Filter Buttons */}
+            <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+              {[
+                { id: 'ALL', label: 'All Transactions' },
+                { id: 'INCOME', label: 'Income Only' },
+                { id: 'EXPENSE', label: 'Expense Only' }
+              ].map(tab => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setFilterType(tab.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer ${
+                    filterType === tab.id
+                      ? 'bg-[#0E7C86] text-white shadow-xs'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
             </div>
 
-            <select
-              value={filterSubcommittee}
-              onChange={(e) => setFilterSubcommittee(e.target.value)}
-              className="py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-[#0E7C86] cursor-pointer"
-            >
-              <option value="ALL">All Subcommittees</option>
-              {SUBCOMMITTEES.map(sc => (
-                <option key={sc} value={sc}>{sc}</option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* ===================================================================== */}
-        {/* 4. OFFICIAL ACCOUNT BOOK LEDGER TABLE                                */}
-        {/* ===================================================================== */}
-        <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[900px]">
-              <thead>
-                <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                  <th className="py-3 px-3.5 text-center w-12">#</th>
-                  <th className="py-3 px-3.5">Date</th>
-                  <th className="py-3 px-3.5">Subcommittee</th>
-                  <th className="py-3 px-4">Purpose / Description</th>
-                  <th className="py-3 px-3.5 text-center">Type</th>
-                  <th className="py-3 px-3.5 text-right">Income (₹)</th>
-                  <th className="py-3 px-3.5 text-right">Expense (₹)</th>
-                  <th className="py-3 px-3.5 text-right">Running Balance (₹)</th>
-                  <th className="py-3 px-3.5">Method & Ref</th>
-                  <th className="py-3 px-3.5">Remarks</th>
-                  {isTreasurer && <th className="py-3 px-3.5 text-center w-20">Actions</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
-                {/* Initial Row: Opening Balance Row */}
-                <tr className="bg-teal-50/40 dark:bg-teal-950/20 font-semibold">
-                  <td className="py-2.5 px-3.5 text-center text-slate-400">0</td>
-                  <td className="py-2.5 px-3.5 text-slate-500 font-mono text-[11px]">2026-06-01</td>
-                  <td className="py-2.5 px-3.5">
-                    <span className="px-2 py-0.5 rounded-md bg-teal-100 dark:bg-teal-900/60 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold">
-                      Central Treasury
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-4 font-bold text-[#07244C] dark:text-teal-200">
-                    Opening Balance: Academic Year 2026–2027
-                  </td>
-                  <td className="py-2.5 px-3.5 text-center">
-                    <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
-                      RESERVE
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-3.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
-                    ₹{openingBalance.toLocaleString('en-IN')}
-                  </td>
-                  <td className="py-2.5 px-3.5 text-right font-mono text-slate-400">-</td>
-                  <td className="py-2.5 px-3.5 text-right font-mono font-bold text-[#07244C] dark:text-white">
-                    ₹{openingBalance.toLocaleString('en-IN')}
-                  </td>
-                  <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">Bank Transfer &bull; OB-2627</td>
-                  <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">Audited carryover</td>
-                  {isTreasurer && <td className="py-2.5 px-3.5 text-center text-slate-400">-</td>}
-                </tr>
-
-                {processedTxns.length === 0 ? (
-                  <tr>
-                    <td colSpan={isTreasurer ? 11 : 10} className="py-12 text-center text-slate-400">
-                      <Receipt className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-                      <p className="font-semibold text-sm">No transactions match the selected filters.</p>
-                      <p className="text-xs text-slate-500">Record a new transaction or reset filters.</p>
-                    </td>
-                  </tr>
-                ) : (
-                  processedTxns.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
-                    >
-                      <td className="py-3 px-3.5 text-center font-mono text-slate-400 text-[11px]">
-                        {item.seq}
-                      </td>
-                      <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                        {item.date}
-                      </td>
-                      <td className="py-3 px-3.5">
-                        <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-semibold whitespace-nowrap">
-                          {item.subcommittee || 'General'}
-                        </span>
-                      </td>
-                      <td className="py-3 px-4 font-medium text-slate-900 dark:text-white max-w-xs">
-                        <div className="truncate font-semibold">{item.purpose}</div>
-                        {item.recordedBy && (
-                          <div className="text-[10px] text-slate-400">By: {item.recordedBy}</div>
-                        )}
-                      </td>
-                      <td className="py-3 px-3.5 text-center">
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
-                          item.type === 'INCOME'
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
-                        }`}>
-                          {item.type}
-                        </span>
-                      </td>
-                      <td className="py-3 px-3.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                        {item.calculatedIncome > 0 ? `+₹${item.calculatedIncome.toLocaleString('en-IN')}` : '-'}
-                      </td>
-                      <td className="py-3 px-3.5 text-right font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
-                        {item.calculatedExpense > 0 ? `-₹${item.calculatedExpense.toLocaleString('en-IN')}` : '-'}
-                      </td>
-                      <td className="py-3 px-3.5 text-right font-mono font-black text-slate-900 dark:text-white whitespace-nowrap">
-                        ₹{item.calculatedRunningBalance.toLocaleString('en-IN')}
-                      </td>
-                      <td className="py-3 px-3.5 text-slate-500 text-[11px] whitespace-nowrap">
-                        <span>{item.paymentMethod || 'Cash'}</span>
-                        {item.referenceNo && (
-                          <span className="block font-mono text-[10px] text-slate-400">
-                            #{item.referenceNo}
-                          </span>
-                        )}
-                      </td>
-                      <td className="py-3 px-3.5 text-slate-500 text-[11px] max-w-xs truncate">
-                        {item.remarks || '-'}
-                      </td>
-                      {isTreasurer && (
-                        <td className="py-3 px-3.5 text-center whitespace-nowrap">
-                          <div className="flex items-center justify-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditTxn(item)}
-                              className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-slate-800 transition"
-                              title="Edit Transaction"
-                            >
-                              <Edit2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteTxn(item.id)}
-                              className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-slate-800 transition"
-                              title="Delete Transaction"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </td>
-                      )}
-                    </tr>
-                  ))
+            {/* Date Range, Search & Subcommittee Filter */}
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+              <div className="flex items-center gap-1 text-xs">
+                <input
+                  type="date"
+                  value={filterStartDate}
+                  onChange={(e) => setFilterStartDate(e.target.value)}
+                  className="px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 outline-none"
+                  title="Filter From Date"
+                />
+                <span className="text-slate-400 font-bold">&ndash;</span>
+                <input
+                  type="date"
+                  value={filterEndDate}
+                  onChange={(e) => setFilterEndDate(e.target.value)}
+                  className="px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-700 dark:text-slate-300 outline-none"
+                  title="Filter To Date"
+                />
+                {(filterStartDate || filterEndDate) && (
+                  <button
+                    type="button"
+                    onClick={() => { setFilterStartDate(''); setFilterEndDate(''); }}
+                    className="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    title="Clear Date Filter"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
                 )}
-              </tbody>
-            </table>
+              </div>
+
+              <div className="relative flex-1 sm:w-48">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search purpose, ref..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                />
+              </div>
+
+              <select
+                value={filterSubcommittee}
+                onChange={(e) => setFilterSubcommittee(e.target.value)}
+                className="py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-[#0E7C86] cursor-pointer"
+              >
+                <option value="ALL">All Subcommittees</option>
+                {SUBCOMMITTEES.map(sc => (
+                  <option key={sc} value={sc}>{sc}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Ledger Table */}
+          <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[900px]">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    <th className="py-3 px-3.5 text-center w-12">#</th>
+                    <th className="py-3 px-3.5">Date</th>
+                    <th className="py-3 px-3.5">Subcommittee</th>
+                    <th className="py-3 px-4">Purpose / Description</th>
+                    <th className="py-3 px-3.5 text-center">Type</th>
+                    <th className="py-3 px-3.5 text-right">Income (₹)</th>
+                    <th className="py-3 px-3.5 text-right">Expense (₹)</th>
+                    <th className="py-3 px-3.5 text-right">Running Balance (₹)</th>
+                    <th className="py-3 px-3.5">Method & Ref</th>
+                    <th className="py-3 px-3.5">Remarks</th>
+                    {isTreasurer && <th className="py-3 px-3.5 text-center w-20">Actions</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
+                  {/* Initial Row: Opening Balance Row */}
+                  <tr className="bg-teal-50/40 dark:bg-teal-950/20 font-semibold">
+                    <td className="py-2.5 px-3.5 text-center text-slate-400">0</td>
+                    <td className="py-2.5 px-3.5 text-slate-500 font-mono text-[11px]">2026-06-01</td>
+                    <td className="py-2.5 px-3.5">
+                      <span className="px-2 py-0.5 rounded-md bg-teal-100 dark:bg-teal-900/60 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold">
+                        Central Treasury
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-bold text-[#07244C] dark:text-teal-200">
+                      Opening Balance: Academic Year 2026–2027
+                    </td>
+                    <td className="py-2.5 px-3.5 text-center">
+                      <span className="px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 text-[10px] font-bold">
+                        RESERVE
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                      ₹{openingBalance.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-right font-mono text-slate-400">-</td>
+                    <td className="py-2.5 px-3.5 text-right font-mono font-bold text-[#07244C] dark:text-white">
+                      ₹{openingBalance.toLocaleString('en-IN')}
+                    </td>
+                    <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">Bank Transfer &bull; OB-2627</td>
+                    <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">Audited carryover</td>
+                    {isTreasurer && (
+                      <td className="py-2.5 px-3.5 text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpeningBalInput(openingBalance);
+                            setIsOpeningBalModalOpen(true);
+                          }}
+                          className="p-1 text-slate-400 hover:text-teal-600 rounded transition"
+                          title="Edit Opening Balance"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+
+                  {processedTxns.length === 0 ? (
+                    <tr>
+                      <td colSpan={isTreasurer ? 11 : 10} className="py-12 text-center text-slate-400">
+                        <Receipt className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+                        <p className="font-semibold text-sm">No transactions match the selected filters.</p>
+                        <p className="text-xs text-slate-500">Record a new transaction or reset filters.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    processedTxns.map((item) => (
+                      <tr
+                        key={item.id}
+                        className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition-colors"
+                      >
+                        <td className="py-3 px-3.5 text-center font-mono text-slate-400 text-[11px]">
+                          {item.seq}
+                        </td>
+                        <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {item.date}
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-semibold whitespace-nowrap">
+                            {item.subcommittee || 'General'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-900 dark:text-white max-w-xs">
+                          <div className="truncate font-semibold">{item.purpose}</div>
+                          {item.recordedBy && (
+                            <div className="text-[10px] text-slate-400">By: {item.recordedBy}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3.5 text-center">
+                          <span className={`px-2 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${
+                            item.type === 'INCOME'
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                          }`}>
+                            {item.type}
+                          </span>
+                        </td>
+                        <td className="py-3 px-3.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
+                          {item.calculatedIncome > 0 ? `+₹${item.calculatedIncome.toLocaleString('en-IN')}` : '-'}
+                        </td>
+                        <td className="py-3 px-3.5 text-right font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                          {item.calculatedExpense > 0 ? `-₹${item.calculatedExpense.toLocaleString('en-IN')}` : '-'}
+                        </td>
+                        <td className="py-3 px-3.5 text-right font-mono font-bold text-slate-900 dark:text-white whitespace-nowrap">
+                          ₹{item.calculatedRunningBalance.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-3.5 text-slate-600 dark:text-slate-400 text-[11px]">
+                          <div>{item.paymentMethod || 'Cash'}</div>
+                          {item.referenceNo && (
+                            <div className="font-mono text-[10px] text-slate-400 truncate">{item.referenceNo}</div>
+                          )}
+                        </td>
+                        <td className="py-3 px-3.5 text-slate-500 text-[11px] max-w-[140px] truncate" title={item.remarks}>
+                          {item.remarks || '-'}
+                        </td>
+                        {isTreasurer && (
+                          <td className="py-3 px-3.5 text-center">
+                            <div className="flex items-center justify-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditTxn(item)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                title="Edit Transaction"
+                              >
+                                <Edit2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteTxn(item.id)}
+                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                title="Delete Transaction"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </td>
+                        )}
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        /* ========================================================================= */
+        /* 4. STUDENT SUBSCRIPTIONS & UNLOCKED RECEIPTS REGISTER VIEW                */
+        /* ========================================================================= */
+        <div className="space-y-3">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-[#0D1929] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+            <div className="flex items-center gap-2">
+              <Receipt className="w-4 h-4 text-[#0E7C86]" />
+              <span className="text-xs font-bold text-slate-800 dark:text-white">
+                Student Subscriptions Register (Standard ₹1,000 / Year Requirement)
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 w-full sm:w-auto">
+              <div className="relative flex-1 sm:w-56">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search student or CIC..."
+                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                />
+              </div>
+
+              {isTreasurer && (
+                <button
+                  type="button"
+                  onClick={() => setIsCashSubModalOpen(true)}
+                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-bold text-xs transition shadow-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Record Payment</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[800px]">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    <th className="py-3 px-3.5">Receipt #</th>
+                    <th className="py-3 px-3.5">Date</th>
+                    <th className="py-3 px-3.5">Student Name</th>
+                    <th className="py-3 px-3.5">CIC No</th>
+                    <th className="py-3 px-3.5">Class</th>
+                    <th className="py-3 px-3.5">Period / Month</th>
+                    <th className="py-3 px-3.5 text-right">Amount (₹)</th>
+                    <th className="py-3 px-3.5">Mode</th>
+                    <th className="py-3 px-3.5 text-center">Receipt Status</th>
+                    <th className="py-3 px-3.5 text-center w-28">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
+                  {subscriptions
+                    .filter(sub => {
+                      if (!searchQuery.trim()) return true;
+                      const q = searchQuery.toLowerCase();
+                      return sub.studentName?.toLowerCase().includes(q) ||
+                        sub.studentCic?.toLowerCase().includes(q) ||
+                        sub.receiptNo?.toLowerCase().includes(q);
+                    })
+                    .length === 0 ? (
+                    <tr>
+                      <td colSpan={10} className="py-12 text-center text-slate-400">
+                        <Receipt className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+                        <p className="font-semibold text-sm">No student subscriptions recorded yet.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    subscriptions
+                      .filter(sub => {
+                        if (!searchQuery.trim()) return true;
+                        const q = searchQuery.toLowerCase();
+                        return sub.studentName?.toLowerCase().includes(q) ||
+                          sub.studentCic?.toLowerCase().includes(q) ||
+                          sub.receiptNo?.toLowerCase().includes(q);
+                      })
+                      .map((sub) => (
+                        <tr key={sub.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+                          <td className="py-3 px-3.5 font-mono font-bold text-[#0E7C86] text-[11px]">
+                            {sub.receiptNo || sub.id}
+                          </td>
+                          <td className="py-3 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
+                            {sub.date || '-'}
+                          </td>
+                          <td className="py-3 px-3.5 font-bold text-slate-900 dark:text-white">
+                            {sub.studentName}
+                          </td>
+                          <td className="py-3 px-3.5 font-mono text-slate-600 dark:text-slate-300">
+                            {sub.studentCic}
+                          </td>
+                          <td className="py-3 px-3.5 text-slate-600 dark:text-slate-400">
+                            {sub.studentClass || '-'}
+                          </td>
+                          <td className="py-3 px-3.5 text-slate-700 dark:text-slate-300 font-medium">
+                            {Array.isArray(sub.months) ? sub.months.join(', ') : sub.month || 'Annual 2026–2027'}
+                          </td>
+                          <td className="py-3 px-3.5 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
+                            ₹{Number(sub.amount || 0).toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-3 px-3.5 text-slate-500 text-[11px]">
+                            {sub.paymentMethod || 'Cash'}
+                          </td>
+                          <td className="py-3 px-3.5 text-center">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                              Unlocked
+                            </span>
+                          </td>
+                          <td className="py-3 px-3.5 text-center">
+                            <div className="flex items-center justify-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewingReceipt(sub);
+                                  setIsReceiptViewOpen(true);
+                                }}
+                                className="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 text-[#0E7C86] dark:text-teal-300 font-bold text-[11px] transition cursor-pointer"
+                                title="View & Print Official Receipt"
+                              >
+                                View
+                              </button>
+
+                              {isTreasurer && (
+                                <>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleOpenEditSub(sub)}
+                                    className="p-1 rounded-lg text-slate-400 hover:text-blue-600 transition cursor-pointer"
+                                    title="Edit Subscription Payment"
+                                  >
+                                    <Edit2 className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeleteSub(sub.id)}
+                                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                                    title="Delete/Revoke Receipt"
+                                  >
+                                    <Trash2 className="w-3.5 h-3.5" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ========================================================================= */}
-      {/* 5. ADD / EDIT TRANSACTION MODAL                                           */}
+      {/* 5. ADD / EDIT TRANSACTION MODAL (TREASURER ONLY)                          */}
       {/* ========================================================================= */}
       {isTxnModalOpen && (
         <Modal
           isOpen={isTxnModalOpen}
           onClose={() => setIsTxnModalOpen(false)}
-          title={editingTxn ? 'Edit Account Book Entry' : 'Record New Transaction'}
+          title={editingTxn ? 'Edit Account Book Transaction' : 'Record Official Transaction'}
         >
           <form onSubmit={handleSaveTxn} className="space-y-4">
-            {/* Transaction Type Radio */}
-            <div className="grid grid-cols-2 gap-3">
-              <label className={`p-3 rounded-2xl border flex items-center justify-between cursor-pointer transition ${
-                txnForm.type === 'INCOME'
-                  ? 'border-emerald-500 bg-emerald-50/80 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200 font-bold'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600'
-              }`}>
-                <div className="flex items-center gap-2">
-                  <TrendingUp className="w-4 h-4 text-emerald-600" />
-                  <span>INCOME (+)</span>
-                </div>
-                <input
-                  type="radio"
-                  name="txnType"
-                  value="INCOME"
-                  checked={txnForm.type === 'INCOME'}
-                  onChange={() => setTxnForm(prev => ({ ...prev, type: 'INCOME' }))}
-                  className="sr-only"
-                />
-                {txnForm.type === 'INCOME' && <Check className="w-4 h-4 text-emerald-600" />}
-              </label>
-
-              <label className={`p-3 rounded-2xl border flex items-center justify-between cursor-pointer transition ${
-                txnForm.type === 'EXPENSE'
-                  ? 'border-rose-500 bg-rose-50/80 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200 font-bold'
-                  : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-600'
-              }`}>
-                <div className="flex items-center gap-2">
-                  <TrendingDown className="w-4 h-4 text-rose-600" />
-                  <span>EXPENSE (-)</span>
-                </div>
-                <input
-                  type="radio"
-                  name="txnType"
-                  value="EXPENSE"
-                  checked={txnForm.type === 'EXPENSE'}
-                  onChange={() => setTxnForm(prev => ({ ...prev, type: 'EXPENSE' }))}
-                  className="sr-only"
-                />
-                {txnForm.type === 'EXPENSE' && <Check className="w-4 h-4 text-rose-600" />}
-              </label>
-            </div>
-
-            {/* Date & Subcommittee */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -766,7 +1148,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Subcommittee / Department *
+                  Subcommittee / Wing *
                 </label>
                 <select
                   value={txnForm.subcommittee}
@@ -780,7 +1162,38 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               </div>
             </div>
 
-            {/* Purpose / Description */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Transaction Type *
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTxnForm(prev => ({ ...prev, type: 'INCOME' }))}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                    txnForm.type === 'INCOME'
+                      ? 'bg-emerald-600 text-white shadow-xs'
+                      : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <TrendingUp className="w-3.5 h-3.5" />
+                  <span>INCOME (വരവ്)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTxnForm(prev => ({ ...prev, type: 'EXPENSE' }))}
+                  className={`py-2 px-3 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                    txnForm.type === 'EXPENSE'
+                      ? 'bg-rose-600 text-white shadow-xs'
+                      : 'border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                  }`}
+                >
+                  <TrendingDown className="w-3.5 h-3.5" />
+                  <span>EXPENSE (ചിലവ്)</span>
+                </button>
+              </div>
+            </div>
+
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Purpose / Description *
@@ -788,14 +1201,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               <input
                 type="text"
                 required
-                placeholder="e.g. Fine Arts Summit stage lighting & sound equipment"
+                placeholder="e.g. Stage backdrop flex banner printing"
                 value={txnForm.purpose}
                 onChange={(e) => setTxnForm(prev => ({ ...prev, purpose: e.target.value }))}
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
               />
             </div>
 
-            {/* Amount & Payment Mode */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -829,7 +1241,6 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               </div>
             </div>
 
-            {/* Reference No. & Remarks */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -862,13 +1273,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               <button
                 type="button"
                 onClick={() => setIsTxnModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-xs hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0c6b74] active:scale-98 text-white font-bold text-xs transition shadow-sm"
+                className="px-5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0c6b74] active:scale-98 text-white font-bold text-xs transition shadow-sm cursor-pointer"
               >
                 {editingTxn ? 'Save Changes' : 'Record Transaction'}
               </button>
@@ -878,16 +1289,63 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
       )}
 
       {/* ========================================================================= */}
-      {/* 6. RECORD STUDENT CASH SUBSCRIPTION MODAL                                */}
+      {/* 6. EDIT OPENING BALANCE MODAL (TREASURER ONLY)                            */}
+      {/* ========================================================================= */}
+      {isOpeningBalModalOpen && (
+        <Modal
+          isOpen={isOpeningBalModalOpen}
+          onClose={() => setIsOpeningBalModalOpen(false)}
+          title="Edit Union Fund Opening Balance"
+        >
+          <form onSubmit={handleSaveOpeningBalance} className="space-y-4">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Setting the official Opening Balance will cleanly recalibrate all subsequent running balances throughout the 2026–2027 academic year across Firestore.
+            </p>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                Opening Balance Amount (₹) *
+              </label>
+              <input
+                type="number"
+                required
+                min="0"
+                step="any"
+                value={openingBalInput}
+                onChange={(e) => setOpeningBalInput(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-base font-black text-slate-900 dark:text-white outline-none focus:border-[#0E7C86]"
+              />
+            </div>
+
+            <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsOpeningBalModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0c6b74] text-white text-xs font-bold transition shadow-sm cursor-pointer"
+              >
+                Update Opening Reserve
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 7. RECORD STUDENT CASH SUBSCRIPTION MODAL (TREASURER ONLY)                 */}
       {/* ========================================================================= */}
       {isCashSubModalOpen && (
         <Modal
           isOpen={isCashSubModalOpen}
           onClose={() => setIsCashSubModalOpen(false)}
-          title="Record Student Subscription (Monthly ₹1,000)"
+          title="Record Student Subscription (Annual ₹1,000)"
         >
           <form onSubmit={handleRecordStudentSubscription} className="space-y-4">
-            {/* Student Search and Selection */}
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Select Student (Search by CIC No. or Name) *
@@ -900,7 +1358,6 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
                 className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86] mb-2"
               />
 
-              {/* Student Dropdown */}
               <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
                 {students
                   .filter(s => {
@@ -937,7 +1394,6 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               </div>
             </div>
 
-            {/* If Student Selected: Show Current Subscription Status */}
             {selectedSubStudent && (
               <div className="p-3 rounded-2xl bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/80 space-y-1.5">
                 <div className="flex items-center justify-between text-xs">
@@ -948,6 +1404,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
                     {selectedSubStudent.className || 'Wafy Class'}
                   </span>
                 </div>
+
                 <div className="grid grid-cols-2 gap-2 pt-1 text-center text-xs">
                   <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-slate-800">
                     <span className="text-[10px] text-slate-500 block">Total Paid (എത്ര കൊടുത്തു)</span>
@@ -965,10 +1422,9 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               </div>
             )}
 
-            {/* Month Selection */}
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Academic Month(s) to Credit *
+                Period / Academic Term *
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-1 border border-slate-200 dark:border-slate-700 rounded-xl">
                 {ACADEMIC_MONTHS.map(m => {
@@ -984,8 +1440,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
                             : [...prev.months, m];
                           return {
                             ...prev,
-                            months: nextMonths,
-                            amount: Math.max(1000, nextMonths.length * 1000)
+                            months: nextMonths.length ? nextMonths : [m]
                           };
                         });
                       }}
@@ -995,15 +1450,14 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
                           : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'
                       }`}
                     >
-                      <span>{m}</span>
-                      {isChecked && <Check className="w-3 h-3" />}
+                      <span className="truncate">{m}</span>
+                      {isChecked && <Check className="w-3 h-3 shrink-0" />}
                     </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Amount & Payment Method */}
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
@@ -1035,7 +1489,6 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               </div>
             </div>
 
-            {/* Remarks */}
             <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
                 Receipt Remarks
@@ -1052,13 +1505,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               <button
                 type="button"
                 onClick={() => setIsCashSubModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-xs hover:bg-slate-50 dark:hover:bg-slate-800"
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 active:scale-98 text-white font-bold text-xs transition shadow-md flex items-center gap-1.5"
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 active:scale-98 text-white font-bold text-xs transition shadow-md flex items-center gap-1.5 cursor-pointer"
               >
                 <ShieldCheck className="w-4 h-4" />
                 <span>Issue & Unlock Official Receipt</span>
@@ -1069,7 +1522,164 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
       )}
 
       {/* ========================================================================= */}
-      {/* 7. OFFICIAL RECEIPT VIEWER / PRINT MODAL                                  */}
+      {/* 8. EDIT STUDENT SUBSCRIPTION MODAL (TREASURER ONLY)                       */}
+      {/* ========================================================================= */}
+      {isEditSubModalOpen && editingSub && (
+        <Modal
+          isOpen={isEditSubModalOpen}
+          onClose={() => { setIsEditSubModalOpen(false); setEditingSub(null); }}
+          title={`Edit Subscription Receipt #${editingSub.receiptNo || editingSub.id}`}
+        >
+          <form onSubmit={handleSaveEditSub} className="space-y-4">
+            <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-xs">
+              <span className="font-bold text-slate-900 dark:text-white block">
+                {editingSub.studentName} ({editingSub.studentCic})
+              </span>
+              <span className="text-[11px] text-slate-400 block">
+                Class: {editingSub.studentClass || 'Wafy Class'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Payment Date *
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={editSubForm.date}
+                  onChange={(e) => setEditSubForm(prev => ({ ...prev, date: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Amount (₹) *
+                </label>
+                <input
+                  type="number"
+                  required
+                  min="1"
+                  value={editSubForm.amount}
+                  onChange={(e) => setEditSubForm(prev => ({ ...prev, amount: Number(e.target.value) }))}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-black text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Payment Mode *
+                </label>
+                <select
+                  value={editSubForm.paymentMethod}
+                  onChange={(e) => setEditSubForm(prev => ({ ...prev, paymentMethod: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                >
+                  <option value="Cash">Cash</option>
+                  <option value="UPI / GPay">UPI / GPay</option>
+                  <option value="Bank Transfer">Bank Transfer</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  Remarks
+                </label>
+                <input
+                  type="text"
+                  value={editSubForm.remarks}
+                  onChange={(e) => setEditSubForm(prev => ({ ...prev, remarks: e.target.value }))}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => { setIsEditSubModalOpen(false); setEditingSub(null); }}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0c6b74] text-white text-xs font-bold transition shadow-sm cursor-pointer"
+              >
+                Save Changes
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 9. PRINT SELECTED DAYS STATEMENT MODAL                                    */}
+      {/* ========================================================================= */}
+      {isPrintRangeModalOpen && (
+        <Modal
+          isOpen={isPrintRangeModalOpen}
+          onClose={() => setIsPrintRangeModalOpen(false)}
+          title="Print Selected Days Account Statement"
+        >
+          <div className="space-y-4">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+              Generate an official, audited transaction statement for selected dates. The document includes period opening, itemized income/expense rows, net period balance, and treasurer verification lines.
+            </p>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  From Date *
+                </label>
+                <input
+                  type="date"
+                  value={printStartDate}
+                  onChange={(e) => setPrintStartDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                  To Date *
+                </label>
+                <input
+                  type="date"
+                  value={printEndDate}
+                  onChange={(e) => setPrintEndDate(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                />
+              </div>
+            </div>
+
+            <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsPrintRangeModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintDateRange}
+                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#07244C] via-[#0E446E] to-[#0E7C86] hover:brightness-110 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-md cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Generate &amp; Print Statement</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* ========================================================================= */}
+      {/* 10. OFFICIAL RECEIPT VIEWER / PRINT MODAL                                 */}
       {/* ========================================================================= */}
       {isReceiptViewOpen && viewingReceipt && (
         <Modal
@@ -1124,7 +1734,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
                   <span className="font-medium text-slate-800">{viewingReceipt.studentClass || 'Wafy College'}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-500">Months Credited:</span>
+                  <span className="text-slate-500">Period Credited:</span>
                   <span className="font-bold text-[#0E7C86]">
                     {Array.isArray(viewingReceipt.months) ? viewingReceipt.months.join(', ') : viewingReceipt.month}
                   </span>
@@ -1172,14 +1782,14 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
               <button
                 type="button"
                 onClick={() => setIsReceiptViewOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50"
+                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50 cursor-pointer"
               >
                 Close
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="px-5 py-2 rounded-xl bg-[#07244C] hover:bg-[#0c3974] text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm"
+                className="px-5 py-2 rounded-xl bg-[#07244C] hover:bg-[#0c3974] text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print Receipt</span>

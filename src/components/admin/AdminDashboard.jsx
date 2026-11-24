@@ -97,6 +97,9 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
   const { currentUser, logout } = useAuth();
   const {
     students = [],
+    classes = [],
+    teams = [],
+    addStudent,
     wings = [],
     wingPrograms = [],
     programs = [],
@@ -144,6 +147,45 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
   const [isBannerModalOpen, setIsBannerModalOpen] = useState(false);
   const [isMoreDockOpen, setIsMoreDockOpen] = useState(false);
   const moreDockRef = useRef(null);
+
+  // Quick Add Student State (Frictionless Admission)
+  const [isQuickAddStudentOpen, setIsQuickAddStudentOpen] = useState(false);
+  const [quickStudentForm, setQuickStudentForm] = useState({
+    name: '',
+    cicNo: '',
+    classId: '',
+    teamId: ''
+  });
+  const [quickStudentSuccess, setQuickStudentSuccess] = useState('');
+
+  const handleQuickAddStudent = async (e) => {
+    e.preventDefault();
+    if (!quickStudentForm.name.trim() || !quickStudentForm.cicNo.trim()) {
+      alert('Please fill in student name and CIC number.');
+      return;
+    }
+    const chosenClass = (classes || []).find(c => c.id === quickStudentForm.classId) || classes[0];
+    const isAliya = chosenClass?.sectionId === 'aliya';
+    const fieldId = isAliya ? 'f_fahm' : 'f_foundation';
+
+    if (typeof addStudent === 'function') {
+      await addStudent({
+        name: quickStudentForm.name.trim(),
+        cicNo: quickStudentForm.cicNo.trim(),
+        classId: chosenClass?.id || 'c1',
+        className: chosenClass?.name || 'Class 1',
+        teamId: quickStudentForm.teamId || teams[0]?.id || 'team_a',
+        fieldId,
+        password: 'student123'
+      }, currentUser?.username || 'admin');
+
+      setQuickStudentSuccess(`Successfully admitted ${quickStudentForm.name}!`);
+      setTimeout(() => {
+        setQuickStudentSuccess('');
+        setIsQuickAddStudentOpen(false);
+      }, 1400);
+    }
+  };
 
   // Auto-open modal on first navigating to reports tab
   useEffect(() => {
@@ -416,7 +458,15 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
                 {/* 1. Add Student */}
                 <button
                   type="button"
-                  onClick={() => setActiveTab('students')}
+                  onClick={() => {
+                    setQuickStudentForm({
+                      name: '',
+                      cicNo: '',
+                      classId: classes[0]?.id || 'c1',
+                      teamId: teams[0]?.id || 'team_a'
+                    });
+                    setIsQuickAddStudentOpen(true);
+                  }}
                   className="group p-3 sm:p-3.5 rounded-2xl border border-indigo-100 dark:border-indigo-950/60 hover:border-indigo-300 dark:hover:border-indigo-700 bg-gradient-to-br from-indigo-50/50 via-white to-indigo-50/30 dark:from-[#111C2E] dark:to-indigo-950/30 text-left transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md cursor-pointer flex flex-col justify-between min-h-[82px]"
                 >
                   <div className="w-7 h-7 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs group-hover:scale-110 transition-transform">
@@ -1593,6 +1643,119 @@ export const AdminDashboard = ({ activeTab = 'dashboard', setActiveTab }) => {
         wings={wings}
         currentUser={currentUser}
       />
+
+      {/* Quick Add Student Modal (Fast, Low-Friction Admission) */}
+      {isQuickAddStudentOpen && (
+        <Modal
+          isOpen={isQuickAddStudentOpen}
+          onClose={() => setIsQuickAddStudentOpen(false)}
+          title="Quick Student Admission"
+        >
+          <form onSubmit={handleQuickAddStudent} className="space-y-4">
+            {quickStudentSuccess ? (
+              <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-300 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-center font-bold text-sm animate-fade-in">
+                {quickStudentSuccess}
+              </div>
+            ) : (
+              <>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Quickly enroll a new student into the college registry with immediate Firestore synchronization.
+                </p>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Student Full Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    autoFocus
+                    placeholder="e.g. Mohammed Ahamed"
+                    value={quickStudentForm.name}
+                    onChange={(e) => setQuickStudentForm(prev => ({ ...prev, name: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-indigo-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    CIC Number (Student ID / Login Username) *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. 21245"
+                    value={quickStudentForm.cicNo}
+                    onChange={(e) => setQuickStudentForm(prev => ({ ...prev, cicNo: e.target.value }))}
+                    className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-mono font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-600"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Academic Class *
+                    </label>
+                    <select
+                      value={quickStudentForm.classId}
+                      onChange={(e) => setQuickStudentForm(prev => ({ ...prev, classId: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-indigo-600"
+                    >
+                      {classes.map(c => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      House / Team *
+                    </label>
+                    <select
+                      value={quickStudentForm.teamId}
+                      onChange={(e) => setQuickStudentForm(prev => ({ ...prev, teamId: e.target.value }))}
+                      className="w-full px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-900 dark:text-white outline-none focus:border-indigo-600"
+                    >
+                      {teams.map(t => (
+                        <option key={t.id} value={t.id}>{t.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="pt-3 flex items-center justify-between border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsQuickAddStudentOpen(false);
+                      setActiveTab('students');
+                    }}
+                    className="text-xs text-indigo-600 dark:text-indigo-400 font-bold hover:underline cursor-pointer"
+                  >
+                    Open Full Directory &rarr;
+                  </button>
+
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setIsQuickAddStudentOpen(false)}
+                      className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 text-xs font-semibold hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-98 text-white font-bold text-xs transition shadow-md cursor-pointer"
+                    >
+                      Admit &amp; Enroll Student
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </form>
+        </Modal>
+      )}
     </div>
   );
 };

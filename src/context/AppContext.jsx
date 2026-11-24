@@ -4048,6 +4048,36 @@ export const AppProvider = ({ children }) => {
       return newReceipt;
     };
 
+    const updateStudentSubscription = async (receiptId, updates, actor = 'Treasurer') => {
+      const numAmount = updates.amount != null ? Number(updates.amount) : undefined;
+      const updatedReceipts = subscriptions.map(r => {
+        if (r.id === receiptId) {
+          const upd = { ...r, ...updates, ...(numAmount != null ? { amount: numAmount } : {}) };
+          saveDoc(COLLECTIONS.SUBSCRIPTIONS, receiptId, upd);
+          return upd;
+        }
+        return r;
+      });
+      setSubscriptions(updatedReceipts);
+
+      // Sync with corresponding Account Book transaction
+      const autoTxnId = `ab_sub_${receiptId}`;
+      const targetTxn = accountBook.find(t => t.id === autoTxnId || t.receiptId === receiptId);
+      if (targetTxn) {
+        const updatedTxn = {
+          ...targetTxn,
+          ...(updates.date ? { date: updates.date } : {}),
+          ...(updates.paymentMethod ? { paymentMethod: updates.paymentMethod } : {}),
+          ...(numAmount != null ? { incomeAmount: numAmount } : {}),
+          ...(updates.remarks ? { remarks: updates.remarks } : {})
+        };
+        setAccountBook(prev => prev.map(t => (t.id === targetTxn.id ? updatedTxn : t)));
+        saveDoc(COLLECTIONS.ACCOUNT_BOOK, targetTxn.id, updatedTxn);
+      }
+
+      addAuditLog(actor, 'UPDATE_STUDENT_SUBSCRIPTION', `Updated subscription receipt #${updates.receiptNo || receiptId}`);
+    };
+
     const deleteSubscriptionReceipt = async (receiptId, actor = 'Treasurer') => {
       const target = subscriptions.find(r => r.id === receiptId);
       setSubscriptions(prev => prev.filter(r => r.id !== receiptId));
@@ -4264,6 +4294,7 @@ export const AppProvider = ({ children }) => {
         updateAccountBookTransaction,
         deleteAccountBookTransaction,
         recordStudentSubscription,
+        updateStudentSubscription,
         deleteSubscriptionReceipt,
         designateTreasurer
       }}>

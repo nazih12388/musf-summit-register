@@ -448,8 +448,8 @@ Portal: https://musf-union-app.web.app`;
   const displayedOfficials = filterCategory === 'all'
     ? unionOfficials
     : filterCategory === 'executive'
-    ? unionOfficials.filter(o => o.category === 'executive' || o.role === 'executive' || o.assignedWingId === 'all')
-    : unionOfficials.filter(o => o.category === 'convener' || (o.assignedWingId && o.assignedWingId !== 'all'));
+      ? unionOfficials.filter(o => o.category === 'executive' || o.role === 'executive' || o.assignedWingId === 'all')
+      : unionOfficials.filter(o => o.category === 'convener' || (o.assignedWingId && o.assignedWingId !== 'all'));
 
   // Pre-calculate appointed members per wing
   const wingRepresentation = useMemo(() => {
@@ -701,33 +701,30 @@ Portal: https://musf-union-app.web.app`;
         <button
           type="button"
           onClick={() => setFilterCategory('all')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
-            filterCategory === 'all'
-              ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
-              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
-          }`}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${filterCategory === 'all'
+            ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
+            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+            }`}
         >
           All Officials ({unionOfficials.length})
         </button>
         <button
           type="button"
           onClick={() => setFilterCategory('executive')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
-            filterCategory === 'executive'
-              ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
-              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
-          }`}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${filterCategory === 'executive'
+            ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
+            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+            }`}
         >
           Executive Committee ({unionOfficials.filter(o => o.category === 'executive' || o.role === 'executive' || o.assignedWingId === 'all').length})
         </button>
         <button
           type="button"
           onClick={() => setFilterCategory('convener')}
-          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${
-            filterCategory === 'convener'
-              ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
-              : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
-          }`}
+          className={`px-3.5 py-1.5 rounded-xl text-xs font-bold transition ${filterCategory === 'convener'
+            ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
+            : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100'
+            }`}
         >
           Wing Members ({unionOfficials.filter(o => o.category === 'convener' || (o.assignedWingId && o.assignedWingId !== 'all')).length})
         </button>
@@ -750,11 +747,10 @@ Portal: https://musf-union-app.web.app`;
                 <div className="flex items-start justify-between gap-2 mb-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider ${
-                        isExec
-                          ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700'
-                          : 'bg-teal-100 text-teal-900 dark:bg-teal-950/80 dark:text-teal-200 border border-teal-300 dark:border-teal-700'
-                      }`}
+                      className={`text-[10px] px-2.5 py-0.5 rounded-full font-bold uppercase tracking-wider ${isExec
+                        ? 'bg-amber-100 text-amber-900 dark:bg-amber-950/80 dark:text-amber-200 border border-amber-300 dark:border-amber-700'
+                        : 'bg-teal-100 text-teal-900 dark:bg-teal-950/80 dark:text-teal-200 border border-teal-300 dark:border-teal-700'
+                        }`}
                     >
                       {off.designation}
                     </span>
@@ -918,11 +914,10 @@ Portal: https://musf-union-app.web.app`;
               <button
                 type="button"
                 onClick={() => handleScopeChange('wing')}
-                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                  scopeType === 'wing'
-                    ? 'bg-white dark:bg-[#0F1B2B] text-[#0E7C86] shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-                }`}
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${scopeType === 'wing'
+                  ? 'bg-white dark:bg-[#0F1B2B] text-[#0E7C86] shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  }`}
               >
                 <Building className="w-3.5 h-3.5" />
                 <span>Wing Member (2 Per Wing)</span>
@@ -931,11 +926,10 @@ Portal: https://musf-union-app.web.app`;
               <button
                 type="button"
                 onClick={() => handleScopeChange('executive')}
-                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${
-                  scopeType === 'executive'
-                    ? 'bg-white dark:bg-[#0F1B2B] text-[#0F2A4A] dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
-                }`}
+                className={`py-2 px-3 rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 transition ${scopeType === 'executive'
+                  ? 'bg-white dark:bg-[#0F1B2B] text-[#0F2A4A] dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900'
+                  }`}
               >
                 <Crown className="w-3.5 h-3.5 text-amber-500" />
                 <span>Central Executive</span>
@@ -1014,11 +1008,10 @@ Portal: https://musf-union-app.web.app`;
                   <button
                     type="button"
                     onClick={() => handleSlotChange(1)}
-                    className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
-                      selectedSlot === 1
-                        ? 'border-[#0E7C86] bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] ring-1 ring-[#0E7C86]'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
+                    className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${selectedSlot === 1
+                      ? 'border-[#0E7C86] bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] ring-1 ring-[#0E7C86]'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold">Member 1: Convener</span>
@@ -1030,11 +1023,10 @@ Portal: https://musf-union-app.web.app`;
                   <button
                     type="button"
                     onClick={() => handleSlotChange(2)}
-                    className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${
-                      selectedSlot === 2
-                        ? 'border-[#0E7C86] bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] ring-1 ring-[#0E7C86]'
-                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300'
-                    }`}
+                    className={`p-2.5 rounded-xl border text-left transition flex flex-col justify-between ${selectedSlot === 2
+                      ? 'border-[#0E7C86] bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] ring-1 ring-[#0E7C86]'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
                   >
                     <div className="flex items-center justify-between">
                       <span className="text-[11px] font-bold">Member 2: Joint Convener</span>
@@ -1359,71 +1351,6 @@ Portal: https://musf-union-app.web.app`;
             </button>
           </div>
         </form>
-      </Modal>
-
-      {/* DESIGNATE UNION TREASURER MODAL */}
-      <Modal
-        isOpen={isTreasurerModalOpen}
-        onClose={() => setIsTreasurerModalOpen(false)}
-        title="Designate Central Union Treasurer"
-      >
-        <div className="space-y-4">
-          <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-200 text-xs space-y-1.5">
-            <div className="flex items-center gap-2 font-bold">
-              <Crown className="w-4 h-4 text-amber-600" />
-              <span>Union Fund &amp; Account Book Write Authority</span>
-            </div>
-            <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-relaxed">
-              Designating an Executive as the Central Union Treasurer gives them exclusive write, edit, and delete permissions over the Union Fund, 2026–2027 Account Book, and Student Subscription entries. All other roles have read-only transparency.
-            </p>
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-              Select Official or Executive *
-            </label>
-            <select
-              value={selectedTreasurerCandidate}
-              onChange={(e) => setSelectedTreasurerCandidate(e.target.value)}
-              className="w-full p-3 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-sm font-semibold text-slate-900 dark:text-white outline-none focus:ring-2 focus:ring-amber-500"
-            >
-              <option value="">-- Choose an Official / Executive --</option>
-              {unionOfficials.map((off) => (
-                <option key={off.id} value={off.id}>
-                  {off.name} ({off.designation} • @{off.username})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
-            <button
-              type="button"
-              onClick={() => setIsTreasurerModalOpen(false)}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300"
-            >
-              Cancel
-            </button>
-            <button
-              type="button"
-              disabled={!selectedTreasurerCandidate}
-              onClick={async () => {
-                try {
-                  await designateTreasurer(selectedTreasurerCandidate);
-                  setIsTreasurerModalOpen(false);
-                  setToastFeedback('Union Treasurer successfully designated with exclusive fund management authority.');
-                  setTimeout(() => setToastFeedback(''), 4000);
-                } catch (err) {
-                  alert(err.message || 'Failed to designate treasurer');
-                }
-              }}
-              className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-bold shadow-xs active:scale-95 transition flex items-center gap-1.5"
-            >
-              <Crown className="w-3.5 h-3.5" />
-              <span>Confirm Treasurer Designation</span>
-            </button>
-          </div>
-        </div>
       </Modal>
     </div>
   );

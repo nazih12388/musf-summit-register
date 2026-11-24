@@ -61,33 +61,33 @@ export const SplashScreen = ({ onFinished }) => {
     >
       {/* 1. Ambient Background Glows */}
       <div className="absolute inset-0 pointer-events-none overflow-hidden">
-        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-96 h-96 rounded-full bg-[#0E7C86]/10 blur-3xl animate-pulse" />
-        <div className="absolute -bottom-32 left-1/2 -translate-x-1/2 w-96 h-96 rounded-full bg-blue-300/15 blur-3xl" />
+        <div className="absolute -top-32 left-1/2 -translate-x-1/2 w-96 h-96 rounded-full bg-[#0E7C86]/15 blur-3xl animate-pulse" />
+        <div className="absolute -bottom-32 left-1/2 -translate-x-1/2 w-96 h-96 rounded-full bg-[#E6D5B8]/30 blur-3xl" />
       </div>
 
       {/* 2. Top Minimal Branding Header */}
       <div className="relative z-10 flex items-center justify-center pt-2">
-        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/80 border border-slate-200/90 backdrop-blur-md shadow-xs">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/90 border border-teal-100/90 backdrop-blur-md shadow-xs">
           <ShieldCheck className="w-3.5 h-3.5 text-[#0E7C86]" />
-          <span className="text-[10px] font-mono tracking-widest text-slate-600 font-bold uppercase">
+          <span className="text-[10px] font-mono tracking-widest text-slate-700 font-bold uppercase">
             Official Portal
           </span>
           <span className="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-teal-50 text-[#0E7C86] border border-teal-200">
-            v7.0
+            2026–2027
           </span>
         </div>
       </div>
 
-      {/* 3. Center Hero: High-End Logo Reveal Animation on White Background */}
+      {/* 3. Center Hero: High-End Logo Reveal Animation on Teal/Cream Background */}
       <div className="relative z-10 flex flex-col items-center justify-center my-auto">
         <LogoReveal
           size="splash"
           mode="reveal"
-          logoSrc="/musf-official-emblem.jpg"
+          logoSrc="/musf-official-emblem.png"
           theme="light"
-          title="MUSF STUDENTS' UNION"
-          subtitle="Majlis Umariyya Wafy College"
-          arabicMotto="من رام درّا للسفينة يركب"
+          title="MUSF"
+          subtitle="Students' Union • Majlis Umariyya Wafy College"
+          arabicMotto="من رام درّاً للسفينة يركب"
         />
       </div>
 

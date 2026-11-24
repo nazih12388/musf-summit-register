@@ -89,13 +89,13 @@ export const LogoReveal = ({
       subSize: 'text-xs'
     },
     splash: {
-      box: 176,
-      logo: 108,
-      r1: 79,
+      box: 180,
+      logo: 110,
+      r1: 80,
       r2: 66,
       stroke: 4,
       sparkR: 4.5,
-      titleSize: 'text-base sm:text-lg font-black',
+      titleSize: 'text-2xl sm:text-3xl font-black',
       subSize: 'text-xs font-semibold'
     }
   }[size] || {

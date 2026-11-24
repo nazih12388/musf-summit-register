@@ -104,13 +104,13 @@ export const UnionExecutiveDashboard = ({ activeTab: parentActiveTab, setActiveT
     let income = 0;
     let expense = 0;
     (accountBook || []).forEach(tx => {
-      income += Number(tx.income) || 0;
-      expense += Number(tx.expense) || 0;
+      income += Number(tx.incomeAmount || (tx.type === 'INCOME' ? tx.amount : 0) || tx.income) || 0;
+      expense += Number(tx.expenseAmount || (tx.type === 'EXPENSE' ? tx.amount : 0) || tx.expense) || 0;
     });
-    const opening = 25000;
+    const opening = Number(settings.fundOpeningBalance || 25000);
     const balance = opening + income - expense;
     return { opening, income, expense, balance, totalTxs: (accountBook || []).length };
-  }, [accountBook]);
+  }, [accountBook, settings.fundOpeningBalance]);
 
   const [isBannerModalOpen, setIsBannerModalOpen] = useState(false);
 
