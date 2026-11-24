@@ -36,6 +36,7 @@ export { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
 
 export const StudentDashboard = ({ activeTab, setActiveTab }) => {
   const { currentUser } = useAuth();
+  const { lang, tr, t } = useLanguage();
   const {
     students = [],
     teams = [],
