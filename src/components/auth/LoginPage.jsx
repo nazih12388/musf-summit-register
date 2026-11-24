@@ -90,24 +90,24 @@ export const LoginPage = ({ isDark, setIsDark }) => {
   };
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] w-full overflow-hidden relative flex flex-col justify-between bg-gradient-to-br from-[#E2EDFD] via-[#ECF3FE] to-[#D5E6FC] dark:from-[#081220] dark:via-[#0C1B30] dark:to-[#07101C] text-slate-800 dark:text-slate-100 font-sans select-none selection:bg-[#07244C] selection:text-white">
+    <div className="min-h-[100dvh] h-[100dvh] w-full overflow-y-auto md:overflow-hidden relative flex flex-col justify-between bg-gradient-to-br from-[#E2EDFD] via-[#ECF3FE] to-[#D5E6FC] dark:from-[#081220] dark:via-[#0C1B30] dark:to-[#07101C] text-slate-800 dark:text-slate-100 font-sans select-none selection:bg-[#07244C] selection:text-white">
       
       {/* ========================================================================= */}
       {/* 1. DEDICATED MOBILE FULL-SCREEN BACKGROUND (Reference: media_de63d4bb)    */}
       {/* ========================================================================= */}
       <div className="fixed inset-0 z-0 md:hidden overflow-hidden pointer-events-none select-none">
-        {/* Full-bleed College Campus Photograph / Illustration */}
+        {/* Full-bleed College Campus Photograph */}
         <img
           src="/majlis-college-building.jpg"
           alt="Majlis Umariyya Wafy College Campus"
-          className="w-full h-full object-cover object-[center_32%] scale-105"
+          className="w-full h-full object-cover object-[center_28%] scale-105"
         />
 
         {/* Soft Blue Atmospheric Tint Overlay */}
         <div className="absolute inset-0 bg-gradient-to-b from-[#BEE1FD]/82 via-[#D3E8FC]/68 to-[#A7D2F8]/88 dark:from-[#071322]/88 dark:via-[#091A2E]/82 dark:to-[#06101D]/92 backdrop-blur-[0.5px]" />
 
         {/* Subtle Watermark MUSF Emblem in Sky (10-18% opacity) */}
-        <div className="absolute top-[8%] left-1/2 -translate-x-1/2 w-64 h-64 opacity-[0.16] dark:opacity-[0.20] pointer-events-none mix-blend-multiply dark:mix-blend-screen">
+        <div className="absolute top-[7%] left-1/2 -translate-x-1/2 w-64 h-64 opacity-[0.16] dark:opacity-[0.20] pointer-events-none mix-blend-multiply dark:mix-blend-screen">
           <img
             src="/musf-official-emblem.png"
             alt="MUSF Emblem Watermark"
@@ -249,8 +249,8 @@ export const LoginPage = ({ isDark, setIsDark }) => {
       {/* ========================================================================= */}
       {/* 4. MAIN CARD VIEWPORT: Responsive Glass Card (Mobile) & Split (Desktop)   */}
       {/* ========================================================================= */}
-      <main className="relative z-10 w-full max-w-4xl lg:max-w-5xl mx-auto px-3.5 sm:px-6 flex-1 min-h-0 flex items-center justify-center py-2 sm:py-4 overflow-y-auto">
-        <div className="w-[92%] sm:w-[88%] max-w-[390px] md:max-w-none md:w-full rounded-[24px] sm:rounded-[28px] md:rounded-[32px] bg-white/50 dark:bg-[#0C1A2E]/70 md:bg-white md:dark:bg-[#0D1929] backdrop-blur-md md:backdrop-blur-none shadow-2xl shadow-blue-900/15 border border-white/75 dark:border-white/10 md:border-white/90 md:dark:border-slate-800/80 overflow-hidden flex flex-col md:flex-row transition-all duration-300">
+      <main className="relative z-10 w-full max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-6 flex-1 min-h-0 flex items-center justify-center py-2 sm:py-4">
+        <div className="w-[92%] sm:w-[88%] max-w-[380px] md:max-w-none md:w-full rounded-[24px] sm:rounded-[28px] md:rounded-[32px] bg-white/65 dark:bg-[#0C1A2E]/75 md:bg-white md:dark:bg-[#0D1929] backdrop-blur-xl md:backdrop-blur-none shadow-2xl shadow-blue-900/20 border border-white/80 dark:border-white/10 md:border-white/90 md:dark:border-slate-800/80 overflow-hidden flex flex-col md:flex-row transition-all duration-300">
           
           {/* ===================================================================== */}
           {/* DESKTOP ONLY LEFT SECTION: Campus & Watermark Art (Hidden on mobile)  */}
@@ -394,9 +394,17 @@ export const LoginPage = ({ isDark, setIsDark }) => {
               </div>
 
               {/* Footer text */}
-              <div className="text-center">
-                <p className="text-[11px] sm:text-xs text-[#6680A4] dark:text-slate-400 font-semibold tracking-wide">
-                  Powered by MUSF
+              <div className="text-center pt-0.5">
+                <p className="text-[11px] sm:text-xs text-[#6680A4] dark:text-slate-400 font-semibold tracking-wide inline-flex items-center gap-1.5">
+                  <span>Powered by MUSF</span>
+                  <button
+                    type="button"
+                    onClick={() => setIsBatchModalOpen(true)}
+                    className="md:hidden text-[10px] text-blue-600 dark:text-blue-400 font-bold hover:underline cursor-pointer"
+                    title="Swada Union Batch 7"
+                  >
+                    &bull; Batch 7
+                  </button>
                 </p>
               </div>
             </form>
@@ -405,9 +413,9 @@ export const LoginPage = ({ isDark, setIsDark }) => {
       </main>
 
       {/* ========================================================================= */}
-      {/* 5. INSTITUTIONAL BOTTOM FOOTER & BATCH 7 DEDICATION                       */}
+      {/* 5. INSTITUTIONAL BOTTOM FOOTER & BATCH 7 DEDICATION (Desktop Clean)       */}
       {/* ========================================================================= */}
-      <footer className="shrink-0 relative z-20 w-full max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-6 pb-2.5 sm:pb-3 flex flex-row items-center justify-between gap-2 text-[10px] sm:text-xs text-[#5D779B] dark:text-slate-400">
+      <footer className="hidden md:flex shrink-0 relative z-20 w-full max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-6 pb-2.5 sm:pb-3 flex-row items-center justify-between gap-2 text-[10px] sm:text-xs text-[#5D779B] dark:text-slate-400">
         <div className="flex items-center gap-1.5 truncate max-w-[50%] sm:max-w-none">
           <span className="truncate">&copy; {new Date().getFullYear()} Majlis Umariyya Wafy College &bull; Puramannur</span>
         </div>

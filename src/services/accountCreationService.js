@@ -9,7 +9,7 @@
  * 4. Supports single and bulk creation (~5 accounts/sec) with per-row reports.
  */
 import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
-import { doc, setDoc, getDoc, updateDoc } from 'firebase/firestore';
+import { doc, setDoc, updateDoc } from 'firebase/firestore';
 import { db, getSecondaryAuth, COLLECTIONS, isLocalPreview, isFirebaseAuthEnabled } from './firebase';
 import { hashPassword } from '../utils/crypto';
 

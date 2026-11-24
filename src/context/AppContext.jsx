@@ -765,12 +765,12 @@ export const AppProvider = ({ children }) => {
     }, [settings?.gradeRanges]);
 
     // Attendance rule evaluator
-    const isConsideredPresent = (status) => {
+    const isConsideredPresent = useCallback((status) => {
       if (status === 'Present') return true;
-      if (status === 'Late' && settings.lateCountsAsPresent) return true;
-      if (status === 'Excused' && settings.excusedCountsAsPresent) return true;
+      if (status === 'Late' && settings?.lateCountsAsPresent) return true;
+      if (status === 'Excused' && settings?.excusedCountsAsPresent) return true;
       return false;
-    };
+    }, [settings?.lateCountsAsPresent, settings?.excusedCountsAsPresent]);
 
     // ATTENDANCE STATS PER STUDENT
     const studentAttendanceMap = useMemo(() => {
@@ -805,7 +805,7 @@ export const AppProvider = ({ children }) => {
         });
 
         const percentage = totalSessions > 0 ? (presentSessions / totalSessions) * 100 : 0;
-        const isLowAttendance = percentage < (settings.lowAttendanceThreshold || 75);
+        const isLowAttendance = percentage < (settings?.lowAttendanceThreshold || 75);
 
         map[st.id] = {
           totalSessions,
@@ -817,7 +817,7 @@ export const AppProvider = ({ children }) => {
       });
 
       return map;
-    }, [students, attendance, summits, settings.lateCountsAsPresent, settings.excusedCountsAsPresent, settings.lowAttendanceThreshold]);
+    }, [students, attendance, summits, isConsideredPresent, settings?.lowAttendanceThreshold]);
 
     // PROGRAM RESULTS MAP
     // Evaluates every program's entries with multi-judge average or approved leader mark

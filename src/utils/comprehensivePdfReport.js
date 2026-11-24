@@ -1,5 +1,4 @@
 import { jsPDF } from 'jspdf';
-import { formatMonthLabel } from './reportCalculations';
 
 /**
  * Professional Multi-Page Academic PDF Report Generator

@@ -2,8 +2,6 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import {
-  Users,
-  Shield,
   Plus,
   Key,
   Edit2,
@@ -12,19 +10,9 @@ import {
   Copy,
   Check,
   Search,
-  ExternalLink,
-  Crown,
-  Award,
-  Sparkles,
   Phone,
   MessageCircle,
   Building,
-  UserCheck,
-  UserPlus,
-  Layers,
-  ChevronRight,
-  Camera,
-  Upload,
   User,
   Receipt
 } from 'lucide-react';
