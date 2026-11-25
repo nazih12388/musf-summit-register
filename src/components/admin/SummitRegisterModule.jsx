@@ -37,7 +37,7 @@ import {
 export const SummitRegisterModule = ({ onBack }) => {
   const { t, tr } = useLanguage();
   const { currentUser } = useAuth();
-  const { summits = [], programs = [], programLibrary = [], students = [], wings = [], unionOfficials = [] } = useApp();
+  const { summits = [], programs = [], programLibrary = [], students = [], teams = [], wings = [], unionOfficials = [] } = useApp();
   const [subTab, setSubTab] = useState('summits');
 
   // Permission Check: Admin, Fine Arts Wing Members, and Union Executive Council

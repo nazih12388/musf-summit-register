@@ -250,6 +250,13 @@ function runSpotRegistrationAndAccountTests() {
   const stmtHtml = buildUnionAccountStatementHtml({ accountData: acct });
   assert.ok(stmtHtml.includes('10,000') && stmtHtml.includes('12,000') && stmtHtml.includes('750'), 'Statement HTML renders Opening, Closing, and Pending Balance');
   assert.ok(stmtHtml.includes('R-0001'), 'Statement includes student payment receipt number');
+
+  // 3. Static check: SummitRegisterModule destructured variables
+  const summitModuleCode = readFileSync(new URL('../src/components/admin/SummitRegisterModule.jsx', import.meta.url), 'utf8');
+  assert.ok(
+    /teams\s*=/.test(summitModuleCode) && /useApp\(\)/.test(summitModuleCode),
+    'SummitRegisterModule correctly destructures teams from useApp()'
+  );
 }
 
 runPermissionsTests();
