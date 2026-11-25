@@ -19,7 +19,8 @@ import {
   Tag,
   SectionHeader,
   Sheet,
-  EmptyState
+  EmptyState,
+  StudentQrCard
 } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
 import { useReducedMotionPreference } from '@/utils/motion';
@@ -156,6 +157,9 @@ export const ProfileScreen = ({
             </div>
           </div>
         </Card>
+
+        {/* 1b. Student QR Pass for Spot Desk & Attendance Check-in */}
+        <StudentQrCard cicNo={student?.cicNo} studentName={toTitleCase(student?.name || '')} />
 
         {/* 2. Union Subscription & Verified Receipts (Canonical Home) */}
         <div className="space-y-2.5">

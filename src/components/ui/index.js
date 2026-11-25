@@ -13,4 +13,5 @@ export { Sheet } from '@/components/ui/Sheet';
 export { EmptyState, GetStartedCard } from '@/components/ui/EmptyState';
 export { PosterSlider } from '@/components/ui/PosterSlider';
 export { DataTable } from '@/components/ui/DataTable';
+export { StudentQrCard, QrScannerSheet } from '@/components/ui/QrTools';
 export { AppShell } from '@/components/ui/AppShell';

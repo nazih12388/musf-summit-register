@@ -20,8 +20,10 @@ import {
   SectionHeader,
   SegmentedControl,
   Sheet,
-  EmptyState
+  EmptyState,
+  QrScannerSheet
 } from '@/components/ui';
+import { SpotRegistrationSheet } from './SpotRegistrationSheet';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -32,10 +34,13 @@ export const ProgramDetailScreen = ({
   students = [],
   classesMap = {},
   sections = [],
+  sectionsMap = {},
   initialTab = 'entries',
   canManageProgram = false,
   canToggleSpot = false,
   canSpotRegister = false,
+  canOverrideLimits = false,
+  canCollectFee = false,
   canMarkAttendance = false,
   canOverrideAttendance = false,
   canEnterResults = false,
@@ -44,6 +49,7 @@ export const ProgramDetailScreen = ({
   onBack,
   onUpdateProgram,
   onToggleSpot,
+  onSpotRegister,
   onOpenSpotSheet,
   onOpenQrScan,
   onUndoSpot,
@@ -57,6 +63,11 @@ export const ProgramDetailScreen = ({
   const [attendanceFilter, setAttendanceFilter] = useState('all'); // 'all' | 'present' | 'absent' | 'unmarked'
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [spotSheetOpen, setSpotSheetOpen] = useState(false);
+  const [spotPreselect, setSpotPreselect] = useState(null);
+  const [spotWalkInPresent, setSpotWalkInPresent] = useState(false);
+  const [qrMode, setQrMode] = useState(null); // null | 'spot' | 'attendance'
+  const [scanFeedback, setScanFeedback] = useState('');
 
   const [todayStr] = useState(() => new Date().toISOString().split('T')[0]);
   const [nowMs] = useState(() => Date.now());
@@ -162,6 +173,56 @@ export const ProgramDetailScreen = ({
 
   const isCompletedOrLocked = program.status === 'completed' || program.status === 'locked';
   const spotOpen = Boolean(program.spotRegistrationOpen) && !isCompletedOrLocked;
+  const handleOpenSpot = (preStudent = null, walkInPresent = false) => {
+    if (onOpenSpotSheet) {
+      onOpenSpotSheet(program, preStudent, walkInPresent);
+      return;
+    }
+    setSpotPreselect(preStudent);
+    setSpotWalkInPresent(Boolean(walkInPresent));
+    setSpotSheetOpen(true);
+  };
+
+  const handleOpenQr = (mode) => {
+    if (onOpenQrScan) {
+      onOpenQrScan(mode);
+      return;
+    }
+    setQrMode(mode);
+  };
+
+  const handleQrDetected = async (cicStr) => {
+    const mode = qrMode;
+    setQrMode(null);
+    const matchedStudent = (students || []).find(
+      (s) =>
+        String(s.cicNo || '').trim().toLowerCase() === String(cicStr).trim().toLowerCase() ||
+        s.id === cicStr
+    );
+    if (!matchedStudent) {
+      setScanFeedback(`No student found for CIC ${cicStr}`);
+      setTimeout(() => setScanFeedback(''), 3000);
+      return;
+    }
+    if (mode === 'attendance') {
+      const reg = registered.find((r) => r.studentId === matchedStudent.id);
+      if (reg) {
+        onMarkAttendance?.(program.id, matchedStudent.id, true, actorName, {
+          isOverride: Boolean(program.attendanceLocked) && canOverrideAttendance
+        });
+        setScanFeedback(`Marked ${toTitleCase(matchedStudent.name)} present`);
+        setTimeout(() => setScanFeedback(''), 3000);
+      } else if (spotOpen && canSpotRegister) {
+        handleOpenSpot(matchedStudent, true);
+      } else {
+        setScanFeedback(`${toTitleCase(matchedStudent.name)} is not registered`);
+        setTimeout(() => setScanFeedback(''), 3000);
+      }
+    } else if (mode === 'spot') {
+      handleOpenSpot(matchedStudent, false);
+    }
+  };
+
   const slotsLeft =
     Number(program.maxRegistrations) > 0
       ? Math.max(0, Number(program.maxRegistrations) - registered.length)
@@ -279,7 +340,7 @@ export const ProgramDetailScreen = ({
             {canSpotRegister && (
               <button
                 type="button"
-                onClick={() => (onOpenSpotSheet ? onOpenSpotSheet(program) : setTab('spot'))}
+                onClick={() => handleOpenSpot(null, false)}
                 className="min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
@@ -379,7 +440,7 @@ export const ProgramDetailScreen = ({
                 {canSpotRegister && spotOpen && (
                   <button
                     type="button"
-                    onClick={() => onOpenSpotSheet?.(program)}
+                    onClick={() => handleOpenSpot(null, false)}
                     className="min-h-[44px] px-3.5 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <UserPlus className="w-4 h-4" />
@@ -387,10 +448,10 @@ export const ProgramDetailScreen = ({
                   </button>
                 )}
 
-                {canSpotRegister && spotOpen && onOpenQrScan && (
+                {canSpotRegister && spotOpen && (
                   <button
                     type="button"
-                    onClick={() => onOpenQrScan('spot')}
+                    onClick={() => handleOpenQr('spot')}
                     className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-100 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <QrCode className="w-4 h-4 text-[#0E7C86]" />
@@ -493,10 +554,10 @@ export const ProgramDetailScreen = ({
                   placeholder={tr('Search name or CIC (walk-ins included)...', 'പേര് അല്ലെങ്കിൽ CIC തിരയുക...')}
                   className="flex-1 px-3.5 py-2 min-h-[44px] rounded-[10px] bg-slate-50 dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
                 />
-                {canMarkAttendance && onOpenQrScan && (
+                {canMarkAttendance && (
                   <button
                     type="button"
-                    onClick={() => onOpenQrScan('attendance')}
+                    onClick={() => handleOpenQr('attendance')}
                     className="min-h-[44px] px-3.5 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <QrCode className="w-4 h-4 text-[#0E7C86]" />
@@ -542,7 +603,7 @@ export const ProgramDetailScreen = ({
                       canSpotRegister && (!program.attendanceLocked || canOverrideAttendance) ? (
                         <button
                           type="button"
-                          onClick={() => onOpenSpotSheet?.(program, st, true)}
+                          onClick={() => handleOpenSpot(st, true)}
                           className="min-h-[44px] px-3 py-1.5 rounded-[10px] bg-[#0E7C86] text-white text-xs font-medium cursor-pointer shrink-0"
                         >
                           {tr('Spot register & mark present', 'സ്പോട്ട് + ഹാജർ')}
@@ -807,6 +868,42 @@ export const ProgramDetailScreen = ({
           </button>
         </form>
       </Sheet>
+
+      {scanFeedback && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[150] px-4 py-2.5 rounded-[10px] bg-[#0F2A4A] text-white text-[13px] font-medium border border-white/15">
+          {scanFeedback}
+        </div>
+      )}
+
+      <SpotRegistrationSheet
+        isOpen={spotSheetOpen}
+        onClose={() => {
+          setSpotSheetOpen(false);
+          setSpotPreselect(null);
+          setSpotWalkInPresent(false);
+        }}
+        program={program}
+        students={students}
+        classesMap={classesMap}
+        sectionsMap={sectionsMap}
+        canOverrideLimits={canOverrideLimits || canOverrideAttendance}
+        canCollectFee={canCollectFee}
+        actorName={actorName}
+        initialPreselectedStudent={spotPreselect}
+        initialMarkPresent={spotWalkInPresent}
+        onSpotRegister={onSpotRegister}
+        onOpenQrScan={() => {
+          setSpotSheetOpen(false);
+          setQrMode('spot');
+        }}
+      />
+
+      <QrScannerSheet
+        isOpen={Boolean(qrMode)}
+        onClose={() => setQrMode(null)}
+        onDetectedCic={handleQrDetected}
+        title={qrMode === 'attendance' ? tr('Scan Attendance QR', 'ഹാജർ QR സ്കാൻ') : tr('Scan for Spot Registration', 'സ്പോട്ട് QR സ്കാൻ')}
+      />
     </div>
   );
 };

@@ -398,6 +398,14 @@ All 14 screenshots (7 roles × 2 viewports: 390px mobile and 1280px desktop) cap
 ## Wing, Chairman, Secretary, Admin, Spot Registration, Attendance & Payments
 **Branch Baseline Tag**: `pre-wing-admin` (`fc54855`)
 
+### Step 2: Spot Registration, Program Attendance & QR Check-in
+**Date**: November 25, 2026  
+**Status**: Completed Locally & Committed
+- Added `SpotRegistrationSheet.jsx` inside `ProgramDetailScreen`: autofocus search across cached students, slot-left counters, allowed-section checks, limit override (logged, Chairman/Secretary/Admin only), continuous one-hand flow (stays open with check + toast), 5-minute undo, optional entry fee collection (creating payment `R-0001` or pending due), walk-in `"Spot register & mark present"`, and student notification.
+- Added attendance controls inside `ProgramDetailScreen`: 44px Present/Absent autosave toggles, filter (`All`, `Present`, `Absent`, `Not marked`), live counters, `"Mark all present"`, attendance lock with override audit logging (old/new values).
+- Created `QrTools.jsx` (`StudentQrCard` on Student `Me` screen + lazy `QrScannerSheet` loaded via dynamic `import('jsqr')`).
+- Created `AttendanceAndSpotReport.jsx` with program-wise, wing-wise, and student-wise attendance & spot-vs-online Excel/PDF exports.
+
 ### Step 1: Wing Member, Convenor, Chairman & Secretary Views
 **Date**: November 25, 2026  
 **Status**: Completed Locally & Committed

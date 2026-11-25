@@ -16,7 +16,7 @@ import { WingResultsScreen } from './WingResultsScreen';
 import { WingMeScreen } from './WingMeScreen';
 import { NoticesScreen } from '../student/screens/NoticesScreen';
 
-export const WingWorkspace = ({ activeTab, setActiveTab, isDark, setIsDark }) => {
+export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, setIsDark }) => {
   const { currentUser, logout, switchRole } = useAuth();
   const {
     wings = [],
@@ -24,6 +24,7 @@ export const WingWorkspace = ({ activeTab, setActiveTab, isDark, setIsDark }) =>
     students = [],
     sections = [],
     classesMap = {},
+    sectionsMap = {},
     unionOfficials = [],
     notices = [],
     notifications = [],
@@ -163,9 +164,6 @@ export const WingWorkspace = ({ activeTab, setActiveTab, isDark, setIsDark }) =>
   const permOpts = { settings, unionOfficials, wings, wingId: permTargetWingId };
   const canAddProgram = hasPermission(currentUser, 'managePrograms', permOpts);
   const canToggleSpot = hasPermission(currentUser, 'spotRegisterToggle', permOpts);
-  const canSpotRegister = hasPermission(currentUser, 'spotRegistration', permOpts);
-  const canMarkAttendance = hasPermission(currentUser, 'markAttendance', permOpts);
-  const canOverrideAttendance = hasPermission(currentUser, 'overrideLockedAttendance', permOpts);
   const canEnterResults = hasPermission(currentUser, 'enterResults', permOpts);
   const canPublishResults = hasPermission(currentUser, 'publishResults', permOpts);
   const canManageRequests = hasPermission(currentUser, 'manageJoinRequests', permOpts);
@@ -258,10 +256,13 @@ export const WingWorkspace = ({ activeTab, setActiveTab, isDark, setIsDark }) =>
           students={students}
           classesMap={classesMap}
           sections={sections}
+          sectionsMap={sectionsMap}
           initialTab={detailInitialTab}
           canManageProgram={hasPermission(currentUser, 'managePrograms', progOpts)}
           canToggleSpot={hasPermission(currentUser, 'spotRegisterToggle', progOpts)}
           canSpotRegister={hasPermission(currentUser, 'spotRegistration', progOpts)}
+          canOverrideLimits={hasPermission(currentUser, 'overrideLockedAttendance', progOpts)}
+          canCollectFee={hasPermission(currentUser, 'recordPayments', progOpts)}
           canMarkAttendance={hasPermission(currentUser, 'markAttendance', progOpts)}
           canOverrideAttendance={hasPermission(currentUser, 'overrideLockedAttendance', progOpts)}
           canEnterResults={hasPermission(currentUser, 'enterResults', progOpts)}
@@ -270,6 +271,7 @@ export const WingWorkspace = ({ activeTab, setActiveTab, isDark, setIsDark }) =>
           onBack={() => setDetailProgramId(null)}
           onUpdateProgram={updateWingProgram}
           onToggleSpot={toggleSpotRegistration}
+          onSpotRegister={spotRegisterStudent}
           onUndoSpot={undoSpotRegistration}
           onMarkAttendance={markWingProgramAttendance}
           onMarkAllPresent={markAllWingProgramAttendance}
