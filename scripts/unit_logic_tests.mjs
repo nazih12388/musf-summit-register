@@ -1,0 +1,122 @@
+/**
+ * Pure Node Verification Suite (No Java/Emulator required)
+ * Tests Permissions Matrix, Multi-wing scopes, Payment receipts & void exclusion,
+ * Firestore rules static invariants, and Project-ID isolation.
+ */
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import {
+  DEFAULT_POSITIONS,
+  DEFAULT_PERMISSIONS_MATRIX,
+  getUserWingIds,
+  getEffectivePermissions,
+  hasPermission,
+  isChairmanOrSecretary,
+  isTreasurerUser
+} from '../src/config/permissions.js';
+import {
+  formatReceiptNumber,
+  getNextReceiptSequence,
+  groupPaymentsByMonth
+} from '../src/services/paymentsService.js';
+
+function runPermissionsTests() {
+  assert.ok(DEFAULT_POSITIONS.some((p) => p.id === 'treasurer' && p.name === 'Treasurer'), 'Default Treasurer exists');
+  assert.ok(DEFAULT_PERMISSIONS_MATRIX.treasurer.recordPayments === 'all', 'Treasurer records all payments');
+  assert.ok(DEFAULT_PERMISSIONS_MATRIX.chairman.editAllWings === true, 'Chairman can access all wings');
+  assert.ok(DEFAULT_PERMISSIONS_MATRIX.student.viewPayments === 'own', 'Student sees only own payments');
+
+  const multiWingConv = {
+    id: 'u_multi',
+    role: 'convener',
+    positionId: 'wing_convenor',
+    assignedWingId: 'sports',
+    assignedWingIds: ['sports', 'fine_arts']
+  };
+  const wings = [
+    { id: 'sports', name: 'Sports', memberIds: [] },
+    { id: 'fine_arts', name: 'Fine Arts', memberIds: [] },
+    { id: 'literary', name: 'Literary', memberIds: ['stu_x'] }
+  ];
+  const ids = getUserWingIds(multiWingConv, wings, []);
+  assert.deepEqual(ids, ['sports', 'fine_arts'], 'Multi-wing assignment resolves both wings');
+
+  assert.equal(
+    hasPermission(multiWingConv, 'managePrograms', { wings, wingId: 'fine_arts' }),
+    true,
+    'Wing Convenor manages assigned wing'
+  );
+  assert.equal(
+    hasPermission(multiWingConv, 'managePrograms', { wings, wingId: 'literary' }),
+    false,
+    'Wing Convenor cannot manage unassigned wing'
+  );
+
+  // Admin overrides permissions matrix for wing_member -> grant spotRegisterToggle
+  const customSettings = {
+    permissionsMatrix: {
+      wing_member: { ...DEFAULT_PERMISSIONS_MATRIX.wing_member, spotRegisterToggle: 'own_wing' }
+    }
+  };
+  const wingMember = { id: 'u_mem', role: 'convener', positionId: 'wing_member', assignedWingId: 'literary' };
+  assert.equal(
+    hasPermission(wingMember, 'spotRegisterToggle', { settings: customSettings, wings, wingId: 'literary' }),
+    true,
+    'Custom permissionsMatrix override grants wing_member spot toggle on own wing'
+  );
+  assert.equal(
+    isChairmanOrSecretary({ role: 'executive', positionId: 'chairman' }, []),
+    true
+  );
+  assert.equal(
+    isTreasurerUser({ role: 'executive', positionId: 'treasurer' }, []),
+    true
+  );
+  const studentPerms = getEffectivePermissions({ role: 'student' }, {}, []);
+  assert.equal(studentPerms.recordPayments, false, 'Student cannot record payments');
+}
+
+function runPaymentsTests() {
+  assert.equal(formatReceiptNumber(1), 'R-0001');
+  assert.equal(formatReceiptNumber(42), 'R-0042');
+  assert.equal(formatReceiptNumber(1205), 'R-1205');
+
+  const samplePayments = [
+    { id: '1', receiptNo: 'R-0001', amount: 1000, status: 'paid', date: '2026-11-10' },
+    { id: '2', receiptNo: 'R-0002', amount: 500, status: 'void', voidReason: 'Mistake', date: '2026-11-12' },
+    { id: '3', receiptNo: 'R-0003', amount: 250, status: 'paid', date: '2026-10-05' }
+  ];
+  assert.equal(getNextReceiptSequence(samplePayments, 2), 4, 'Next sequential receipt skips no numbers and exceeds max');
+
+  const grouped = groupPaymentsByMonth(samplePayments);
+  assert.equal(grouped.length, 2, 'Payments grouped into 2 calendar months');
+  const nov = grouped.find((g) => g.key === '2026-11');
+  assert.equal(nov.totalPaid, 1000, 'Voided payment R-0002 excluded from monthly net paid total');
+}
+
+function runSecurityAndProjectSafetyTests() {
+  const firebaseJs = readFileSync('src/services/firebase.js', 'utf8');
+  assert.ok(firebaseJs.includes('projectId: "musf-union-app"'), 'Must target musf-union-app');
+  assert.equal(firebaseJs.includes('musf-summit-reg'), false, 'Must NEVER reference musf-summit-reg');
+
+  const rules = readFileSync('firestore.rules', 'utf8');
+  assert.equal(rules.includes('allow read: if true;'), false, 'No open wildcard/public read rules');
+  assert.equal(rules.includes('allow write: if true;'), false, 'No open write rules');
+  assert.ok(rules.includes('match /payments/{paymentId}'), 'Payments collection must have explicit rules');
+  assert.ok(rules.includes('allow delete: if false;'), 'Payments and auditLogs must forbid deletion');
+  assert.ok(rules.includes('isOwnerStudent(resource.data.studentId)'), 'Payments/dues check student ownership');
+  assert.ok(rules.includes('isTreasurer()'), 'Treasurer check present in firestore.rules');
+
+  const fbJson = JSON.parse(readFileSync('firebase.json', 'utf8'));
+  assert.equal(fbJson.firestore.rules, 'firestore.rules');
+  assert.equal(fbJson.firestore.indexes, 'firestore.indexes.json');
+  assert.equal(fbJson.emulators.firestore.port, 8080);
+
+  const authCtx = readFileSync('src/context/AuthContext.jsx', 'utf8');
+  assert.ok(authCtx.includes('isEmulatorMode ? INITIAL_STUDENTS : []'), 'Production students array starts empty');
+}
+
+runPermissionsTests();
+runPaymentsTests();
+runSecurityAndProjectSafetyTests();
+console.log('PASS: All unit logic & static safety assertions passed (permissions, receipts/void math, projectId, strict rules invariants).');

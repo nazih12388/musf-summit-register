@@ -363,7 +363,10 @@ export const AppProvider = ({ children }) => {
           }
           setter(prev => {
             if (Array.isArray(prev) && prev.length === docs.length) {
-              const unchanged = prev.every((p, idx) => p.id === docs[idx]?.id && p.updatedAt === docs[idx]?.updatedAt);
+              const unchanged = prev.every((p, idx) =>
+                p === docs[idx] ||
+                (p && typeof p === 'object' && p.id === docs[idx]?.id && p.updatedAt === docs[idx]?.updatedAt)
+              );
               if (unchanged) return prev;
             }
             return docs;
@@ -457,11 +460,9 @@ export const AppProvider = ({ children }) => {
         !n.title?.includes('October Summit 1 Calligraphy')
       );
     });
-    bindCollection(COLLECTIONS.CATEGORIES, (items) => {
-      if (items && items.length > 0) {
-        setCategories(items.map(c => c.name || c.id || c));
-      }
-    }, INITIAL_CATEGORIES);
+    bindCollection(COLLECTIONS.CATEGORIES, setCategories, INITIAL_CATEGORIES, (docs) =>
+      Array.isArray(docs) ? docs.map(c => (typeof c === 'string' ? c : c.name || c.id || c)) : []
+    );
 
     // 4. Settings Document ('settings/general')
     try {

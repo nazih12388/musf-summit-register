@@ -415,42 +415,24 @@ All 14 screenshots (7 roles × 2 viewports: 390px mobile and 1280px desktop) cap
 - Added Wallet button + `#DC2626` due dot in `Hero.jsx` and `StudentPaymentsScreen.jsx` (`StudentDashboard` Wallet screen; removed duplicate subscription card from `ProfileScreen.jsx`).
 - Built `FinanceConsole.jsx` (Overview, Single & Bulk Class collection, Fees/Dues + Send Reminder, Void with reason, Day/Wing/Purpose/Class + Daily Closing reports) and wired under Executive/Treasurer `Me > Union payments & receipts`.
 
-### Step 4 — Admin Dashboard
+### Step 4 — Admin Dashboard (`commit c4b26a9`)
 - Built `AdminHomeScreen.jsx` (`Hero`, overlapping `"Needs your attention"`, `Quick add`, 2×2 `Overview`, `Recent activity` from `auditLogs`).
 - Built `AdminPeopleScreen.jsx` (`[Students | Office bearers]`, `DataTable`, Add/Edit student sheet, Appoint/Edit office bearer with `Treasurer` & multi-wing selection).
 - Built `AdminWingsScreen.jsx` (Wings list, Add wing, Detail `[Members | Programs | Results | Requests | Settings]`).
 - Built `AdminProgramsScreen.jsx` (`[Union programs | Fine Arts Summit]`, shared `ProgramDetailScreen` + `SummitRegisterModule`).
 - Built `AdminMoreScreen.jsx` (`Finance`, `Reports`, `Notices`, interactive `Permissions matrix`, `Positions`, `Home content`, `Settings`, `Audit log`, `Sign out`).
-- Rewrote `AdminDashboard.jsx` on `@/components/ui/AppShell` and routed `admin` directly through `AppShell` in `src/App.jsx` with `0` build/lint errors.
+- Rewrote `AdminDashboard.jsx` on `@/components/ui/AppShell` and routed `admin` directly through `AppShell` in `src/App.jsx`.
 
-
----
-
-## Wing, Chairman, Secretary, Admin, Spot Registration, Attendance & Payments
-**Branch Baseline Tag**: `pre-wing-admin` (`fc54855`)
-
-### Step 3: Payments Engine, Student Payments & Finance Suite
-**Date**: November 25, 2026  
-**Status**: Completed Locally & Committed
-- Added `recordPayment`, `bulkRecordPaymentsByClass`, `voidPayment` (never deleting, requires reason + audit log, optional replacement receipt), `createFee`, `assignFeeDues`, and `sendDueReminder` to `AppContext.jsx` with sequential `R-0001` receipts and `limit(20)` pagination.
-- Added Wallet header button with pending-due indicator dot next to Bell on Student Home (`Hero.jsx`), opening `StudentPaymentsScreen.jsx` (annual Total Paid, Paid/Pending OverlapCard, next due, monthly grouped payment cards, PDF statement & receipt download).
-- Built `FinanceConsole.jsx` respecting permissions matrix (`recordPayments`, `viewPayments`, `managePayments`; Treasurer all, Wing Convenor own wing, Chairman/Secretary view-only) with single & bulk class recording, Fees/Dues + reminders, WhatsApp image/text receipt sharing, and day/wing/purpose/class + daily closing Excel/PDF reports.
-
-### Step 2: Spot Registration, Program Attendance & QR Check-in
-**Date**: November 25, 2026  
-**Status**: Completed Locally & Committed
-- Added `SpotRegistrationSheet.jsx` inside `ProgramDetailScreen`: autofocus search across cached students, slot-left counters, allowed-section checks, limit override (logged, Chairman/Secretary/Admin only), continuous one-hand flow (stays open with check + toast), 5-minute undo, optional entry fee collection (creating payment `R-0001` or pending due), walk-in `"Spot register & mark present"`, and student notification.
-- Added attendance controls inside `ProgramDetailScreen`: 44px Present/Absent autosave toggles, filter (`All`, `Present`, `Absent`, `Not marked`), live counters, `"Mark all present"`, attendance lock with override audit logging (old/new values).
-- Created `QrTools.jsx` (`StudentQrCard` on Student `Me` screen + lazy `QrScannerSheet` loaded via dynamic `import('jsqr')`).
-- Created `AttendanceAndSpotReport.jsx` with program-wise, wing-wise, and student-wise attendance & spot-vs-online Excel/PDF exports.
-
-### Step 1: Wing Member, Convenor, Chairman & Secretary Views
-**Date**: November 25, 2026  
-**Status**: Completed Locally & Committed
-- Added `src/config/permissions.js` with default positions (`Treasurer`, `Chairman`, `General Secretary`, `Vice Chairman`, `Joint Secretary`, `Wing Convenor`, `Wing Member`, `Admin`, `Student`) and custom permissions matrix helpers (`hasPermission`, `getUserWingIds`).
-- Configured `firebase.js` & `AppContext.jsx` so production starts with empty demo arrays (seed runs only in emulator mode) and scoped listeners load `wingJoinRequests`, `fees`, `dues`, `payments` (`limit(20)`), and `auditLogs` (`limit(50)`).
-- Created reusable `DataTable` (`@/components/ui/DataTable.jsx`) and shared Wing/Executive workspace (`src/components/wing/`: `WingWorkspace.jsx`, `WingHomeScreen.jsx`, `MyWingScreen.jsx`, `WingProgramsScreen.jsx`, `ProgramDetailScreen.jsx`, `WingResultsScreen.jsx`, `WingMeScreen.jsx`).
-- Bottom bar / Sidebar: `Home`, `My wing` (join requests badge), `Programs`, `Results` (results due badge), `Me`; multi-wing switcher and Chairman/Secretary `All wings` filter wired cleanly.
+### Step 5 — Join-Wing Request, Dead Code Cleanup, Rules, Indexes & Verification
+- Added `"Request to join wing"` action & status tags inside Student `WingsListScreen.jsx` wired to `requestJoinWing` and `wingJoinRequests` in `StudentDashboard.jsx`.
+- Removed unused legacy code (`src/components/student/ui/`, `src/components/common/Sidebar.jsx`, `UnionOfficialsManager.jsx`, `UnionWingsManager.jsx`, `UnionCommonOverview.jsx`, `PublicUnionHome.jsx`) and fixed a pre-existing `AppContext.jsx` `CATEGORIES` snapshot callback bug (`items.map` called on state updater function) caught during headless Chrome preview inspection.
+- Authored strict role/wing/student-scoped `firestore.rules` (append-only `payments` & `auditLogs`, zero wildcard public rules), `firestore.indexes.json`, `firebase.json` emulators config, `scripts/emulator_suite.mjs` (emulator security rules + 200-student load test), and `scripts/unit_logic_tests.mjs`.
+- **Verification**:
+  - `npm.cmd run build`: Passed (`vite v8.3.8`, `2914` modules, `3.00s`), `musf-union-app` present in `dist/`, zero `musf-summit-reg` references in `src/` or `dist/`.
+  - `node scripts/unit_logic_tests.mjs`: Passed (permissions matrix, `R-0001` sequential numbering, void exclusion math, project safety, strict rules invariants).
+  - `npx.cmd oxlint` across 30 new/edited Step 1–5 source/script files: `0 warnings and 0 errors`; repo-scoped 46-file check (`Admin*`, `Wing*`, `Finance*`, `Student*`, `App.jsx`, `permissions`, `navigation`, `paymentsService`): `0 errors` (`169` pre-existing warnings in legacy Summit modals).
+  - Headless Chrome CDP on `vite preview` (`390x844` & `1280x900`, light & dark across Login & `/dev/design-system` role shells): `0` runtime exceptions and `0` horizontal overflow.
+  - **Blocked / Not Executed**: Live `firebase emulators:exec` (`scripts/emulator_suite.mjs`) could not run because Java JDK (`java.exe`) is not installed on this machine; per project safety rule, untested strict `firestore.rules` and hosting deploy were held locally without deploying to live `musf-union-app`.
 
 ---
 

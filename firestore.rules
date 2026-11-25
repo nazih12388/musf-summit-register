@@ -2,36 +2,268 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function isAuthenticated() {
+    function isSignedIn() {
       return request.auth != null;
     }
 
-    // Reference collections
-    match /classes/{id} { allow read: if true; allow write: if true; }
-    match /teams/{id} { allow read: if true; allow write: if true; }
-    match /sections/{id} { allow read: if true; allow write: if true; }
-    match /fields/{id} { allow read: if true; allow write: if true; }
-    match /categories/{id} { allow read: if true; allow write: if true; }
-    match /summits/{id} { allow read: if true; allow write: if true; }
-    match /programs/{id} { allow read: if true; allow write: if true; }
-    match /programLibrary/{id} { allow read: if true; allow write: if true; }
-    match /notices/{id} { allow read: if true; allow write: if true; }
-    match /settings/{id} { allow read: if true; allow write: if true; }
-    match /certificates/{id} { allow read: if true; allow write: if true; }
-    match /reportHistory/{id} { allow read: if true; allow write: if true; }
-    match /users/{userId} { allow read: if true; allow write: if true; }
-    match /students/{studentId} { allow read: if true; allow write: if true; }
-    match /entries/{entryId} { allow read: if true; allow write: if true; }
-    match /marks/{markId} { allow read: if true; allow write: if true; }
-    match /attendance/{attendanceId} { allow read: if true; allow write: if true; }
-    match /notifications/{notifId} { allow read: if true; allow write: if true; }
-    match /auditLogs/{logId} { allow read: if true; allow write: if true; }
-    match /judges/{judgeId} { allow read: if true; allow write: if true; }
+    function hasUserDoc() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
 
-    // Fallback allows migration & non-blocking operational continuity across all devices
+    function userData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function userRole() {
+      return request.auth.token.role != null
+        ? request.auth.token.role
+        : (hasUserDoc() ? userData().role : '');
+    }
+
+    function userPosition() {
+      return request.auth.token.positionId != null
+        ? request.auth.token.positionId
+        : (hasUserDoc() ? userData().positionId : '');
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userRole() == 'admin';
+    }
+
+    function isExecutive() {
+      return isSignedIn() && (userRole() == 'admin' || userRole() == 'executive');
+    }
+
+    function isTreasurer() {
+      return isSignedIn() && (
+        userRole() == 'admin' ||
+        userPosition() == 'treasurer'
+      );
+    }
+
+    function isConvener() {
+      return isSignedIn() && userRole() == 'convener';
+    }
+
+    function isLeader() {
+      return isSignedIn() && (userRole() == 'leader' || isExecutive());
+    }
+
+    function isJudge() {
+      return isSignedIn() && (userRole() == 'judge' || isAdmin());
+    }
+
+    function hasWingAccess(wingId) {
+      return isExecutive() || (
+        isConvener() && hasUserDoc() && (
+          userData().assignedWingId == 'all' ||
+          userData().assignedWingId == wingId ||
+          (userData().assignedWingIds is list && wingId in userData().assignedWingIds)
+        )
+      );
+    }
+
+    function isOwnerStudent(studentId) {
+      return isSignedIn() && studentId is string && studentId.size() > 0 && (
+        request.auth.uid == studentId ||
+        (hasUserDoc() && userData().studentId == studentId)
+      );
+    }
+
+    // Core union configuration & reference catalogs
+    match /classes/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /teams/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /sections/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /fields/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /categories/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /summits/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /programs/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /programLibrary/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /settings/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /positions/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /unionOfficials/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /banners/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /instagramPosts/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /judges/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+
+    match /wings/{wingId} {
+      allow read: if isSignedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        hasWingAccess(wingId) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt', 'description'])
+      );
+    }
+
+    // Users & role mapping documents
+    match /users/{userId} {
+      allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == 'student'
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        request.resource.data.role == resource.data.role &&
+        request.resource.data.positionId == resource.data.positionId &&
+        request.resource.data.studentId == resource.data.studentId
+      );
+      allow delete: if isAdmin();
+    }
+
+    // Students directory
+    match /students/{studentId} {
+      allow read: if isSignedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        isOwnerStudent(studentId) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'cicNo', 'classId', 'teamId'])
+      );
+    }
+
+    // Wing Programs, Spot Registration, Attendance & Results
+    match /wingPrograms/{programId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && hasWingAccess(request.resource.data.wingId);
+      allow delete: if isAdmin() || isExecutive();
+      allow update: if isSignedIn() && (
+        // Unlocking locked attendance requires Executive or Admin
+        (
+          resource.data.attendanceLocked == true &&
+          request.resource.data.attendanceLocked == false &&
+          isExecutive()
+        ) ||
+        // Modifying a locked program attendance requires Executive/Admin
+        (
+          resource.data.attendanceLocked == true &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['registeredStudents']) &&
+          hasWingAccess(resource.data.wingId)
+        ) ||
+        (
+          resource.data.attendanceLocked == true &&
+          isExecutive()
+        ) ||
+        // Normal wing manager operations on unlocked program
+        (
+          resource.data.attendanceLocked != true &&
+          hasWingAccess(resource.data.wingId)
+        ) ||
+        // Student self-registration / withdrawal when program is open & unlocked
+        (
+          resource.data.attendanceLocked != true &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['registeredStudents', 'updatedAt'])
+        )
+      );
+    }
+
+    // Wing Join Requests
+    match /wingJoinRequests/{reqId} {
+      allow read: if isSignedIn() && (
+        isOwnerStudent(resource.data.studentId) ||
+        hasWingAccess(resource.data.wingId)
+      );
+      allow create: if isSignedIn() &&
+        isOwnerStudent(request.resource.data.studentId) &&
+        request.resource.data.status == 'pending';
+      allow update: if isSignedIn() && hasWingAccess(resource.data.wingId);
+      allow delete: if isAdmin() || isOwnerStudent(resource.data.studentId);
+    }
+
+    // Payments, Fees & Dues (strict student & treasurer privacy)
+    match /fees/{feeId} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin() || isTreasurer();
+      allow delete: if isAdmin();
+    }
+
+    match /dues/{dueId} {
+      allow read: if isSignedIn() && (
+        isOwnerStudent(resource.data.studentId) ||
+        isTreasurer() ||
+        isExecutive() ||
+        hasWingAccess(resource.data.wingId)
+      );
+      allow create, update: if isSignedIn() && (
+        isAdmin() ||
+        isTreasurer() ||
+        hasWingAccess(request.resource.data.wingId)
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /payments/{paymentId} {
+      allow read: if isSignedIn() && (
+        isOwnerStudent(resource.data.studentId) ||
+        isTreasurer() ||
+        isExecutive() ||
+        hasWingAccess(resource.data.wingId)
+      );
+      allow create: if isSignedIn() && (
+        isAdmin() ||
+        isTreasurer() ||
+        hasWingAccess(request.resource.data.wingId)
+      ) &&
+        request.resource.data.amount is number &&
+        request.resource.data.amount >= 0 &&
+        request.resource.data.status != 'void';
+      // Financial ledger is append-only: only Treasurer/Admin may void with a non-empty reason
+      allow update: if isSignedIn() &&
+        (isAdmin() || isTreasurer()) &&
+        request.resource.data.status == 'void' &&
+        request.resource.data.voidReason is string &&
+        request.resource.data.voidReason.size() > 0 &&
+        request.resource.data.amount == resource.data.amount &&
+        request.resource.data.studentId == resource.data.studentId;
+      allow delete: if false;
+    }
+
+    // Legacy / parallel accounting records
+    match /subscriptions/{subId} {
+      allow read: if isSignedIn() && (isOwnerStudent(resource.data.studentId) || isTreasurer() || isAdmin());
+      allow write: if isAdmin() || isTreasurer();
+    }
+
+    match /accountBook/{id} {
+      allow read: if isSignedIn() && (isTreasurer() || isExecutive() || isAdmin());
+      allow write: if isAdmin() || isTreasurer();
+    }
+
+    // Summit & Academic festival collections
+    match /entries/{id} { allow read: if isSignedIn(); allow write: if isLeader(); }
+    match /marks/{id} { allow read: if isSignedIn(); allow write: if isJudge() || isAdmin(); }
+    match /attendance/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isLeader(); }
+    match /certificates/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /reportHistory/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isAdmin(); }
+    match /sportsGroups/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isConvener(); }
+    match /sportsFixtures/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isConvener(); }
+
+    // Notices & notifications
+    match /notices/{id} {
+      allow read: if isSignedIn();
+      allow write: if isExecutive() || isConvener();
+    }
+
+    match /notifications/{id} {
+      allow read: if isSignedIn();
+      allow create, delete: if isExecutive() || isConvener();
+      allow update: if isExecutive() || isConvener() || (
+        isSignedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'read'])
+      );
+    }
+
+    // Append-only Audit Trail
+    match /auditLogs/{logId} {
+      allow read: if isExecutive() || isAdmin();
+      allow create: if isSignedIn();
+      allow update, delete: if false;
+    }
+
+    // Default deny for everything else
     match /{document=**} {
-      allow read: if true;
-      allow write: if true;
+      allow read, write: if false;
     }
   }
 }

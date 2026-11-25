@@ -18,6 +18,9 @@ export const WingsListScreen = ({
   wingPrograms = [],
   unionOfficials = [],
   students = [],
+  student = null,
+  wingJoinRequests = [],
+  onRequestJoinWing,
   activeSegment,
   onSegmentChange,
   initialSegment = 'wings',
@@ -28,6 +31,7 @@ export const WingsListScreen = ({
   const { tr } = useLanguage();
   const [localSegment, setLocalSegment] = useState(initialSegment);
   const [selectedWingId, setSelectedWingId] = useState(initialWingId);
+  const [justRequestedId, setJustRequestedId] = useState(null);
   const segment = activeSegment || localSegment;
   const setSegment = onSegmentChange || setLocalSegment;
   const selectedWing = useMemo(
@@ -49,8 +53,23 @@ export const WingsListScreen = ({
       (p) => p.wingId === selectedWing.id && p.type !== 'meeting'
     );
     const wingConveners = (unionOfficials || []).filter(
-      (o) => o.assignedWingId === selectedWing.id
+      (o) =>
+        o.assignedWingId === selectedWing.id ||
+        (Array.isArray(o.assignedWingIds) && o.assignedWingIds.includes(selectedWing.id))
     );
+    const isMember = Boolean(
+      student?.id &&
+        Array.isArray(selectedWing.memberIds) &&
+        selectedWing.memberIds.includes(student.id)
+    );
+    const isPendingJoin =
+      justRequestedId === selectedWing.id ||
+      (wingJoinRequests || []).some(
+        (r) =>
+          r.wingId === selectedWing.id &&
+          r.studentId === student?.id &&
+          r.status === 'pending'
+      );
 
     return (
       <div className="space-y-6 pb-8 select-none">
@@ -63,14 +82,33 @@ export const WingsListScreen = ({
         />
 
         <div className="px-4 sm:px-6 space-y-6">
-          <Card className="space-y-1.5">
-            <h3 className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              {tr('About this wing', 'വിംഗിനെ കുറിച്ച്')}
-            </h3>
+          <Card className="space-y-3">
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {tr('About this wing', 'വിംഗിനെ കുറിച്ച്')}
+              </h3>
+              {isMember ? (
+                <Tag variant="teal">{tr('Member', 'അംഗം')}</Tag>
+              ) : isPendingJoin ? (
+                <Tag variant="warning">{tr('Request sent', 'അപേക്ഷ അയച്ചു')}</Tag>
+              ) : null}
+            </div>
             <p className="text-[13px] sm:text-sm text-[#0F2A4A] dark:text-slate-200 leading-relaxed">
               {selectedWing.description ||
                 'Promoting leadership, creativity, and student excellence across the campus.'}
             </p>
+            {student?.id && !isMember && !isPendingJoin && onRequestJoinWing && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setJustRequestedId(selectedWing.id);
+                  await onRequestJoinWing(selectedWing.id, '');
+                }}
+                className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium cursor-pointer transition"
+              >
+                {tr('Request to join wing', 'വിംഗിൽ ചേരാൻ അപേക്ഷിക്കുക')}
+              </button>
+            )}
           </Card>
 
           {wingConveners.length > 0 && (

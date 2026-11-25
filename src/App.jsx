@@ -1,10 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from './context/AuthContext';
 import { useApp } from './context/AppContext';
-import { useLanguage } from './context/LanguageContext';
 import { LoginPage } from './components/auth/LoginPage';
 import { Navbar } from './components/common/Navbar';
-import { Sidebar } from './components/common/Sidebar';
 import { MobileTabBar } from './components/common/MobileTabBar';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { TeamLeaderDashboard } from './components/leader/TeamLeaderDashboard';
@@ -12,7 +10,6 @@ import { JudgeDashboard } from './components/judge/JudgeDashboard';
 import { StudentDashboard } from './components/student/StudentDashboard';
 import { UnionExecutiveDashboard } from './components/executive/UnionExecutiveDashboard';
 import { WingConvenerDashboard } from './components/convener/WingConvenerDashboard';
-import { PublicUnionHome } from './components/public/PublicUnionHome';
 import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { SplashScreen } from './components/common/SplashScreen';
 import { QuotaBanner } from './components/common/QuotaBanner';
@@ -21,12 +18,10 @@ import { UpdatePrompt } from './components/common/UpdatePrompt';
 import { BroadcastNotificationPopup } from './components/common/BroadcastNotificationPopup';
 import { FloatingNotificationTicker } from './components/common/FloatingNotificationTicker';
 import { DesignSystemPage } from '@/components/dev/DesignSystemPage';
-import { isSportsWingConvener, isFineArtsWingConvener } from './utils/wingHelper';
 
 export function AppContent() {
   const { currentUser } = useAuth();
-  const { setActiveScreen, wings = [], unionOfficials = [] } = useApp();
-  const { t } = useLanguage();
+  const { setActiveScreen } = useApp();
 
   // Dark Mode State with strict localStorage priority
   const [isDark, setIsDark] = useState(() => {
@@ -48,7 +43,7 @@ export function AppContent() {
   }, [isDark]);
 
   // Active Tab state for navigation
-  const [activeTab, setActiveTab] = useState('dashboard');
+  const [activeTab, setActiveTab] = useState('home');
 
   // Synchronize active navigation screen to lazy Firestore sync manager
   useEffect(() => {
@@ -56,35 +51,29 @@ export function AppContent() {
       setActiveScreen(activeTab);
     }
   }, [activeTab, setActiveScreen]);
-  // Track last handled user ID to ensure active tab is only initialized on session change/login, preventing unexpected bounce-backs
-  const lastAuthUserIdRef = useRef(null);
-  useEffect(() => {
-    if (currentUser) {
-      const currentAuthKey = currentUser.id || currentUser.username || currentUser.role;
-      if (lastAuthUserIdRef.current !== currentAuthKey) {
-        lastAuthUserIdRef.current = currentAuthKey;
-        if (currentUser.role === 'admin') setActiveTab('home');
-        else if (currentUser.role === 'executive') setActiveTab('home');
-        else if (currentUser.role === 'convener') setActiveTab('home');
-        else if (currentUser.role === 'leader') setActiveTab('overview');
-        else if (currentUser.role === 'judge') setActiveTab('evaluation');
-        else if (currentUser.role === 'student') setActiveTab('home');
-      }
-    } else {
-      lastAuthUserIdRef.current = null;
-    }
-  }, [currentUser, wings, unionOfficials]);
 
-  // PWA Install Prompt
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
-  useEffect(() => {
-    const handleBeforeInstall = (e) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-    };
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
-  }, []);
+  // Reset active tab when authenticated user identity changes
+  const currentAuthKey = currentUser
+    ? currentUser.id || currentUser.username || currentUser.role
+    : null;
+  const [prevAuthKey, setPrevAuthKey] = useState(null);
+  if (currentAuthKey !== prevAuthKey) {
+    setPrevAuthKey(currentAuthKey);
+    if (currentUser) {
+      if (
+        currentUser.role === 'admin' ||
+        currentUser.role === 'executive' ||
+        currentUser.role === 'convener' ||
+        currentUser.role === 'student'
+      ) {
+        setActiveTab('home');
+      } else if (currentUser.role === 'leader') {
+        setActiveTab('overview');
+      } else if (currentUser.role === 'judge') {
+        setActiveTab('evaluation');
+      }
+    }
+  }
 
   // Opening Splash Animation State (plays on initial app launch)
   const [showSplash, setShowSplash] = useState(() => {

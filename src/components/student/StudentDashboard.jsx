@@ -37,10 +37,12 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     unionOfficials = [],
     wingPrograms = [],
     wings = [],
+    wingJoinRequests = [],
     banners = [],
     instagramPosts = [],
     addBanner,
     deleteBanner,
+    requestJoinWing,
     registerForWingProgram,
     cancelWingProgramRegistration,
     markNotificationRead,
@@ -401,6 +403,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             wingPrograms={wingPrograms}
             unionOfficials={unionOfficials}
             students={students}
+            student={student}
+            wingJoinRequests={wingJoinRequests}
+            onRequestJoinWing={(wingId, note) => requestJoinWing?.(wingId, student, note)}
             activeSegment={wingSegment}
             onSegmentChange={setWingSegment}
             initialWingId={initialWingId}
