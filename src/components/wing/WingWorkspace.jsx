@@ -483,7 +483,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
         badges={badges}
         appTitle="MUSF Union"
         userName={currentUser?.name || currentUser?.username}
-        userRoleLabel={isExecutive ? 'Executive Council' : currentWing?.name || 'Wing Member'}
+        userRoleLabel={isExecutive ? 'Executive Council' : (activeWingLabel !== 'All wings' ? activeWingLabel : roleLabel)}
         isDark={isDark}
         setIsDark={setIsDark}
       >

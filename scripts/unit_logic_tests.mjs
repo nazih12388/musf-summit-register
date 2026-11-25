@@ -332,6 +332,13 @@ function runSpotRegistrationAndAccountTests() {
     wingProgramsCode.includes('canAccessSummit') && !wingProgramsCode.includes('isFineArtsWingConvener(currentUser'),
     'WingProgramsScreen safely relies on canAccessSummit prop without unbound currentUser'
   );
+
+  const wingWorkspaceCode = readFileSync(new URL('../src/components/wing/WingWorkspace.jsx', import.meta.url), 'utf8');
+  assert.equal(
+    wingWorkspaceCode.includes('currentWing?'),
+    false,
+    'WingWorkspace contains no undefined currentWing reference'
+  );
 }
 
 runPermissionsTests();
