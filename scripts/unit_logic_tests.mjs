@@ -25,6 +25,8 @@ import {
   applyCitationTemplate
 } from '../src/utils/certificate.js';
 import { isFineArtsWingConvener } from '../src/utils/wingHelper.js';
+import { canStudentSelfRegister, canOfficialSpotRegister } from '../src/utils/wingProgramRules.js';
+import { buildUnifiedUnionAccount, buildUnionAccountStatementHtml } from '../src/utils/unionAccount.js';
 
 function runPermissionsTests() {
   assert.ok(DEFAULT_POSITIONS.some((p) => p.id === 'treasurer' && p.name === 'Treasurer'), 'Default Treasurer exists');
@@ -187,7 +189,76 @@ function runSecurityAndProjectSafetyTests() {
   );
 }
 
+function runSpotRegistrationAndAccountTests() {
+  // 1. Online registration closed vs Spot registration separation
+  const closedOnlineProg = {
+    id: 'prog_1',
+    title: 'Arabic Debate',
+    status: 'upcoming',
+    isRegistrationOpen: false,
+    spotRegistrationOpen: false
+  };
+  assert.equal(canStudentSelfRegister(closedOnlineProg).ok, false, 'Student self-registration blocked when online registration is closed');
+  assert.equal(
+    canOfficialSpotRegister(closedOnlineProg, { autoEnableSpot: false }).ok,
+    false,
+    'Direct spot entry warns if spot switch is off and autoEnableSpot is false'
+  );
+  const autoRes = canOfficialSpotRegister(closedOnlineProg, { autoEnableSpot: true });
+  assert.equal(autoRes.ok, true, 'Official with spot permission can spot register even when online student reg is closed');
+  assert.equal(autoRes.shouldEnableSpot, true, 'Flags spot switch for opening when auto-enabled');
+
+  const closedOnlineSpotOpenProg = { ...closedOnlineProg, spotRegistrationOpen: true };
+  assert.equal(canStudentSelfRegister(closedOnlineSpotOpenProg).ok, false, 'Students remain closed when only spot desk is open');
+  assert.equal(canOfficialSpotRegister(closedOnlineSpotOpenProg).ok, true, 'Wing spot registration works cleanly when online reg is closed');
+
+  const lockedProg = { ...closedOnlineSpotOpenProg, status: 'completed' };
+  assert.equal(canOfficialSpotRegister(lockedProg, { autoEnableSpot: true }).ok, false, 'Completed/locked program closes spot registration');
+
+  // 2. Unified Union Account (Opening Balance + Student Payments + Subscriptions without double counting + Pending Dues)
+  const acct = buildUnifiedUnionAccount({
+    openingBalance: 10000,
+    students: [
+      { id: 's1', name: 'Fathima', cicNo: '101', classId: 'c1' },
+      { id: 's2', name: 'Yusuf', cicNo: '102', classId: 'c1' }
+    ],
+    classesMap: { c1: { id: 'c1', name: 'D1' } },
+    wings: [{ id: 'w1', name: 'Fine Arts Wing', shortName: 'Fine Arts' }],
+    payments: [
+      { id: 'p1', receiptNo: 'R-0001', studentId: 's1', studentName: 'Fathima', cicNo: '101', amount: 500, purpose: 'Entry fee', date: '2026-11-20', status: 'paid', mode: 'cash' },
+      { id: 'p2', receiptNo: 'R-0002', studentId: 's2', studentName: 'Yusuf', cicNo: '102', amount: 999, purpose: 'Voided entry', date: '2026-11-20', status: 'void', mode: 'cash' }
+    ],
+    subscriptions: [
+      { id: 'rec1', receiptNo: 'MUSF-REC-001', studentId: 's2', studentName: 'Yusuf', studentCic: '102', amount: 1000, date: '2026-11-21' }
+    ],
+    accountBook: [
+      { id: 'ab_sub_rec1', receiptId: 'rec1', date: '2026-11-21', subcommittee: 'Student Subscription', purpose: 'Subscription - Yusuf', type: 'INCOME', incomeAmount: 1000, expenseAmount: 0 },
+      { id: 'ab_1', date: '2026-11-22', subcommittee: 'Fine Arts', purpose: 'Donation', type: 'INCOME', incomeAmount: 2000, expenseAmount: 0 },
+      { id: 'ab_2', date: '2026-11-23', subcommittee: 'Fine Arts', purpose: 'Stage flex', type: 'EXPENSE', incomeAmount: 0, expenseAmount: 1500 }
+    ],
+    dues: [
+      { id: 'd1', studentId: 's1', studentName: 'Fathima', feeName: 'Annual Union Fee', amount: 750, status: 'pending' },
+      { id: 'd2', studentId: 's2', studentName: 'Yusuf', feeName: 'Settled Fee', amount: 500, status: 'paid' }
+    ]
+  });
+
+  assert.equal(acct.summary.openingBalance, 10000);
+  assert.equal(acct.summary.studentIncome, 1500, 'Student income equals active payment (500) + subscription (1000) without double counting or void receipts');
+  assert.equal(acct.summary.otherIncome, 2000);
+  assert.equal(acct.summary.totalIncome, 3500);
+  assert.equal(acct.summary.totalExpense, 1500);
+  assert.equal(acct.summary.closingBalance, 12000, 'Closing balance = 10000 + 3500 - 1500');
+  assert.equal(acct.summary.balancePendingTotal, 750, 'Pending dues excludes paid dues');
+  assert.equal(acct.summary.receiptsIssuedCount, 2, 'Active receipts count (p1 + rec1)');
+  assert.equal(acct.summary.voidReceiptsCount, 1);
+
+  const stmtHtml = buildUnionAccountStatementHtml({ accountData: acct });
+  assert.ok(stmtHtml.includes('10,000') && stmtHtml.includes('12,000') && stmtHtml.includes('750'), 'Statement HTML renders Opening, Closing, and Pending Balance');
+  assert.ok(stmtHtml.includes('R-0001'), 'Statement includes student payment receipt number');
+}
+
 runPermissionsTests();
 runPaymentsTests();
 runSecurityAndProjectSafetyTests();
-console.log('PASS: All unit logic & static safety assertions passed (permissions, receipts/void math, projectId, strict rules invariants, Word/Summit/Ledger wiring).');
+runSpotRegistrationAndAccountTests();
+console.log('PASS: All unit logic & static safety assertions passed (permissions, receipts/void math, spot vs online rules, unified Union account, projectId, Word/Summit/Minutes/Ledger wiring).');

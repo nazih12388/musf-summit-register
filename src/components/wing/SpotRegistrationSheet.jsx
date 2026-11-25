@@ -20,10 +20,12 @@ export const SpotRegistrationSheet = ({
   sectionsMap = {},
   canOverrideLimits = false,
   canCollectFee = false,
+  canToggleSpot = false,
   actorName = 'Official',
   initialPreselectedStudent = null,
   initialMarkPresent = false,
   onSpotRegister,
+  onToggleSpot,
   onOpenQrScan
 }) => {
   const inputRef = useRef(null);
@@ -73,6 +75,9 @@ export const SpotRegistrationSheet = ({
   const slotsLeft = cap > 0 ? Math.max(0, cap - registered.length) : null;
   const entryFee = Number(program?.entryFee) || 0;
   const allowedSections = Array.isArray(program?.allowedSections) ? program.allowedSections : [];
+  const isCompletedOrLocked = program?.status === 'completed' || program?.status === 'locked';
+  const onlineOpen = program?.isRegistrationOpen !== false && !isCompletedOrLocked;
+  const spotDeskReady = !isCompletedOrLocked && (Boolean(program?.spotRegistrationOpen) || Boolean(canToggleSpot));
 
   const matches = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -97,7 +102,8 @@ export const SpotRegistrationSheet = ({
         paymentMode,
         paymentReference,
         overrideLimit: canOverrideLimits && overrideLimit,
-        markPresentAlso
+        markPresentAlso,
+        autoEnableSpot: Boolean(canToggleSpot)
       });
       setToast(`Registered ${toTitleCase(st.name)}${markPresentAlso ? ' + Marked present' : ''}`);
       setPaymentReference('');
@@ -120,6 +126,33 @@ export const SpotRegistrationSheet = ({
       subtitle={`${program.title}${slotsLeft !== null ? ` • ${slotsLeft} slots left` : ''}`}
     >
       <div className="space-y-3.5 text-[13px]">
+        {/* Status Strip distinguishing Online Student Reg from Spot Desk */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[10px] bg-slate-50 dark:bg-white/[0.03] border border-[#E2E8F0] dark:border-white/[0.08] text-xs">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Tag variant={onlineOpen ? 'teal' : 'grey'}>
+              {onlineOpen ? 'Online reg: Open' : 'Online reg: Closed (students)'}
+            </Tag>
+            <Tag variant={spotDeskReady ? 'success' : 'danger'}>
+              {isCompletedOrLocked
+                ? 'Spot: Locked'
+                : program?.spotRegistrationOpen
+                  ? 'Spot desk: Open'
+                  : canToggleSpot
+                    ? 'Spot desk: Ready'
+                    : 'Spot desk: Off'}
+            </Tag>
+          </div>
+          {!isCompletedOrLocked && !program?.spotRegistrationOpen && canToggleSpot && onToggleSpot && (
+            <button
+              type="button"
+              onClick={() => onToggleSpot(program.id, true, actorName)}
+              className="text-xs font-medium text-[#0E7C86] hover:underline cursor-pointer"
+            >
+              Keep spot open
+            </button>
+          )}
+        </div>
+
         {/* Inline Toast & Error */}
         {toast && (
           <div className="px-3 py-2 rounded-[10px] bg-[#E8F6EE] text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-300 text-xs font-medium flex items-center gap-1.5">
@@ -261,6 +294,8 @@ export const SpotRegistrationSheet = ({
                       </Tag>
                     ) : sectionBlocked ? (
                       <Tag variant="grey">Section blocked</Tag>
+                    ) : !spotDeskReady ? (
+                      <Tag variant="grey">{isCompletedOrLocked ? 'Completed' : 'Spot closed'}</Tag>
                     ) : (
                       <button
                         type="button"

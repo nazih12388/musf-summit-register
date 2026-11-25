@@ -46,6 +46,7 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
     removeUnionOfficial,
     addWingProgram,
     updateWingProgram,
+    deleteWingProgram,
     toggleSpotRegistration,
     spotRegisterStudent,
     undoSpotRegistration,
@@ -215,6 +216,9 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           onOpenProgramDetail={(prog, tab = 'entries') =>
             handleNavigateTab('programs', { programId: prog.id, programTab: tab })
           }
+          onAddProgram={addWingProgram}
+          onUpdateProgram={updateWingProgram}
+          onDeleteProgram={deleteWingProgram}
         />
       );
     }
@@ -238,6 +242,7 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           actorName={actorName}
           onAddProgram={addWingProgram}
           onUpdateProgram={updateWingProgram}
+          onDeleteProgram={deleteWingProgram}
           onToggleSpot={toggleSpotRegistration}
           onSpotRegister={spotRegisterStudent}
           onUndoSpot={undoSpotRegistration}

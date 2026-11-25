@@ -5,7 +5,6 @@ import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { ClassWiseActivityReportModal } from '../reports/ClassWiseActivityReportModal';
-import { BulkClassChangeModal } from './BulkClassChangeModal';
 import {
   downloadStudentTemplate,
   parseStudentExcel,
@@ -19,14 +18,12 @@ import {
   Key,
   Hash,
   Download,
-  Upload,
   Search,
   Filter,
   Trash2,
   Edit,
   RotateCcw,
   Archive,
-  ArrowRightLeft,
   CheckCircle,
   CheckCircle2,
   MapPin,
@@ -58,7 +55,6 @@ export const StudentManagement = () => {
     restoreDefaultStudents,
     autoGenerateAllCredentials,
     autoGenerateChestNumbers,
-    bulkImportStudents
   } = useApp();
   const { currentUser } = useAuth();
   const { lang, t, tr } = useLanguage();
@@ -81,15 +77,12 @@ export const StudentManagement = () => {
 
   // Modals state
   const [isAddOpen, setIsAddOpen] = useState(false);
-  const [isBulkOpen, setIsBulkOpen] = useState(false);
   const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
   const [isClassReportOpen, setIsClassReportOpen] = useState(false);
   const [credentialsProgress, setCredentialsProgress] = useState(null);
   const [generatedSheet, setGeneratedSheet] = useState([]);
   const [editingStudent, setEditingStudent] = useState(null);
   const [deletingStudentId, setDeletingStudentId] = useState(null);
-  const [isBulkClassModalOpen, setIsBulkClassModalOpen] = useState(false);
-  const [selectedStudentIds, setSelectedStudentIds] = useState([]);
 
   // Maps for quick lookups
   const classesMap = useMemo(() => Object.fromEntries((classes || []).map(c => [c.id, c])), [classes]);
@@ -116,13 +109,6 @@ export const StudentManagement = () => {
   const isNewStudentAliya = useMemo(() => {
     return classesMap[newStudent.classId]?.sectionId === 'aliya';
   }, [newStudent.classId, classesMap]);
-
-  // Bulk Upload State
-  const [bulkMode, setBulkMode] = useState('file'); // 'file' or 'paste'
-  const [pastedText, setPastedText] = useState('');
-  const [previewList, setPreviewList] = useState([]);
-  const [bulkErrors, setBulkErrors] = useState([]);
-  const [bulkSuccessMsg, setBulkSuccessMsg] = useState('');
 
   // Filtered students with lenient, resilient attribute matching
   const filteredStudents = useMemo(() => {
@@ -539,25 +525,6 @@ export const StudentManagement = () => {
               >
                 <UserPlus className="w-4 h-4" />
                 <span>{t.common?.add || "Add"} Student</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsBulkOpen(true)}
-                className="min-h-[44px] py-2 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition border border-slate-300 dark:border-slate-700 active:scale-98"
-              >
-                <FileSpreadsheet className="w-4 h-4 text-emerald-600" />
-                <span>Bulk Import</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setIsBulkClassModalOpen(true)}
-                className="min-h-[44px] py-2 px-3.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-xs active:scale-98 cursor-pointer"
-                title="Bulk change or promote student classes"
-              >
-                <ArrowRightLeft className="w-4 h-4" />
-                <span>Bulk Class Change</span>
               </button>
 
               <button
@@ -1361,27 +1328,8 @@ export const StudentManagement = () => {
         </Modal>
       )}
 
-      {/* Bulk Import Modal */}
-      <Modal isOpen={isBulkOpen} onClose={() => setIsBulkOpen(false)} title="Bulk Import Students (Class, Group & Aliya Field)" maxWidth="max-w-3xl">
-        <div className="space-y-4 text-xs">
-          {bulkSuccessMsg && (
-            <div className="p-3 rounded-xl bg-emerald-100 text-emerald-800 flex items-center gap-2">
-              <CheckCircle className="w-4 h-4" />
-              <span>{bulkSuccessMsg}</span>
-            </div>
-          )}
-
-          {bulkErrors.length > 0 && (
-            <div className="p-3 rounded-xl bg-rose-50 text-rose-700 border border-rose-200 space-y-1">
-              <div className="font-bold flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4" />
-                <span>Import Validation Issues ({bulkErrors.length}):</span>
-              </div>
-              <ul className="list-disc list-inside max-h-24 overflow-y-auto pl-1">
-                {bulkErrors.map((err, i) => <li key={i}>{err}</li>)}
-              </ul>
-            </div>
-          )}
+      {/* Credentials Sheet Modal (Print & Export) */}
+      <Modal isOpen={isCredentialsModalOpen} onClose={() => setIsCredentialsModalOpen(false)} title="Student Credentials Sheet" maxWidth="max-w-3xl">
 
           {/* Guidelines Banner */}
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-start gap-3 text-slate-600 dark:text-slate-300">

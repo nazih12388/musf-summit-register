@@ -38,6 +38,7 @@ export const AdminProgramsScreen = ({
   actorName = 'admin',
   onAddProgram,
   onUpdateProgram,
+  onDeleteProgram,
   onToggleSpot,
   onSpotRegister,
   onUndoSpot,
@@ -117,6 +118,7 @@ export const AdminProgramsScreen = ({
         actorName={actorName}
         onBack={() => setSelectedProgramId(null)}
         onUpdateProgram={onUpdateProgram}
+        onDeleteProgram={onDeleteProgram}
         onToggleSpot={onToggleSpot}
         onSpotRegister={onSpotRegister}
         onUndoSpot={onUndoSpot}
@@ -320,6 +322,24 @@ export const AdminProgramsScreen = ({
               placeholder="Fee ₹"
               className="px-3 py-2 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
             />
+          </div>
+          <div className="flex flex-wrap gap-4 pt-1">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={formData.isRegistrationOpen !== false}
+                onChange={(e) => setFormData({ ...formData, isRegistrationOpen: e.target.checked })}
+              />
+              <span>Online student registration open</span>
+            </label>
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(formData.spotRegistrationOpen)}
+                onChange={(e) => setFormData({ ...formData, spotRegistrationOpen: e.target.checked })}
+              />
+              <span>Spot registration open</span>
+            </label>
           </div>
           <button
             type="submit"

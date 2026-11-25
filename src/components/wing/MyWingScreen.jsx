@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2 } from 'lucide-react';
+import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2, Image as ImageIcon } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -34,7 +34,8 @@ export const MyWingScreen = ({
   onDeclineJoinRequest,
   onAddWingMember,
   onRemoveWingMember,
-  onAddNotice
+  onAddNotice,
+  onOpenBannerManager
 }) => {
   const { tr } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
@@ -350,6 +351,33 @@ export const MyWingScreen = ({
                   );
                 })}
               </Card>
+            )}
+
+            {onOpenBannerManager && (
+              <div className="pt-2">
+                <Card className="flex items-center justify-between gap-3 p-3.5 bg-teal-50/60 dark:bg-teal-950/20 border-teal-200/60 dark:border-teal-800/40">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-9 h-9 rounded-[10px] bg-[#0E7C86]/10 dark:bg-[#0E7C86]/25 text-[#0E7C86] dark:text-teal-300 flex items-center justify-center shrink-0">
+                      <ImageIcon className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <h4 className="text-[13px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate">
+                        {tr('Wing posters & banners', 'വിംഗ് പോസ്റ്ററുകളും ബാനറുകളും')}
+                      </h4>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {tr('Add promotional posters for Home slider', 'ഹോം സ്ലൈഡറിലേക്ക് പോസ്റ്ററുകൾ ചേർക്കുക')}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onOpenBannerManager}
+                    className="min-h-[36px] px-3.5 py-1.5 rounded-[8px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium shrink-0 cursor-pointer"
+                  >
+                    {tr('Manage', 'മാനേജ്')}
+                  </button>
+                </Card>
+              </div>
             )}
           </div>
         )}

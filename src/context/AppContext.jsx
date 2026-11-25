@@ -43,6 +43,7 @@ import {
 import { db, STORAGE_KEYS, COLLECTIONS, isEmulatorMode } from '../services/firebase';
 import { DEFAULT_PERMISSIONS_MATRIX, DEFAULT_POSITIONS } from '../config/permissions';
 import { formatReceiptNumber, getNextReceiptSequence } from '../services/paymentsService';
+import { canStudentSelfRegister, canOfficialSpotRegister } from '../utils/wingProgramRules';
 import {
   saveDoc,
   removeDoc,
@@ -3499,6 +3500,9 @@ export const AppProvider = ({ children }) => {
       let updatedProgram = null;
       setWingPrograms(prev => prev.map(p => {
         if (p.id === programId) {
+          if (!canStudentSelfRegister(p).ok) {
+            return p;
+          }
           const currentList = Array.isArray(p.registeredStudents) ? p.registeredStudents : [];
           if (currentList.some(s => s.studentId === studentInfo.id || (studentInfo.cicNo && s.cicNo === studentInfo.cicNo))) {
             return p;
@@ -3534,13 +3538,14 @@ export const AppProvider = ({ children }) => {
         paymentMode = 'cash',
         paymentReference = '',
         overrideLimit = false,
-        markPresentAlso = false
+        markPresentAlso = false,
+        autoEnableSpot = false
       } = {}
     ) => {
       const prog = wingPrograms.find(p => p.id === programId);
-      if (!prog) throw new Error('Program not found.');
-      if (!prog.spotRegistrationOpen || prog.status === 'completed' || prog.status === 'locked') {
-        throw new Error('Spot registration is closed for this program.');
+      const spotCheck = canOfficialSpotRegister(prog, { autoEnableSpot });
+      if (!spotCheck.ok) {
+        throw new Error(spotCheck.reason);
       }
 
       const studentClassObj = classes.find(c => c.id === studentInfo.classId);
@@ -3630,9 +3635,17 @@ export const AppProvider = ({ children }) => {
       };
 
       const updatedList = [...currentList, newReg];
-      const updatedProgram = { ...prog, registeredStudents: updatedList, updatedAt: nowIso };
+      const updatedProgram = {
+        ...prog,
+        spotRegistrationOpen: spotCheck.shouldEnableSpot ? true : Boolean(prog.spotRegistrationOpen),
+        registeredStudents: updatedList,
+        updatedAt: nowIso
+      };
       setWingPrograms(prev => prev.map(p => (p.id === programId ? updatedProgram : p)));
       await saveDoc(COLLECTIONS.WING_PROGRAMS, programId, updatedProgram);
+      if (spotCheck.shouldEnableSpot) {
+        addAuditLog(actor, 'TOGGLE_SPOT_REGISTRATION', `Spot registration OPENED for "${prog.title}" during spot entry`);
+      }
 
       if (overProgCap || overWingCap) {
         addAuditLog(actor, 'SPOT_LIMIT_OVERRIDE', `Overrode participant limit to spot register ${studentInfo.name} (${studentInfo.cicNo}) in "${prog.title}"`);

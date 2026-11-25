@@ -1,5 +1,30 @@
 # MUSF Summit Register - Implementation Progress
 
+## Milestone: Wing Program Deletion & Poster/Banner Slides Management
+**Date**: November 25, 2026
+**Status**: Implemented, Verified & Bundled (`npm run build` PASS, unit logic PASS)
+**Scope**:
+1. **Wing Program Deletion (`src/components/wing/ProgramDetailScreen.jsx`, `src/components/wing/WingWorkspace.jsx`, `src/components/admin/AdminProgramsScreen.jsx`, `src/components/admin/AdminDashboard.jsx`, `src/context/AppContext.jsx`)**:
+   - Added Program Deletion with `ConfirmDialog` in `ProgramDetailScreen` (accessible via Hero action bar and Edit Program Sheet footer for authorized wing convenors, chairman, secretary, and admin).
+   - Allows deletion of programs in any status (upcoming, active, completed, or with published results). All associated registrations and competition entries are safely removed from Firestore with an audit trail logged.
+2. **Wing Poster & Slide Banner Management (`src/components/wing/WingHomeScreen.jsx`, `src/components/wing/MyWingScreen.jsx`, `src/components/wing/WingMeScreen.jsx`, `src/components/wing/WingWorkspace.jsx`)**:
+   - Integrated `BannerSlideManagerModal` into the Wing Workspace, allowing wing convenors and members to upload promotional event posters, circulars, and banner slides (with client-side image compression) scoped directly to their wing.
+   - Displayed active wing poster slides on `WingHomeScreen` via `PosterSlider` with a direct "Manage" action.
+   - Added canonical entry points in `MyWingScreen` (under Notices) and `WingMeScreen` (under Posters & Media).
+
+## Milestone: Unified Union Account Statement, Independent Spot Registration & Restored Wing Minutes
+**Date**: November 25, 2026
+**Status**: Implemented & Verified Locally Prior to Hosting Deploy (`musf-union-app`)
+**Scope**:
+1. **Proper Union Account & Official Statement (`src/utils/unionAccount.js`, `src/components/fund/UnionFundAccountBook.jsx`)**:
+   - Unified Opening Balance (`settings.fundOpeningBalance`), student sequential receipts (`payments` `R-0001..`), subscriptions (`subscriptions`, deduped against `ab_sub_*`), manual income/expenses (`accountBook`), and student pending dues (`dues`) into one chronological cashbook ledger with zero double-counting.
+   - Added 6-metric Union Account Summary bar (`Opening Balance`, `Student Incomes & Receipts Count`, `Other Income`, `Expenses`, `Balance Pending`, `Closing Balance`), 3 sub-views (`Cashbook Ledger`, `Student Accounts & Pending Balance`, `Receipts Issued`), and one-tap **Print / PDF Statement**, **Word (.doc) Statement**, and **Excel (.xlsx)** exports.
+2. **Independent Spot Registration vs Online Student Registration (`src/utils/wingProgramRules.js`, `src/context/AppContext.jsx`, `src/components/wing/ProgramDetailScreen.jsx`, `src/components/wing/SpotRegistrationSheet.jsx`, `src/components/admin/AdminProgramsScreen.jsx`)**:
+   - Enforced `isRegistrationOpen === false` strictly for student self-registration (`registerForWingProgram`), while keeping Wing / Executive / Admin **Spot registration** operational regardless of online registration status (until a program is `completed` or `locked`).
+   - Added explicit `Online registration` vs `Spot desk` controls in Program Detail / Edit sheets and seamless auto-ready spot registration for authorized officials so clicking `Spot register` never throws a false closed error.
+3. **Restored Meeting Minutes (`src/components/wing/WingMinutesSection.jsx`, `src/components/wing/MyWingScreen.jsx`, `src/components/wing/WingWorkspace.jsx`, `src/components/admin/AdminWingsScreen.jsx`, `src/components/admin/AdminDashboard.jsx`)**:
+   - Restored canonical `type: 'meeting'` minutes management in **Wing > My wing > Minutes** and **Admin > Wings > Detail > Minutes** with quick member attendee picker, agenda, resolutions/decisions, confidential toggle, **Print / PDF**, and **Word (.doc)** export.
+
 ## Milestone: Institutional Premium Design System (Tokens, Badges, Cards & Motion)
 **Date**: November 20, 2026  
 **Status**: Completed, Tested & Verified Locally (`http://localhost:5173/`)  

@@ -8,7 +8,8 @@ import {
   ArrowRightLeft,
   Wallet,
   BookOpen,
-  FileText
+  FileText,
+  Image as ImageIcon
 } from 'lucide-react';
 import { Hero, Card, ListRow, Tag, SectionHeader } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
@@ -26,6 +27,7 @@ export const WingMeScreen = ({
   showLedgerEntry = false,
   onOpenFinance,
   onOpenOfficialReport,
+  onOpenBannerManager,
   onSwitchRole,
   onLogout
 }) => {
@@ -122,6 +124,22 @@ export const WingMeScreen = ({
                 title={tr('Wing official report (Word / Print)', 'വിംഗ് റിപ്പോർട്ട് (Word / Print)')}
                 subtitle={tr('Multi-month & section filter • Download Word (.doc) or Print', 'മാസവും സെക്ഷനും തിരഞ്ഞെടുക്കാം')}
                 onClick={onOpenOfficialReport}
+              />
+            </Card>
+          </div>
+        )}
+
+        {/* Wing Posters & Slide Banners */}
+        {onOpenBannerManager && (
+          <div className="space-y-2.5">
+            <SectionHeader title={tr('Posters & media', 'പോസ്റ്ററുകൾ & മീഡിയ')} />
+            <Card noPadding divided>
+              <ListRow
+                icon={ImageIcon}
+                iconTone="teal"
+                title={tr('Wing posters & slide banners', 'വിംഗ് പോസ്റ്ററുകളും ബാനറുകളും')}
+                subtitle={tr('Upload promotional event posters & slide banners', 'പോസ്റ്ററുകൾ ചേർക്കാനും ക്രമീകരിക്കാനും')}
+                onClick={onOpenBannerManager}
               />
             </Card>
           </div>

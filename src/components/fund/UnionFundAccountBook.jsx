@@ -1,10 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
-  DollarSign,
   TrendingUp,
   TrendingDown,
   Receipt,
@@ -13,29 +11,18 @@ import {
   Edit2,
   Printer,
   Download,
-  Filter,
   Search,
-  CheckCircle2,
-  AlertCircle,
   ShieldCheck,
-  Lock,
   Calendar,
-  CreditCard,
   User,
-  Users,
-  Building,
   FileText,
-  Sparkles,
-  ArrowRight,
   X,
-  Check,
-  Layers,
-  ChevronDown,
-  Clock
+  Check
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { StatusBadge } from '../common/Badge';
-import { printHtmlDocument } from '../../utils/printHelper';
+import { printHtmlDocument, downloadWordDocument } from '../../utils/printHelper';
+import { exportRowsToExcel } from '../../services/paymentsService';
+import { buildUnifiedUnionAccount, buildUnionAccountStatementHtml } from '../../utils/unionAccount';
 
 export const SUBCOMMITTEES = [
   'General',
@@ -128,7 +115,17 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   const openingBalance = Number(settings.fundOpeningBalance || 25000);
 
   // View mode: 'LEDGER' (All Account Book Txns) | 'SUBSCRIPTIONS' (Student Subscriptions)
+  const {
+    payments: acctPayments = [],
+    dues: acctDues = [],
+    wings: acctWings = [],
+    classes: acctClasses = [],
+    unionOfficials: acctOfficials = []
+  } = useApp();
+
   const [viewMode, setViewMode] = useState('LEDGER');
+  const [ledgerSubView, setLedgerSubView] = useState('cashbook'); // 'cashbook' | 'students' | 'receipts'
+  const [studentAcctFilter, setStudentAcctFilter] = useState('all'); // 'all' | 'pending' | 'settled'
 
   // Filters & Search
   const [filterType, setFilterType] = useState('ALL'); // 'ALL' | 'INCOME' | 'EXPENSE'
@@ -203,70 +200,151 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     return { totalPaid, balanceDue, receipts: studentReceipts };
   }, [selectedSubStudent, subscriptions]);
 
-  // Filtered & Chronologically Ordered Transactions with Running Balance
-  const { processedTxns, totalIncome, totalExpense, finalRunningBalance, subscriptionIncome } = useMemo(() => {
-    // Sort transactions chronologically
-    const sorted = [...(accountBook || [])].sort((a, b) => {
-      const dateA = new Date(a.date || a.timestamp || 0).getTime();
-      const dateB = new Date(b.date || b.timestamp || 0).getTime();
-      return dateA - dateB;
-    });
+  const acctClassesMap = useMemo(
+    () => Object.fromEntries((acctClasses || []).map((c) => [c.id, c])),
+    [acctClasses]
+  );
 
-    let currentBalance = openingBalance;
-    let sumIncome = 0;
-    let sumExpense = 0;
-    let sumSubIncome = 0;
-
-    const withBalance = sorted.map((item, idx) => {
-      const inc = Number(item.incomeAmount || (item.type === 'INCOME' ? item.amount : 0) || 0);
-      const exp = Number(item.expenseAmount || (item.type === 'EXPENSE' ? item.amount : 0) || 0);
-
-      sumIncome += inc;
-      sumExpense += exp;
-      if (item.subcommittee === 'Student Subscription') {
-        sumSubIncome += inc;
+  // Unified Account Engine (Opening Balance + Student Fee Receipts + Subscriptions + Ledger Income/Expense + Pending Dues)
+  const {
+    unifiedAccountData,
+    unifiedSummary,
+    processedTxns,
+    totalIncome,
+    totalExpense,
+    finalRunningBalance,
+    subscriptionIncome,
+    studentAccounts,
+    issuedReceipts
+  } = useMemo(() => {
+    const accountData = buildUnifiedUnionAccount({
+      accountBook,
+      payments: acctPayments,
+      dues: acctDues,
+      subscriptions,
+      students,
+      wings: acctWings,
+      classesMap: acctClassesMap,
+      openingBalance,
+      filters: {
+        filterType,
+        filterSubcommittee,
+        selectedMonth,
+        startDate: filterStartDate,
+        endDate: filterEndDate,
+        searchQuery
       }
-      currentBalance = currentBalance + inc - exp;
-
-      return {
-        ...item,
-        seq: idx + 1,
-        calculatedIncome: inc,
-        calculatedExpense: exp,
-        calculatedRunningBalance: currentBalance
-      };
-    });
-
-    // Apply Filters for table display
-    const filtered = withBalance.filter(item => {
-      if (filterType !== 'ALL' && item.type !== filterType) return false;
-      if (filterSubcommittee !== 'ALL' && item.subcommittee !== filterSubcommittee) return false;
-      if (selectedMonth !== 'ALL') {
-        const itemMonth = item.date ? item.date.substring(0, 7) : '';
-        if (itemMonth !== selectedMonth) return false;
-      }
-      if (filterStartDate && item.date && item.date < filterStartDate) return false;
-      if (filterEndDate && item.date && item.date > filterEndDate) return false;
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const purposeMatch = item.purpose?.toLowerCase().includes(q);
-        const refMatch = item.referenceNo?.toLowerCase().includes(q);
-        const remarksMatch = item.remarks?.toLowerCase().includes(q);
-        const subMatch = item.subcommittee?.toLowerCase().includes(q);
-        if (!purposeMatch && !refMatch && !remarksMatch && !subMatch) return false;
-      }
-      return true;
     });
 
     return {
-      processedTxns: filtered.reverse(), // Show newest first in table
-      totalIncome: sumIncome,
-      totalExpense: sumExpense,
-      finalRunningBalance: currentBalance,
-      subscriptionIncome: sumSubIncome
+      unifiedAccountData: accountData,
+      unifiedSummary: accountData.summary,
+      processedTxns: accountData.filteredTxnsDesc,
+      totalIncome: accountData.summary.totalIncome,
+      totalExpense: accountData.summary.totalExpense,
+      finalRunningBalance: accountData.summary.closingBalance,
+      subscriptionIncome: accountData.summary.studentIncome,
+      studentAccounts: accountData.studentAccounts,
+      issuedReceipts: accountData.issuedReceipts
     };
-  }, [accountBook, openingBalance, filterType, filterSubcommittee, selectedMonth, filterStartDate, filterEndDate, searchQuery]);
+  }, [
+    accountBook,
+    acctPayments,
+    acctDues,
+    subscriptions,
+    students,
+    acctWings,
+    acctClassesMap,
+    openingBalance,
+    filterType,
+    filterSubcommittee,
+    selectedMonth,
+    filterStartDate,
+    filterEndDate,
+    searchQuery
+  ]);
+
+  const filteredStudentAccounts = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return (studentAccounts || []).filter((s) => {
+      if (studentAcctFilter === 'pending' && s.pendingAmount <= 0) return false;
+      if (studentAcctFilter === 'settled' && (s.pendingAmount > 0 || s.paidAmount <= 0)) return false;
+      if (q) {
+        const hay = `${s.name} ${s.cicNo} ${s.className} ${s.receiptNos.join(' ')}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [studentAccounts, studentAcctFilter, searchQuery]);
+
+  const filteredIssuedReceipts = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    return (issuedReceipts || []).filter((r) => {
+      if (filterStartDate && r.date && r.date < filterStartDate) return false;
+      if (filterEndDate && r.date && r.date > filterEndDate) return false;
+      if (q) {
+        const hay = `${r.receiptNo} ${r.studentName} ${r.cicNo} ${r.purpose}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [issuedReceipts, filterStartDate, filterEndDate, searchQuery]);
+
+  const handlePrintAccountStatement = () => {
+    const periodLabel =
+      filterStartDate || filterEndDate
+        ? `${filterStartDate || 'Start'} to ${filterEndDate || 'Present'}`
+        : selectedMonth !== 'ALL'
+          ? selectedMonth
+          : 'Full Academic Year 2026–2027';
+    printHtmlDocument({
+      title: 'MUSF Official Union Account Statement',
+      contentHtml: buildUnionAccountStatementHtml({
+        accountData: unifiedAccountData,
+        periodLabel,
+        unionOfficials: acctOfficials
+      })
+    });
+  };
+
+  const handleWordAccountStatement = () => {
+    const periodLabel =
+      filterStartDate || filterEndDate
+        ? `${filterStartDate || 'Start'} to ${filterEndDate || 'Present'}`
+        : selectedMonth !== 'ALL'
+          ? selectedMonth
+          : 'Full Academic Year 2026–2027';
+    downloadWordDocument({
+      filename: `MUSF_Union_Account_Statement_${new Date().toISOString().split('T')[0]}`,
+      title: 'MUSF Official Union Account Statement',
+      contentHtml: buildUnionAccountStatementHtml({
+        accountData: unifiedAccountData,
+        periodLabel,
+        unionOfficials: acctOfficials
+      })
+    });
+  };
+
+  const handleExcelAccountStatement = () => {
+    const rows = (unifiedAccountData.filteredTxnsChrono || []).map((t) => ({
+      Seq: t.seq,
+      Date: t.date || '',
+      Category: t.subcommittee || '',
+      Particulars: t.purpose || '',
+      ReceiptOrRef: t.referenceNo || '',
+      Type: t.type,
+      Income: t.calculatedIncome,
+      Expense: t.calculatedExpense,
+      RunningBalance: t.calculatedRunningBalance,
+      Mode: t.paymentMethod || '',
+      RecordedBy: t.recordedBy || ''
+    }));
+    exportRowsToExcel(
+      rows,
+      'Union_Account',
+      `MUSF_Union_Account_${new Date().toISOString().split('T')[0]}.xlsx`
+    );
+  };
 
   // Open modal for new transaction
   const handleOpenAddTxn = () => {
@@ -743,10 +821,307 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       </div>
 
       {/* ========================================================================= */}
-      {/* 3. LEDGER VIEW: FILTER, SEARCH & SUBCOMMITTEE TABS                        */}
+      {/* 3. PROPER UNION ACCOUNT STATEMENT & LEDGER                             */}
       {/* ========================================================================= */}
       {viewMode === 'LEDGER' ? (
         <div className="space-y-3">
+          {/* Unified Account Summary Strip: Opening, Student Incomes, Receipts, Pending Balance, Closing */}
+          <div className="rounded-2xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-[#0F2A4A] dark:text-white">
+                  Proper Union Account &amp; Financial Statement
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Opening balance + student fee receipts &amp; subscriptions + other income &minus; expenses &amp; pending balances
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {isTreasurer && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpeningBalInput(openingBalance);
+                      setIsOpeningBalModalOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Edit2 className="w-3.5 h-3.5 text-[#0E7C86]" />
+                    <span>Opening Bal</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={handleExcelAccountStatement}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Excel</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleWordAccountStatement}
+                  className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5 text-blue-600" />
+                  <span>Word (.doc)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handlePrintAccountStatement}
+                  className="px-3 py-1.5 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Statement</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+              <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700/60">
+                <div className="text-[11px] text-slate-500">Opening Balance</div>
+                <div className="text-sm font-bold text-[#0F2A4A] dark:text-white tabular-nums mt-0.5">
+                  ₹{unifiedSummary.openingBalance.toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/40">
+                <div className="text-[11px] text-emerald-700 dark:text-emerald-300">
+                  Student Incomes ({unifiedSummary.receiptsIssuedCount} Rcpts)
+                </div>
+                <div className="text-sm font-bold text-emerald-700 dark:text-emerald-300 tabular-nums mt-0.5">
+                  +₹{unifiedSummary.studentIncome.toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/40">
+                <div className="text-[11px] text-[#0E7C86] dark:text-teal-300">Other Income</div>
+                <div className="text-sm font-bold text-[#0E7C86] dark:text-teal-300 tabular-nums mt-0.5">
+                  +₹{unifiedSummary.otherIncome.toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-rose-50/70 dark:bg-rose-950/30 border border-rose-200/70 dark:border-rose-800/40">
+                <div className="text-[11px] text-rose-700 dark:text-rose-300">Expenses</div>
+                <div className="text-sm font-bold text-rose-700 dark:text-rose-300 tabular-nums mt-0.5">
+                  -₹{unifiedSummary.totalExpense.toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/40">
+                <div className="text-[11px] text-amber-800 dark:text-amber-300">
+                  Balance Pending ({unifiedSummary.pendingDuesCount} Dues)
+                </div>
+                <div className="text-sm font-bold text-amber-800 dark:text-amber-300 tabular-nums mt-0.5">
+                  ₹{unifiedSummary.balancePendingTotal.toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-2.5 rounded-xl bg-[#0F2A4A] text-white border border-[#0F2A4A]">
+                <div className="text-[11px] text-slate-300">Closing Balance</div>
+                <div className="text-sm font-bold tabular-nums mt-0.5">
+                  ₹{unifiedSummary.closingBalance.toLocaleString('en-IN')}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+              {[
+                { id: 'cashbook', label: `Cashbook Ledger (${processedTxns.length})` },
+                {
+                  id: 'students',
+                  label: `Student Accounts & Pending (${unifiedSummary.balancePendingStudentsCount} pending)`
+                },
+                { id: 'receipts', label: `Receipts Issued (${issuedReceipts.length})` }
+              ].map((sv) => (
+                <button
+                  key={sv.id}
+                  type="button"
+                  onClick={() => setLedgerSubView(sv.id)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                    ledgerSubView === sv.id
+                      ? 'bg-[#0E7C86] text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                  }`}
+                >
+                  {sv.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {ledgerSubView === 'students' ? (
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 bg-white dark:bg-[#0D1929] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+                <div className="flex items-center gap-1.5">
+                  {[
+                    { id: 'all', label: 'All Students' },
+                    { id: 'pending', label: `Balance Pending (${unifiedSummary.balancePendingStudentsCount})` },
+                    { id: 'settled', label: 'Paid / Settled' }
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setStudentAcctFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                        studentAcctFilter === f.id
+                          ? 'bg-[#0E7C86] text-white'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search student, CIC or receipt..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[780px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        <th className="py-3 px-3.5">Student &amp; CIC</th>
+                        <th className="py-3 px-3.5">Class</th>
+                        <th className="py-3 px-3.5">Receipts Issued</th>
+                        <th className="py-3 px-3.5 text-right">Paid Income (₹)</th>
+                        <th className="py-3 px-3.5 text-right">Balance Pending (₹)</th>
+                        <th className="py-3 px-3.5 text-right">Total Billed (₹)</th>
+                        <th className="py-3 px-3.5 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
+                      {filteredStudentAccounts.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-10 text-center text-slate-400">
+                            No matching student account records.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredStudentAccounts.slice(0, 120).map((s) => (
+                          <tr key={s.studentId} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                            <td className="py-2.5 px-3.5">
+                              <div className="font-semibold text-slate-900 dark:text-white">{s.name}</div>
+                              {s.cicNo && <div className="text-[11px] text-slate-400 font-mono">CIC {s.cicNo}</div>}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-slate-600 dark:text-slate-300">
+                              {s.className || '—'}
+                            </td>
+                            <td className="py-2.5 px-3.5 font-mono text-[11px] text-[#0E7C86]">
+                              {s.receiptNos.length > 0 ? s.receiptNos.join(', ') : '—'}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              ₹{s.paidAmount.toLocaleString('en-IN')}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
+                              {s.pendingAmount > 0 ? `₹${s.pendingAmount.toLocaleString('en-IN')}` : '—'}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-mono font-semibold">
+                              ₹{s.totalBilled.toLocaleString('en-IN')}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-center">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                  s.pendingAmount > 0
+                                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                                    : s.paidAmount > 0
+                                      ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                      : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                                }`}
+                              >
+                                {s.pendingAmount > 0 ? 'Pending' : s.paidAmount > 0 ? 'Settled' : 'Clear'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ) : ledgerSubView === 'receipts' ? (
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-2 bg-white dark:bg-[#0D1929] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+                <div className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  Unified Receipts Register (Payments R-xxxx &amp; Subscriptions)
+                </div>
+                <div className="relative w-full sm:w-64">
+                  <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search receipt #, student or CIC..."
+                    className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[780px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        <th className="py-3 px-3.5">Receipt #</th>
+                        <th className="py-3 px-3.5">Date</th>
+                        <th className="py-3 px-3.5">Student &amp; CIC</th>
+                        <th className="py-3 px-3.5">Purpose</th>
+                        <th className="py-3 px-3.5">Mode</th>
+                        <th className="py-3 px-3.5 text-right">Amount (₹)</th>
+                        <th className="py-3 px-3.5 text-center">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
+                      {filteredIssuedReceipts.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-10 text-center text-slate-400">
+                            No receipts issued matching search.
+                          </td>
+                        </tr>
+                      ) : (
+                        filteredIssuedReceipts.map((r) => (
+                          <tr key={`${r.source}_${r.id}`} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                            <td className="py-2.5 px-3.5 font-mono font-bold text-[#0E7C86]">
+                              {r.receiptNo}
+                            </td>
+                            <td className="py-2.5 px-3.5 font-mono text-[11px] text-slate-500">
+                              {r.date || '—'}
+                            </td>
+                            <td className="py-2.5 px-3.5">
+                              <div className="font-semibold text-slate-900 dark:text-white">{r.studentName}</div>
+                              {r.cicNo && <div className="text-[11px] text-slate-400 font-mono">CIC {r.cicNo}</div>}
+                            </td>
+                            <td className="py-2.5 px-3.5">{r.purpose}</td>
+                            <td className="py-2.5 px-3.5 text-slate-500">{r.mode}</td>
+                            <td className="py-2.5 px-3.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                              ₹{r.amount.toLocaleString('en-IN')}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-center">
+                              <span
+                                className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${
+                                  r.status === 'void'
+                                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                }`}
+                              >
+                                {r.status === 'void' ? 'Voided' : 'Issued'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          ) : (
+          <>
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-[#0D1929] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
             {/* Type Filter Buttons */}
             <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
@@ -816,7 +1191,8 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                 onChange={(e) => setFilterSubcommittee(e.target.value)}
                 className="py-1.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-700 dark:text-slate-300 outline-none focus:border-[#0E7C86] cursor-pointer"
               >
-                <option value="ALL">All Subcommittees</option>
+                <option value="ALL">All Categories</option>
+                <option value="__STUDENT_INCOME__">Student Incomes (Fees &amp; Subscriptions)</option>
                 {SUBCOMMITTEES.map(sc => (
                   <option key={sc} value={sc}>{sc}</option>
                 ))}
@@ -947,24 +1323,33 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                         </td>
                         {isTreasurer && (
                           <td className="py-3 px-3.5 text-center">
-                            <div className="flex items-center justify-center gap-1">
-                              <button
-                                type="button"
-                                onClick={() => handleOpenEditTxn(item)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                                title="Edit Transaction"
+                            {item.isEditableLedger !== false ? (
+                              <div className="flex items-center justify-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEditTxn(item)}
+                                  className="p-1 rounded-lg text-slate-400 hover:text-blue-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                  title="Edit Transaction"
+                                >
+                                  <Edit2 className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteTxn(item.id)}
+                                  className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                                  title="Delete Transaction"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              </div>
+                            ) : (
+                              <span
+                                className="px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 text-[10px] font-semibold"
+                                title="Auto-synced from issued payment receipt"
                               >
-                                <Edit2 className="w-3.5 h-3.5" />
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteTxn(item.id)}
-                                className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-                                title="Delete Transaction"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
+                                {item.receiptNo || 'Receipt'}
+                              </span>
+                            )}
                           </td>
                         )}
                       </tr>
@@ -974,6 +1359,8 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
               </table>
             </div>
           </div>
+          </>
+          )}
         </div>
       ) : (
         /* ========================================================================= */

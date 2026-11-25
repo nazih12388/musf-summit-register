@@ -9,7 +9,8 @@ import {
   IconTile,
   MedalIcon,
   SectionHeader,
-  EmptyState
+  EmptyState,
+  PosterSlider
 } from '@/components/ui';
 import { getTimeGreeting, toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
@@ -35,6 +36,8 @@ export const WingHomeScreen = ({
   recentResultsPrograms = [],
   pendingJoinRequests = [],
   wings = [],
+  banners = [],
+  selectedWingId = 'all',
   wingSwitcher = null,
   canAddProgram = false,
   canAccessSummit = false,
@@ -42,6 +45,7 @@ export const WingHomeScreen = ({
   onOpenAddProgram,
   onOpenSummit,
   onOpenProgramDetail,
+  onOpenBannerManager,
   onNavigateTab
 }) => {
   const { lang, tr } = useLanguage();
@@ -56,6 +60,12 @@ export const WingHomeScreen = ({
 
   const subtitleLine = `${roleLabel} - ${activeWingLabel}`;
   const wingsMap = useMemo(() => Object.fromEntries((wings || []).map((w) => [w.id, w])), [wings]);
+
+  const wingBanners = useMemo(() => {
+    return (banners || []).filter(
+      (b) => selectedWingId === 'all' || !b.wingId || b.wingId === 'all' || b.wingId === selectedWingId
+    );
+  }, [banners, selectedWingId]);
 
   const needsActionCount = resultsDuePrograms.length + pendingJoinRequests.length;
 
@@ -194,6 +204,32 @@ export const WingHomeScreen = ({
       <div className="px-4 sm:px-6 space-y-6">
         {/* Multi-wing / Chairman-Secretary Switcher */}
         {wingSwitcher}
+
+        {/* Wing Poster Slides Carousel */}
+        {wingBanners.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {tr('Announcements & posters', 'പോസ്റ്ററുകൾ & അറിയിപ്പുകൾ')}
+              </span>
+              {onOpenBannerManager && (
+                <button
+                  type="button"
+                  onClick={onOpenBannerManager}
+                  className="text-xs text-[#0E7C86] dark:text-teal-400 font-medium hover:underline cursor-pointer"
+                >
+                  {tr('Manage', 'മാനേജ്')}
+                </button>
+              )}
+            </div>
+            <PosterSlider
+              slides={wingBanners}
+              onSlideAction={(slide) => {
+                if (slide?.linkUrl) window.open(slide.linkUrl, '_blank');
+              }}
+            />
+          </div>
+        )}
 
         {/* Fine Arts Summit Direct Deep Link */}
         {canAccessSummit && onOpenSummit && (

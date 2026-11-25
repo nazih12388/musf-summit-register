@@ -12,6 +12,7 @@ import {
   EmptyState
 } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
+import { WingMinutesSection } from '../wing/WingMinutesSection';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminWingsScreen = ({
@@ -29,7 +30,10 @@ export const AdminWingsScreen = ({
   onRemoveWingMember,
   onApproveJoinRequest,
   onDeclineJoinRequest,
-  onOpenProgramDetail
+  onOpenProgramDetail,
+  onAddProgram,
+  onUpdateProgram,
+  onDeleteProgram
 }) => {
   const { tr } = useLanguage();
   const [selectedWingId, setSelectedWingId] = useState(null);
@@ -78,6 +82,14 @@ export const AdminWingsScreen = ({
     [wingProgs]
   );
 
+  const wingMeetings = useMemo(
+    () =>
+      selectedWing
+        ? wingPrograms.filter((p) => p.wingId === selectedWing.id && p.type === 'meeting')
+        : [],
+    [selectedWing, wingPrograms]
+  );
+
   const wingRequests = useMemo(
     () =>
       selectedWing
@@ -105,6 +117,7 @@ export const AdminWingsScreen = ({
             options={[
               { id: 'members', label: 'Members', count: wingMembers.length },
               { id: 'programs', label: 'Programs', count: wingProgs.length },
+              { id: 'minutes', label: 'Minutes', count: wingMeetings.length },
               { id: 'results', label: 'Results', count: wingResults.length },
               { id: 'requests', label: 'Requests', count: wingRequests.length },
               { id: 'settings', label: 'Settings' }
@@ -242,6 +255,20 @@ export const AdminWingsScreen = ({
                 ))}
               </Card>
             )
+          )}
+
+          {detailTab === 'minutes' && (
+            <WingMinutesSection
+              wings={[selectedWing]}
+              wingPrograms={wingPrograms}
+              students={students}
+              selectedWingId={selectedWing.id}
+              canManageMinutes
+              actorName={actorName}
+              onAddProgram={onAddProgram}
+              onUpdateProgram={onUpdateProgram}
+              onDeleteProgram={onDeleteProgram}
+            />
           )}
 
           {detailTab === 'settings' && (

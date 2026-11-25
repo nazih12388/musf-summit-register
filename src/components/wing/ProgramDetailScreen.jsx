@@ -9,7 +9,8 @@ import {
   Edit2,
   RotateCcw,
   Award,
-  Users
+  Users,
+  Trash2
 } from 'lucide-react';
 import {
   Hero,
@@ -33,6 +34,7 @@ import {
 } from '../../utils/certificate';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const ProgramDetailScreen = ({
   program,
@@ -58,6 +60,7 @@ export const ProgramDetailScreen = ({
   actorName = 'Official',
   onBack,
   onUpdateProgram,
+  onDeleteProgram,
   onToggleSpot,
   onSpotRegister,
   onOpenSpotSheet,
@@ -74,6 +77,8 @@ export const ProgramDetailScreen = ({
   const [attendanceFilter, setAttendanceFilter] = useState('all'); // 'all' | 'present' | 'absent' | 'unmarked'
   const [attendanceSearch, setAttendanceSearch] = useState('');
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [spotSheetOpen, setSpotSheetOpen] = useState(false);
   const [spotPreselect, setSpotPreselect] = useState(null);
   const [spotWalkInPresent, setSpotWalkInPresent] = useState(false);
@@ -93,6 +98,8 @@ export const ProgramDetailScreen = ({
     maxPerWing: program?.maxPerWing || 0,
     entryFee: program?.entryFee || 0,
     allowedSections: Array.isArray(program?.allowedSections) ? program.allowedSections : [],
+    isRegistrationOpen: program?.isRegistrationOpen !== false,
+    spotRegistrationOpen: Boolean(program?.spotRegistrationOpen),
     description: program?.description || ''
   }));
 
@@ -175,10 +182,14 @@ export const ProgramDetailScreen = ({
     });
   }, [registered, attendanceFilter, attendanceSearch]);
 
+  const isCompletedOrLocked = program?.status === 'completed' || program?.status === 'locked';
+  const spotOpen = Boolean(program?.spotRegistrationOpen) && !isCompletedOrLocked;
+  const canDoWalkInSpot = !isCompletedOrLocked && (spotOpen || (canSpotRegister && canToggleSpot));
+
   // Walk-in candidates when searching a student NOT registered yet
   const walkInCandidates = useMemo(() => {
     const q = attendanceSearch.toLowerCase().trim();
-    if (!q || !program?.spotRegistrationOpen) return [];
+    if (!q || !canDoWalkInSpot) return [];
     const registeredIds = new Set(registered.map((r) => r.studentId));
     return (students || [])
       .filter((s) => !registeredIds.has(s.id))
@@ -188,7 +199,7 @@ export const ProgramDetailScreen = ({
           String(s.cicNo || '').toLowerCase().includes(q)
       )
       .slice(0, 5);
-  }, [students, registered, attendanceSearch, program?.spotRegistrationOpen]);
+  }, [students, registered, attendanceSearch, canDoWalkInSpot]);
 
   const studentsMap = useMemo(
     () => Object.fromEntries((students || []).map((s) => [s.id, s])),
@@ -197,9 +208,15 @@ export const ProgramDetailScreen = ({
 
   if (!program) return null;
 
-  const isCompletedOrLocked = program.status === 'completed' || program.status === 'locked';
-  const spotOpen = Boolean(program.spotRegistrationOpen) && !isCompletedOrLocked;
   const handleOpenSpot = (preStudent = null, walkInPresent = false) => {
+    if (isCompletedOrLocked) {
+      setScanFeedback('Spot registration is closed because this program is completed or locked.');
+      setTimeout(() => setScanFeedback(''), 3000);
+      return;
+    }
+    if (!spotOpen && canToggleSpot && onToggleSpot) {
+      onToggleSpot(program.id, true, actorName);
+    }
     if (onOpenSpotSheet) {
       onOpenSpotSheet(program, preStudent, walkInPresent);
       return;
@@ -411,14 +428,25 @@ export const ProgramDetailScreen = ({
           onBack={onBack}
           action={
             canManageProgram ? (
-              <button
-                type="button"
-                onClick={() => setIsEditOpen(true)}
-                className="min-h-[40px] px-3 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Edit2 className="w-3.5 h-3.5" />
-                <span>{tr('Edit', 'തിരുത്തുക')}</span>
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setIsEditOpen(true)}
+                  className="min-h-[40px] px-3 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer transition-colors"
+                >
+                  <Edit2 className="w-3.5 h-3.5" />
+                  <span>{tr('Edit', 'തിരുത്തുക')}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmDeleteOpen(true)}
+                  className="min-h-[40px] px-2.5 py-1.5 rounded-[10px] bg-rose-500/20 hover:bg-rose-500/35 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer transition-colors"
+                  title={tr('Delete program', 'പ്രോഗ്രാം നീക്കം ചെയ്യുക')}
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{tr('Delete', 'ഡിലീറ്റ്')}</span>
+                </button>
+              </div>
             ) : null
           }
         />
@@ -452,7 +480,7 @@ export const ProgramDetailScreen = ({
               </div>
             </div>
 
-            {canSpotRegister && (
+            {canSpotRegister && !isCompletedOrLocked && (spotOpen || canToggleSpot) ? (
               <button
                 type="button"
                 onClick={() => handleOpenSpot(null, false)}
@@ -461,7 +489,11 @@ export const ProgramDetailScreen = ({
                 <UserPlus className="w-4 h-4" />
                 <span>{tr('Spot register', 'സ്പോട്ട് രജിസ്റ്റർ')}</span>
               </button>
-            )}
+            ) : canSpotRegister ? (
+              <Tag variant="grey">
+                {isCompletedOrLocked ? tr('Completed', 'പൂർത്തിയായി') : tr('Spot closed', 'സ്പോട്ട് അടച്ചു')}
+              </Tag>
+            ) : null}
           </div>
         </OverlapCard>
       </div>
@@ -525,54 +557,78 @@ export const ProgramDetailScreen = ({
         {/* TAB 2: SPOT */}
         {tab === 'spot' && (
           <div className="space-y-4">
-            <Card className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <div>
-                <h3 className="text-[14px] font-medium text-[#0F2A4A] dark:text-slate-100">
-                  {tr('Spot registration open', 'സ്പോട്ട് രജിസ്ട്രേഷൻ')}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {isCompletedOrLocked
-                    ? tr('Closed automatically because program is completed', 'പരിപാടി പൂർത്തിയായതിനാൽ അടച്ചു')
-                    : `${slotsLeft !== null ? `${slotsLeft} slots left • ` : ''}${Number(program.entryFee) > 0 ? `Entry fee ₹${program.entryFee}` : 'No entry fee'}`}
-                </p>
-              </div>
+            <Card className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-[14px] font-medium text-[#0F2A4A] dark:text-slate-100">
+                    {tr('Spot registration desk', 'സ്പോട്ട് രജിസ്ട്രേഷൻ')}
+                  </h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {isCompletedOrLocked
+                      ? tr('Closed automatically because program is completed', 'പരിപാടി പൂർത്തിയായതിനാൽ അടച്ചു')
+                      : `${slotsLeft !== null ? `${slotsLeft} slots left • ` : ''}${Number(program.entryFee) > 0 ? `Entry fee ₹${program.entryFee}` : 'No entry fee'} • Student online reg: ${program.isRegistrationOpen !== false ? 'Open' : 'Closed (spot still allowed)'}`}
+                  </p>
+                </div>
 
-              <div className="flex items-center gap-2">
-                {canToggleSpot && !isCompletedOrLocked && (
-                  <button
-                    type="button"
-                    onClick={() => onToggleSpot?.(program.id, !spotOpen, actorName)}
-                    className={`min-h-[44px] px-3.5 py-2 rounded-[10px] text-xs font-medium cursor-pointer border ${
-                      spotOpen
-                        ? 'bg-[#E8F6EE] text-[#16A34A] border-[#16A34A]/20 dark:bg-emerald-500/15 dark:text-emerald-300'
-                        : 'bg-slate-100 text-slate-700 border-[#E2E8F0] dark:bg-white/[0.06] dark:text-slate-200 dark:border-white/[0.1]'
-                    }`}
-                  >
-                    {spotOpen ? tr('Open', 'തുറന്നു') : tr('Closed', 'അടച്ചു')}
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-2">
+                  {canManageProgram && !isCompletedOrLocked && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateProgram?.(
+                          program.id,
+                          { isRegistrationOpen: program.isRegistrationOpen === false },
+                          actorName
+                        )
+                      }
+                      className={`min-h-[44px] px-3 py-2 rounded-[10px] text-xs font-medium cursor-pointer border ${
+                        program.isRegistrationOpen !== false
+                          ? 'bg-[#E6F4F5] text-[#0E7C86] border-[#0E7C86]/20'
+                          : 'bg-slate-100 text-slate-700 border-[#E2E8F0] dark:bg-white/[0.06] dark:text-slate-200 dark:border-white/[0.1]'
+                      }`}
+                    >
+                      {program.isRegistrationOpen !== false
+                        ? tr('Online: Open', 'ഓൺലൈൻ: തുറന്നു')
+                        : tr('Online: Closed', 'ഓൺലൈൻ: അടച്ചു')}
+                    </button>
+                  )}
 
-                {canSpotRegister && spotOpen && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenSpot(null, false)}
-                    className="min-h-[44px] px-3.5 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <UserPlus className="w-4 h-4" />
-                    <span>{tr('Add spot', 'സ്പോട്ട് ചേർക്കുക')}</span>
-                  </button>
-                )}
+                  {canToggleSpot && !isCompletedOrLocked && (
+                    <button
+                      type="button"
+                      onClick={() => onToggleSpot?.(program.id, !spotOpen, actorName)}
+                      className={`min-h-[44px] px-3.5 py-2 rounded-[10px] text-xs font-medium cursor-pointer border ${
+                        spotOpen
+                          ? 'bg-[#E8F6EE] text-[#16A34A] border-[#16A34A]/20 dark:bg-emerald-500/15 dark:text-emerald-300'
+                          : 'bg-slate-100 text-slate-700 border-[#E2E8F0] dark:bg-white/[0.06] dark:text-slate-200 dark:border-white/[0.1]'
+                      }`}
+                    >
+                      {spotOpen ? tr('Spot: Open', 'സ്പോട്ട്: തുറന്നു') : tr('Spot: Closed', 'സ്പോട്ട്: അടച്ചു')}
+                    </button>
+                  )}
 
-                {canSpotRegister && spotOpen && (
-                  <button
-                    type="button"
-                    onClick={() => handleOpenQr('spot')}
-                    className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-100 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <QrCode className="w-4 h-4 text-[#0E7C86]" />
-                    <span>{tr('Scan', 'സ്കാൻ')}</span>
-                  </button>
-                )}
+                  {canSpotRegister && !isCompletedOrLocked && (spotOpen || canToggleSpot) && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenSpot(null, false)}
+                      className="min-h-[44px] px-3.5 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <UserPlus className="w-4 h-4" />
+                      <span>{tr('Add spot', 'സ്പോട്ട് ചേർക്കുക')}</span>
+                    </button>
+                  )}
+
+                  {canSpotRegister && !isCompletedOrLocked && (spotOpen || canToggleSpot) && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenQr('spot')}
+                      className="min-h-[44px] px-3 py-2 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-100 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <QrCode className="w-4 h-4 text-[#0E7C86]" />
+                      <span>{tr('Scan', 'സ്കാൻ')}</span>
+                    </button>
+                  )}
+                </div>
               </div>
             </Card>
 
@@ -1056,12 +1112,51 @@ export const ProgramDetailScreen = ({
               })}
             </div>
           )}
-          <button
-            type="submit"
-            className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white font-medium cursor-pointer"
-          >
-            {tr('Save changes', 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക')}
-          </button>
+          <div className="flex flex-wrap gap-4 pt-1">
+            <label className="inline-flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={editForm.isRegistrationOpen}
+                onChange={(e) =>
+                  setEditForm({ ...editForm, isRegistrationOpen: e.target.checked })
+                }
+              />
+              <span>{tr('Online student registration open', 'ഓൺലൈൻ രജിസ്ട്രേഷൻ')}</span>
+            </label>
+            {canToggleSpot &&
+              editForm.status !== 'completed' &&
+              editForm.status !== 'locked' && (
+                <label className="inline-flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={editForm.spotRegistrationOpen}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, spotRegistrationOpen: e.target.checked })
+                    }
+                  />
+                  <span>{tr('Spot registration open', 'സ്പോട്ട് രജിസ്ട്രേഷൻ')}</span>
+                </label>
+              )}
+          </div>
+          <div className="pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08] flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setIsEditOpen(false);
+                setConfirmDeleteOpen(true);
+              }}
+              className="min-h-[44px] px-3.5 py-2 rounded-[10px] bg-rose-50 hover:bg-rose-100 dark:bg-rose-500/15 dark:hover:bg-rose-500/25 text-rose-600 dark:text-rose-300 text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Trash2 className="w-4 h-4" />
+              <span>{tr('Delete program', 'പ്രോഗ്രാം നീക്കം ചെയ്യുക')}</span>
+            </button>
+            <button
+              type="submit"
+              className="min-h-[44px] px-5 py-2.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white font-medium text-sm cursor-pointer"
+            >
+              {tr('Save changes', 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക')}
+            </button>
+          </div>
         </form>
       </Sheet>
 
@@ -1084,10 +1179,12 @@ export const ProgramDetailScreen = ({
         sectionsMap={sectionsMap}
         canOverrideLimits={canOverrideLimits || canOverrideAttendance}
         canCollectFee={canCollectFee}
+        canToggleSpot={canToggleSpot}
         actorName={actorName}
         initialPreselectedStudent={spotPreselect}
         initialMarkPresent={spotWalkInPresent}
         onSpotRegister={onSpotRegister}
+        onToggleSpot={onToggleSpot}
         onOpenQrScan={() => {
           setSpotSheetOpen(false);
           setQrMode('spot');
@@ -1124,6 +1221,31 @@ export const ProgramDetailScreen = ({
               }
             : null
         }
+      />
+
+      <ConfirmDialog
+        isOpen={confirmDeleteOpen}
+        onClose={() => setConfirmDeleteOpen(false)}
+        onConfirm={async () => {
+          if (!onDeleteProgram || !program?.id) return;
+          setIsDeleting(true);
+          try {
+            await onDeleteProgram(program.id, actorName);
+            setConfirmDeleteOpen(false);
+            onBack?.();
+          } catch (err) {
+            console.error('Failed to delete program', err);
+          } finally {
+            setIsDeleting(false);
+          }
+        }}
+        title={tr('Delete Program', 'പ്രോഗ്രാം നീക്കം ചെയ്യുക')}
+        message={tr(
+          `Are you sure you want to permanently delete "${program.title}"? All entries and published results for this program will be removed.`,
+          `"${program.title}" എന്ന പ്രോഗ്രാം പൂർണ്ണമായും നീക്കം ചെയ്യണോ? ഇതിലെ രജിസ്ട്രേഷനുകളും ഫലങ്ങളും നഷ്ടപ്പെടും.`
+        )}
+        confirmLabel={isDeleting ? tr('Deleting...', 'നീക്കം ചെയ്യുന്നു...') : tr('Delete Program', 'നീക്കം ചെയ്യുക')}
+        isDestructive
       />
     </div>
   );
