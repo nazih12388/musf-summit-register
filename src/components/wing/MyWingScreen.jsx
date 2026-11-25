@@ -25,6 +25,7 @@ export const MyWingScreen = ({
   wingPrograms = [],
   unionOfficials = [],
   notices = [],
+  banners = [],
   pendingJoinRequests = [],
   selectedWingId = 'all',
   activeSegment = 'members',
@@ -44,7 +45,8 @@ export const MyWingScreen = ({
   onAddProgram,
   onUpdateProgram,
   onDeleteProgram,
-  onOpenBannerManager
+  onOpenBannerManager,
+  onDeleteBanner
 }) => {
   const { tr } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
@@ -166,6 +168,12 @@ export const MyWingScreen = ({
     [wingPrograms, selectedWingId, wingsMap]
   );
 
+  const wingBanners = useMemo(() => {
+    return (banners || []).filter(
+      (b) => selectedWingId === 'all' || !b.wingId || b.wingId === 'all' || b.wingId === selectedWingId
+    );
+  }, [banners, selectedWingId]);
+
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
   const isFineArts =
     Boolean(currentWingObj && isFineArtsWing(currentWingObj)) ||
@@ -179,7 +187,16 @@ export const MyWingScreen = ({
         title={currentWingObj ? currentWingObj.name : tr('Union Wings', 'യൂണിയൻ വിംഗുകൾ')}
         subtitle={tr('Members, minutes, join requests & wing notices', 'വിംഗ് അംഗങ്ങളും മിനിറ്റ്സും അപേക്ഷകളും')}
         action={
-          activeSegment === 'notices' && canPostNotice ? (
+          activeSegment === 'posters' && onOpenBannerManager ? (
+            <button
+              type="button"
+              onClick={onOpenBannerManager}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{tr('Upload poster', 'പോസ്റ്റർ ചേർക്കുക')}</span>
+            </button>
+          ) : activeSegment === 'notices' && canPostNotice ? (
             <button
               type="button"
               onClick={() => setIsNoticeOpen(true)}
@@ -224,6 +241,7 @@ export const MyWingScreen = ({
             { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
             ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
             { id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount },
+            { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), count: wingBanners.length },
             { id: 'requests', label: tr('Requests', 'അപേക്ഷകൾ'), count: pendingJoinRequests.length },
             { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
             { id: 'info', label: tr('Wing info', 'വിവരം') }
@@ -317,6 +335,107 @@ export const MyWingScreen = ({
             onUpdateProgram={onUpdateProgram}
             onDeleteProgram={onDeleteProgram}
           />
+        )}
+
+        {/* Segment: Wing Posters & Slides */}
+        {activeSegment === 'posters' && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-3">
+              <SectionHeader
+                title={tr('Wing posters & announcements', 'വിംഗ് പോസ്റ്ററുകൾ')}
+                count={wingBanners.length}
+              />
+              {onOpenBannerManager && (
+                <button
+                  type="button"
+                  onClick={onOpenBannerManager}
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{tr('Upload poster', 'പോസ്റ്റർ ചേർക്കുക')}</span>
+                </button>
+              )}
+            </div>
+
+            {wingBanners.length === 0 ? (
+              <EmptyState
+                icon={ImageIcon}
+                title={tr('No posters uploaded for this wing yet', 'ഈ വിംഗിൽ പോസ്റ്ററുകൾ ഒന്നും ചേർത്തിട്ടില്ല')}
+                description={tr('Add promotional posters, flyers or announcements for this wing.', 'പരിപാടികളുടെ പോസ്റ്ററുകൾ ഇവിടെ അപ്‌ലോഡ് ചെയ്യാം.')}
+                actionLabel={onOpenBannerManager ? tr('Upload poster', 'പോസ്റ്റർ ചേർക്കുക') : ''}
+                onAction={onOpenBannerManager}
+              />
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                {wingBanners.map((banner, idx) => {
+                  const bWing = (wings || []).find((w) => w.id === banner.wingId);
+                  return (
+                    <Card key={banner.id || idx} className="space-y-3 p-3.5 flex flex-col justify-between">
+                      <div className="space-y-2.5">
+                        {banner.imageUrl ? (
+                          <div className="relative rounded-[10px] overflow-hidden bg-slate-900 border border-slate-200 dark:border-slate-800 aspect-video flex items-center justify-center">
+                            <img
+                              src={banner.imageUrl}
+                              alt={banner.title || 'Poster'}
+                              className="max-h-full max-w-full object-contain mx-auto"
+                            />
+                            {banner.badge && (
+                              <div className="absolute top-2 left-2">
+                                <span className="px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-xs text-white text-[11px] font-medium">
+                                  {banner.badge}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="rounded-[10px] bg-gradient-to-r from-[#0F2A4A] to-[#0E7C86] p-4 text-white aspect-video flex flex-col justify-center">
+                            <span className="text-xs text-teal-200">{banner.badge || '📌 Announcement'}</span>
+                            <h4 className="font-semibold text-sm mt-1">{banner.title}</h4>
+                            {banner.subtitle && <p className="text-xs text-slate-200 mt-1 line-clamp-2">{banner.subtitle}</p>}
+                          </div>
+                        )}
+
+                        <div>
+                          <div className="flex items-center gap-1.5 flex-wrap">
+                            <Tag variant="teal">{bWing?.shortName || bWing?.name || 'All wings'}</Tag>
+                            {banner.actionText && <Tag variant="grey">{banner.actionText}</Tag>}
+                          </div>
+                          <h4 className="text-[14px] font-semibold text-[#0F2A4A] dark:text-slate-100 mt-1.5">
+                            {banner.title}
+                          </h4>
+                          {banner.subtitle && (
+                            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-2">
+                              {banner.subtitle}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between pt-2 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+                        <span className="text-[11px] text-slate-400">
+                          {banner.linkUrl ? 'Linked external' : 'Home carousel'}
+                        </span>
+                        {onDeleteBanner && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(tr('Delete this poster slide?', 'ഈ പോസ്റ്റർ ഡിലീറ്റ് ചെയ്യണോ?'))) {
+                                onDeleteBanner(banner.id, actorName);
+                              }
+                            }}
+                            className="p-1.5 rounded-[8px] text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                            title="Delete poster"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         )}
 
         {/* Segment 2: Join Requests */}

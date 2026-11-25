@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import { Modal } from './Modal';
 import {
   Image,
@@ -69,18 +69,26 @@ export const BannerSlideManagerModal = ({
   onAddBanner,
   onDeleteBanner,
   wings = [],
-  currentUser
+  currentUser,
+  defaultWingId
 }) => {
   const [activeTab, setActiveTab] = useState('add'); // 'add' | 'list'
   const [title, setTitle] = useState('');
   const [subtitle, setSubtitle] = useState('');
   const [badge, setBadge] = useState('📌 Union Program');
   const [selectedWingId, setSelectedWingId] = useState(
-    currentUser?.wingId || currentUser?.assignedWingId || 'all'
+    defaultWingId || currentUser?.wingId || currentUser?.assignedWingId || 'all'
   );
   const [actionText, setActionText] = useState('View Details');
   const [actionTab, setActionTab] = useState('programs');
   const [linkUrl, setLinkUrl] = useState('');
+
+  // Synchronize defaultWingId when opened or changed
+  useEffect(() => {
+    if (defaultWingId) {
+      setSelectedWingId(defaultWingId);
+    }
+  }, [defaultWingId, isOpen]);
 
   // Compressed Image State
   const [posterDataUrl, setPosterDataUrl] = useState('');

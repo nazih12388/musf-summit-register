@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Calendar, Trophy, Users, Plus, FileText, Receipt, Wallet, TrendingUp, TrendingDown, BookOpen } from 'lucide-react';
+import { Calendar, Trophy, Users, Plus, FileText, Receipt, Wallet, TrendingUp, TrendingDown, BookOpen, Image as ImageIcon } from 'lucide-react';
 import {
   Hero,
   OverlapCard,
@@ -253,30 +253,57 @@ export const WingHomeScreen = ({
         {wingSwitcher}
 
         {/* Wing Poster Slides Carousel */}
-        {wingBanners.length > 0 && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {tr('Announcements & posters', 'പോസ്റ്ററുകൾ & അറിയിപ്പുകൾ')}
-              </span>
-              {onOpenBannerManager && (
-                <button
-                  type="button"
-                  onClick={onOpenBannerManager}
-                  className="text-xs text-[#0E7C86] dark:text-teal-400 font-medium hover:underline cursor-pointer"
-                >
-                  {tr('Manage', 'മാനേജ്')}
-                </button>
-              )}
-            </div>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+              {tr('Announcements & posters', 'പോസ്റ്ററുകൾ & അറിയിപ്പുകൾ')}
+            </span>
+            {onOpenBannerManager && (
+              <button
+                type="button"
+                onClick={onOpenBannerManager}
+                className="text-xs text-[#0E7C86] dark:text-teal-400 font-medium hover:underline inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{wingBanners.length > 0 ? tr('Add / Manage', 'പോസ്റ്റർ ചേർക്കുക') : tr('Upload poster', 'പോസ്റ്റർ ചേർക്കുക')}</span>
+              </button>
+            )}
+          </div>
+          {wingBanners.length > 0 ? (
             <PosterSlider
               slides={wingBanners}
               onSlideAction={(slide) => {
                 if (slide?.linkUrl) window.open(slide.linkUrl, '_blank');
               }}
             />
-          </div>
-        )}
+          ) : (
+            <Card className="flex items-center justify-between gap-3 p-3.5 bg-teal-50/50 dark:bg-teal-950/20 border-dashed border-[#0E7C86]/30 dark:border-teal-800/40">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-9 h-9 rounded-[10px] bg-[#0E7C86]/10 dark:bg-[#0E7C86]/25 text-[#0E7C86] dark:text-teal-300 flex items-center justify-center shrink-0">
+                  <ImageIcon className="w-4 h-4" />
+                </div>
+                <div className="min-w-0">
+                  <h4 className="text-[13px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate">
+                    {tr('No wing posters yet', 'പോസ്റ്ററുകൾ ചേർത്തിട്ടില്ല')}
+                  </h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                    {tr('Upload event posters & slides for this wing', 'ഈ വിംഗിനായി പുതിയ പോസ്റ്റർ ചേർക്കാം')}
+                  </p>
+                </div>
+              </div>
+              {onOpenBannerManager && (
+                <button
+                  type="button"
+                  onClick={onOpenBannerManager}
+                  className="min-h-[36px] px-3.5 py-1.5 rounded-[8px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium shrink-0 cursor-pointer inline-flex items-center gap-1"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>{tr('Upload', 'ചേർക്കുക')}</span>
+                </button>
+              )}
+            </Card>
+          )}
+        </div>
 
         {/* Fine Arts Summit Direct Deep Link (Strictly Fine Arts wing or Admin) */}
         {((selectedWingId !== 'all' && (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))) ||

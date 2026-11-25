@@ -201,6 +201,7 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           key={`wings_${wingsInit.nonce}`}
           initialOpenAdd={wingsInit.openAdd}
           wings={wings}
+          banners={banners}
           students={students}
           wingPrograms={wingPrograms}
           wingJoinRequests={wingJoinRequests}
@@ -219,6 +220,8 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           onAddProgram={addWingProgram}
           onUpdateProgram={updateWingProgram}
           onDeleteProgram={deleteWingProgram}
+          onAddBanner={addBanner}
+          onDeleteBanner={deleteBanner}
         />
       );
     }

@@ -268,3 +268,46 @@ export const isFineArtsWingConvener = (user, wings = [], unionOfficials = []) =>
 
   return false;
 };
+
+/**
+ * Universal meeting wing matcher.
+ * Accurately determines if a meeting's wingId matches the targeted wing or is union-wide.
+ */
+export const matchesMeetingWing = (meetingWingId, targetWingId, wingsMap = {}) => {
+  if (!targetWingId || targetWingId === 'all') return true;
+  const pWing = String(meetingWingId || '').toLowerCase().trim();
+  const selWing = String(targetWingId || '').toLowerCase().trim();
+  // Union-wide or unassigned minutes are visible across all wings
+  if (!pWing || pWing === 'all' || pWing === 'union' || pWing === 'general') return true;
+  if (pWing === selWing) return true;
+  const normP = pWing.replace(/[-_\s]+/g, '');
+  const normSel = selWing.replace(/[-_\s]+/g, '');
+  if (normP === normSel) return true;
+  if ((normP.includes('fineart') || normP.includes('summit')) && (normSel.includes('fineart') || normSel.includes('summit'))) return true;
+  if (normP.includes('sport') && normSel.includes('sport')) return true;
+
+  const currentWing = wingsMap[targetWingId] || Object.values(wingsMap).find(w => String(w.id || '').toLowerCase() === selWing);
+  const meetingWing = wingsMap[meetingWingId] || Object.values(wingsMap).find(w => String(w.id || '').toLowerCase() === pWing);
+
+  if (currentWing && meetingWing && currentWing.id === meetingWing.id) return true;
+
+  if (currentWing) {
+    const wCode = String(currentWing.code || '').toLowerCase().trim();
+    const wName = String(currentWing.name || '').toLowerCase().trim();
+    const wShort = String(currentWing.shortName || '').toLowerCase().trim();
+    if (wCode && (pWing === wCode || normP === wCode.replace(/[-_\s]+/g, ''))) return true;
+    if (wShort && normP === wShort.replace(/[-_\s]+/g, '')) return true;
+    if (wName && normP === wName.replace(/[-_\s]+/g, '')) return true;
+  }
+
+  if (meetingWing) {
+    const mCode = String(meetingWing.code || '').toLowerCase().trim();
+    const mName = String(meetingWing.name || '').toLowerCase().trim();
+    const mShort = String(meetingWing.shortName || '').toLowerCase().trim();
+    if (mCode && (selWing === mCode || normSel === mCode.replace(/[-_\s]+/g, ''))) return true;
+    if (mShort && normSel === mShort.replace(/[-_\s]+/g, '')) return true;
+    if (mName && normSel === mName.replace(/[-_\s]+/g, '')) return true;
+  }
+
+  return false;
+};

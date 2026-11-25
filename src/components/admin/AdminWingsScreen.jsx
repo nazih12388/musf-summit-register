@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Folder, Plus, Trash2 } from 'lucide-react';
+import { Folder, Plus, Trash2, Image as ImageIcon } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -14,12 +14,14 @@ import {
 import { toTitleCase } from '@/utils/format';
 import { WingMinutesSection, matchesMeetingWing } from '../wing/WingMinutesSection';
 import { SummitRegisterModule } from './SummitRegisterModule';
+import { BannerSlideManagerModal } from '../common/BannerSlideManagerModal';
 import { isFineArtsWing } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminWingsScreen = ({
   initialOpenAdd = false,
   wings = [],
+  banners = [],
   students = [],
   wingPrograms = [],
   wingJoinRequests = [],
@@ -35,7 +37,9 @@ export const AdminWingsScreen = ({
   onOpenProgramDetail,
   onAddProgram,
   onUpdateProgram,
-  onDeleteProgram
+  onDeleteProgram,
+  onAddBanner,
+  onDeleteBanner
 }) => {
   const { tr } = useLanguage();
   const [selectedWingId, setSelectedWingId] = useState(null);
@@ -45,6 +49,7 @@ export const AdminWingsScreen = ({
 
   const [editForm, setEditForm] = useState({ name: '', shortName: '', description: '' });
   const [addMemberStudentId, setAddMemberStudentId] = useState('');
+  const [isBannerModalOpen, setIsBannerModalOpen] = useState(false);
 
   const selectedWing = useMemo(
     () => (selectedWingId ? wings.find((w) => w.id === selectedWingId) || null : null),
@@ -100,6 +105,14 @@ export const AdminWingsScreen = ({
     [selectedWing, wingJoinRequests]
   );
 
+  const wingBanners = useMemo(
+    () =>
+      selectedWing
+        ? (banners || []).filter((b) => b.wingId === selectedWing.id)
+        : [],
+    [selectedWing, banners]
+  );
+
   if (selectedWing) {
     return (
       <div className="space-y-6 pb-8 select-none">
@@ -121,6 +134,7 @@ export const AdminWingsScreen = ({
               { id: 'programs', label: 'Programs', count: wingProgs.length },
               ...(isFineArtsWing(selectedWing) ? [{ id: 'summit', label: 'Fine Arts Summit' }] : []),
               { id: 'minutes', label: 'Minutes', count: wingMeetings.length },
+              { id: 'posters', label: 'Posters', count: wingBanners.length },
               { id: 'results', label: 'Results', count: wingResults.length },
               { id: 'requests', label: 'Requests', count: wingRequests.length },
               { id: 'settings', label: 'Settings' }
@@ -280,6 +294,89 @@ export const AdminWingsScreen = ({
             />
           )}
 
+          {detailTab === 'posters' && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between gap-3">
+                <SectionHeader title="Wing Posters & Banners" count={wingBanners.length} />
+                <button
+                  type="button"
+                  onClick={() => setIsBannerModalOpen(true)}
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Upload Poster</span>
+                </button>
+              </div>
+
+              {wingBanners.length === 0 ? (
+                <EmptyState
+                  icon={ImageIcon}
+                  title="No posters for this wing yet"
+                  description="Upload event posters or circulars for this wing to feature on the Home carousel."
+                  actionLabel="Upload Poster"
+                  onAction={() => setIsBannerModalOpen(true)}
+                />
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {wingBanners.map((banner, idx) => (
+                    <Card key={banner.id || idx} className="space-y-3 p-3.5 flex flex-col justify-between">
+                      <div className="space-y-2">
+                        {banner.imageUrl ? (
+                          <div className="relative rounded-[10px] overflow-hidden bg-slate-900 border border-slate-200 dark:border-slate-800 aspect-video flex items-center justify-center">
+                            <img
+                              src={banner.imageUrl}
+                              alt={banner.title || 'Poster'}
+                              className="max-h-full max-w-full object-contain mx-auto"
+                            />
+                            {banner.badge && (
+                              <div className="absolute top-2 left-2">
+                                <span className="px-2 py-0.5 rounded-md bg-black/70 backdrop-blur-xs text-white text-[11px] font-medium">
+                                  {banner.badge}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        ) : (
+                          <div className="rounded-[10px] bg-gradient-to-r from-[#0F2A4A] to-[#0E7C86] p-4 text-white aspect-video flex flex-col justify-center">
+                            <span className="text-xs text-teal-200">{banner.badge || '📌 Announcement'}</span>
+                            <h4 className="font-semibold text-sm mt-1">{banner.title}</h4>
+                          </div>
+                        )}
+                        <h4 className="text-[14px] font-semibold text-[#0F2A4A] dark:text-slate-100 mt-1">
+                          {banner.title}
+                        </h4>
+                        {banner.subtitle && (
+                          <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2">
+                            {banner.subtitle}
+                          </p>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between pt-2 border-t border-[#E2E8F0] dark:border-white/[0.08]">
+                        <span className="text-[11px] text-slate-400">
+                          {banner.linkUrl ? 'External link' : 'Home slide'}
+                        </span>
+                        {onDeleteBanner && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm('Delete this poster slide?')) {
+                                onDeleteBanner(banner.id, actorName);
+                              }
+                            }}
+                            className="p-1.5 rounded-[8px] text-slate-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition cursor-pointer"
+                            title="Delete poster"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        )}
+                      </div>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+
           {detailTab === 'settings' && (
             <Card className="space-y-3 text-[13px]">
               <input
@@ -329,6 +426,17 @@ export const AdminWingsScreen = ({
             </Card>
           )}
         </div>
+
+        <BannerSlideManagerModal
+          isOpen={isBannerModalOpen}
+          onClose={() => setIsBannerModalOpen(false)}
+          banners={banners}
+          onAddBanner={onAddBanner}
+          onDeleteBanner={onDeleteBanner}
+          wings={wings}
+          currentUser={{ name: actorName, username: actorName }}
+          defaultWingId={selectedWing?.id}
+        />
       </div>
     );
   }

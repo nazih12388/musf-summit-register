@@ -279,8 +279,9 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
         nonce: prev.nonce + 1
       }));
     }
-    setInternalTab(tabId);
-    if (typeof setActiveTab === 'function') setActiveTab(tabId);
+    const normalizedTab = tabId === 'myWing' ? 'my_wing' : tabId;
+    setInternalTab(normalizedTab);
+    if (typeof setActiveTab === 'function') setActiveTab(normalizedTab);
   };
 
   const handleOpenProgramDetail = (prog, targetTab = 'entries') => {
@@ -401,6 +402,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
 
     switch (internalTab) {
       case 'my_wing':
+      case 'myWing':
         return (
           <MyWingScreen
             currentUser={currentUser}
@@ -410,6 +412,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             wingPrograms={wingPrograms}
             unionOfficials={unionOfficials}
             notices={notices}
+            banners={banners}
             pendingJoinRequests={pendingJoinRequests}
             selectedWingId={effectiveSelectedWingId}
             activeSegment={myWingSegment}
@@ -430,6 +433,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             onUpdateProgram={updateWingProgram}
             onDeleteProgram={deleteWingProgram}
             onOpenBannerManager={() => setBannerModalOpen(true)}
+            onDeleteBanner={deleteBanner}
           />
         );
 
@@ -495,7 +499,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             }
             onOpenOfficialReport={() => setReportModalOpen(true)}
             onOpenBannerManager={() => setBannerModalOpen(true)}
-            onOpenMinutes={() => handleOpenTab('myWing', { segment: 'minutes' })}
+            onOpenMinutes={() => handleOpenTab('my_wing', { segment: 'minutes' })}
             onOpenSummit={() => handleOpenTab('programs', { programMode: 'summit' })}
             onSwitchRole={switchRole}
             onLogout={logout}
@@ -526,7 +530,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             canAccessSummit={canAccessSummit}
             onOpenNotifications={() => handleOpenTab('notices')}
             onOpenAddProgram={() => handleOpenTab('programs')}
-            onOpenMinutes={() => handleOpenTab('myWing', { segment: 'minutes' })}
+            onOpenMinutes={() => handleOpenTab('my_wing', { segment: 'minutes' })}
             onOpenSummit={() => handleOpenTab('programs', { programMode: 'summit' })}
             onOpenProgramDetail={handleOpenProgramDetail}
             onOpenBannerManager={() => setBannerModalOpen(true)}
@@ -545,7 +549,9 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             ? 'home'
             : internalTab === 'finance'
               ? 'me'
-              : internalTab
+              : internalTab === 'myWing'
+                ? 'my_wing'
+                : internalTab
         }
         onTabChange={(id) => handleOpenTab(id)}
         badges={badges}
@@ -584,8 +590,9 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
         banners={banners}
         onAddBanner={addBanner}
         onDeleteBanner={deleteBanner}
-        wings={availableSwitchWings}
+        wings={wings && wings.length > 0 ? wings : availableSwitchWings}
         currentUser={currentUser}
+        defaultWingId={effectiveSelectedWingId !== 'all' ? effectiveSelectedWingId : undefined}
       />
     </>
   );

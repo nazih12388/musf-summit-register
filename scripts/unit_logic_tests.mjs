@@ -24,7 +24,7 @@ import {
   resolveCertificateTemplate,
   applyCitationTemplate
 } from '../src/utils/certificate.js';
-import { isFineArtsWingConvener } from '../src/utils/wingHelper.js';
+import { isFineArtsWingConvener, matchesMeetingWing } from '../src/utils/wingHelper.js';
 import { canStudentSelfRegister, canOfficialSpotRegister } from '../src/utils/wingProgramRules.js';
 import { buildUnifiedUnionAccount, buildUnionAccountStatementHtml } from '../src/utils/unionAccount.js';
 
@@ -374,6 +374,36 @@ function runSpotRegistrationAndAccountTests() {
     fundAccountCode.includes('if (!isTreasurer) {') &&
     fundAccountCode.includes('Strictly view-only: Only the designated Union Treasurer can'),
     'UnionFundAccountBook guards transaction saves and deletes to Treasurer only'
+  );
+
+  // 9. Minutes Navigation & Universal Wing Poster Posting
+  assert.equal(matchesMeetingWing('all', 'fine_arts'), true, 'Union-wide minutes match fine_arts');
+  assert.equal(matchesMeetingWing('union', 'sports'), true, 'Central union minutes match sports wing');
+  assert.equal(matchesMeetingWing('', 'literary'), true, 'Unassigned minutes are not dropped');
+  assert.equal(matchesMeetingWing('sports', 'sports'), true, 'Exact wing matches meeting');
+  assert.equal(matchesMeetingWing('sports', 'fine_arts'), false, 'Different wings do not match');
+
+  assert.ok(
+    wingWorkspaceCode.includes("normalizedTab = tabId === 'myWing' ? 'my_wing' : tabId") &&
+    wingWorkspaceCode.includes("case 'my_wing':\n      case 'myWing':") ||
+    wingWorkspaceCode.includes("case 'my_wing':") && wingWorkspaceCode.includes("case 'myWing':"),
+    'WingWorkspace safely normalizes myWing to my_wing and handles both cases in switch'
+  );
+
+  assert.ok(
+    myWingCode.includes("id: 'posters'") && myWingCode.includes("activeSegment === 'posters'"),
+    'MyWingScreen has dedicated Posters segment with upload and management options'
+  );
+
+  assert.ok(
+    wingHomeCode.includes('No wing posters yet') && wingHomeCode.includes('Upload poster'),
+    'WingHomeScreen always renders poster section and upload action even when empty'
+  );
+
+  const bannerModalCode = readFileSync(new URL('../src/components/common/BannerSlideManagerModal.jsx', import.meta.url), 'utf8');
+  assert.ok(
+    bannerModalCode.includes('defaultWingId') && bannerModalCode.includes('setSelectedWingId(defaultWingId)'),
+    'BannerSlideManagerModal supports defaultWingId for seamless wing poster upload'
   );
 }
 
