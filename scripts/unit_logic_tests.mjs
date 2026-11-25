@@ -357,6 +357,24 @@ function runSpotRegistrationAndAccountTests() {
     wingHomeCode.includes('isTreasurer') && wingHomeCode.includes('Reserve Balance') && wingHomeCode.includes('Account book'),
     'WingHomeScreen has dedicated Treasurer Account view instead of programs count'
   );
+
+  // 8. Strict Treasurer-only Ledger editing & Configurable Student Subscription Target
+  assert.ok(
+    fundAccountCode.includes('const canEditOpeningBalance = isTreasurer;') ||
+    fundAccountCode.includes('const canEditOpeningBalance = isTreasurer'),
+    'UnionFundAccountBook restricts opening balance editing strictly to the Treasurer (admin is view-only)'
+  );
+  assert.ok(
+    fundAccountCode.includes('studentTargetAmount') &&
+    fundAccountCode.includes('studentSubscriptionTarget') &&
+    fundAccountCode.includes('isTargetModalOpen'),
+    'UnionFundAccountBook supports configurable student subscription target amount with edit modal'
+  );
+  assert.ok(
+    fundAccountCode.includes('if (!isTreasurer) {') &&
+    fundAccountCode.includes('Strictly view-only: Only the designated Union Treasurer can'),
+    'UnionFundAccountBook guards transaction saves and deletes to Treasurer only'
+  );
 }
 
 runPermissionsTests();

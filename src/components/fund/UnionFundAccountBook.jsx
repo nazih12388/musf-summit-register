@@ -142,11 +142,17 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     return false;
   }, [currentUser, designatedTreasurerOfficial, unionOfficials]);
 
-  // Configurable Opening Balance: Editable by Treasurer and Admin
-  const canEditOpeningBalance =
-    isTreasurer ||
-    currentUser?.role === 'admin' ||
-    currentUser?.role === 'executive';
+  // Configurable Opening Balance: Strictly editable by designated Treasurer ONLY (Admin & others are view-only)
+  const canEditOpeningBalance = isTreasurer;
+
+  // Configurable Student Subscription Target Amount (Editable by Treasurer, defaults to ₹1,000)
+  const studentTargetAmount = useMemo(() => {
+    const val = Number(settings?.studentSubscriptionTarget || settings?.annualSubscriptionAmount);
+    return val > 0 ? val : 1000;
+  }, [settings?.studentSubscriptionTarget, settings?.annualSubscriptionAmount]);
+
+  const [isTargetModalOpen, setIsTargetModalOpen] = useState(false);
+  const [tempTargetAmount, setTempTargetAmount] = useState(() => studentTargetAmount);
 
   // Configurable Opening Balance: Supports exact 0, preserves custom set values, no demo 25k fallback
   const openingBalance =
@@ -278,11 +284,11 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     remarks: ''
   });
 
-  // Cash subscription form state (Target: ₹1,000 per year)
+  // Cash subscription form state (Configurable Target: studentTargetAmount per student)
   const [subForm, setSubForm] = useState({
     studentId: '',
     months: ['Full Year 2026–2027'],
-    amount: 1000,
+    amount: studentTargetAmount,
     paymentMethod: 'Cash',
     remarks: 'Annual student union subscription payment'
   });
@@ -299,7 +305,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   const [lastCollectedReceipt, setLastCollectedReceipt] = useState(null);
   const [counterPaymentMethod, setCounterPaymentMethod] = useState('Cash');
   const [counterSelectedTerm, setCounterSelectedTerm] = useState('Full Year 2026–2027');
-  const [counterAmount, setCounterAmount] = useState(1000);
+  const [counterAmount, setCounterAmount] = useState(studentTargetAmount);
   const [counterRemarks, setCounterRemarks] = useState('');
   const [showCustomAmountInput, setShowCustomAmountInput] = useState(false);
   const [modalDeskTab, setModalDeskTab] = useState('counter');
@@ -310,18 +316,18 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     return students.find(s => s.id === subForm.studentId) || null;
   }, [subForm.studentId, students]);
 
-  // Calculations for selected student (Annual target ₹1,000)
+  // Calculations for selected student (Configurable Annual target per student)
   const studentSubStats = useMemo(() => {
-    if (!selectedSubStudent) return { totalPaid: 0, balanceDue: 1000, receipts: [] };
+    if (!selectedSubStudent) return { totalPaid: 0, balanceDue: studentTargetAmount, receipts: [] };
     const studentReceipts = (cleanSubscriptions || []).filter(r =>
       r.studentId === selectedSubStudent.id ||
       r.studentCic === selectedSubStudent.cicNo
     );
     const totalPaid = studentReceipts.reduce((sum, r) => sum + Number(r.amount || 0), 0);
-    const targetAnnual = 1000; // Required ₹1,000 per year
+    const targetAnnual = studentTargetAmount;
     const balanceDue = Math.max(0, targetAnnual - totalPaid);
     return { totalPaid, balanceDue, receipts: studentReceipts };
-  }, [selectedSubStudent, cleanSubscriptions]);
+  }, [selectedSubStudent, cleanSubscriptions, studentTargetAmount]);
 
   const acctClassesMap = useMemo(
     () => Object.fromEntries((acctClasses || []).map((c) => [c.id, c])),
@@ -336,7 +342,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   // Detailed Annual Subscription Statistics across all enrolled students
   const subscriptionStats = useMemo(() => {
     const totalStudents = students.length;
-    const targetPerStudent = 1000;
+    const targetPerStudent = studentTargetAmount;
     const totalTarget = totalStudents * targetPerStudent;
 
     const paidByStudent = {};
@@ -380,7 +386,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       zeroCount,
       percentage
     };
-  }, [students, cleanSubscriptions]);
+  }, [students, cleanSubscriptions, studentTargetAmount]);
 
   const studentSubSummaryMap = useMemo(() => {
     const map = {};
@@ -427,13 +433,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
         return s.classId === cls.id || s.className === cls.name || cName === cls.name;
       });
       const count = clsStudents.length;
-      const target = count * 1000;
+      const target = count * studentTargetAmount;
       let collected = 0;
       let pendingCount = 0;
       clsStudents.forEach(s => {
         const paid = studentSubSummaryMap[s.id]?.totalPaid || 0;
         collected += paid;
-        if (paid < 1000) pendingCount++;
+        if (paid < studentTargetAmount) pendingCount++;
       });
       const pending = Math.max(0, target - collected);
       return {
@@ -446,7 +452,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
         pendingCount
       };
     }).filter(c => c.count > 0);
-  }, [availableClassesList, students, studentSubSummaryMap, getStudentClassName]);
+  }, [availableClassesList, students, studentSubSummaryMap, getStudentClassName, studentTargetAmount]);
 
   // Students list for roster table
   const rosterStudents = useMemo(() => {
@@ -460,8 +466,8 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       }
       const stats = studentSubSummaryMap[s.id] || { totalPaid: 0 };
       const paid = stats.totalPaid;
-      if (rosterStatusFilter === 'pending' && paid >= 1000) return false;
-      if (rosterStatusFilter === 'settled' && paid < 1000) return false;
+      if (rosterStatusFilter === 'pending' && paid >= studentTargetAmount) return false;
+      if (rosterStatusFilter === 'settled' && paid < studentTargetAmount) return false;
 
       if (q) {
         const hay = `${s.name || ''} ${s.cicNo || ''} ${getStudentClassName(s)}`.toLowerCase();
@@ -469,7 +475,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       }
       return true;
     });
-  }, [students, rosterClassFilter, rosterStatusFilter, rosterSearch, studentSubSummaryMap, acctClassesMap]);
+  }, [students, rosterClassFilter, rosterStatusFilter, rosterSearch, studentSubSummaryMap, acctClassesMap, studentTargetAmount]);
 
   // Unified Account Engine (Opening Balance + Student Fee Receipts + Subscriptions + Ledger Income/Expense + Pending Dues)
   const {
@@ -687,6 +693,10 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
 
   // Universal delete/revoke handler for any transaction in the ledger
   const handleDeleteLedgerItem = async (item) => {
+    if (!isTreasurer) {
+      alert('Strictly view-only: Only the designated Union Treasurer can delete or void ledger transactions.');
+      return;
+    }
     if (!item) return;
     if (
       item.sourceKind === 'subscription' ||
@@ -719,6 +729,10 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   // Submit transaction form
   const handleSaveTxn = async (e) => {
     e.preventDefault();
+    if (!isTreasurer) {
+      alert('Strictly view-only: Only the designated Union Treasurer can add or update ledger transactions.');
+      return;
+    }
     if (!txnForm.purpose.trim() || !txnForm.amount) {
       alert('Please fill in description and amount.');
       return;
@@ -756,6 +770,10 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
 
   // Delete transaction
   const handleDeleteTxn = async (id) => {
+    if (!isTreasurer) {
+      alert('Strictly view-only: Only the designated Union Treasurer can delete transactions.');
+      return;
+    }
     if (!window.confirm('Are you sure you want to delete this transaction from the official Account Book?')) return;
     await deleteAccountBookTransaction(id);
   };
@@ -777,9 +795,14 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   };
 
   // Quick 1-tap collect for a student
-  const handleQuickCollect = async (student, amountToCollect = 1000, term = 'Full Year 2026–2027', method = 'Cash', remarks = '') => {
+  const handleQuickCollect = async (student, amountToCollect = null, term = 'Full Year 2026–2027', method = 'Cash', remarks = '') => {
+    if (!isTreasurer) {
+      alert('Only the designated Union Treasurer can record student subscriptions.');
+      return null;
+    }
     if (!student) return null;
-    const numAmount = Number(amountToCollect);
+    const targetAmt = amountToCollect !== null && amountToCollect !== undefined ? amountToCollect : studentTargetAmount;
+    const numAmount = Number(targetAmt);
     if (isNaN(numAmount) || numAmount <= 0) {
       alert('Please enter a valid payment amount.');
       return null;
@@ -804,10 +827,15 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   };
 
   // Bulk collect for selected students
-  const handleBulkCollect = async (targetStudents, amountPerStudent = 1000) => {
+  const handleBulkCollect = async (targetStudents, amountPerStudent = null) => {
+    if (!isTreasurer) {
+      alert('Only the designated Union Treasurer can record bulk student subscriptions.');
+      return;
+    }
     if (!targetStudents || targetStudents.length === 0) return;
-    const totalAmt = targetStudents.length * amountPerStudent;
-    if (!window.confirm(`Are you sure you want to record ₹${amountPerStudent.toLocaleString('en-IN')} cash subscription for all ${targetStudents.length} selected students? Total: ₹${totalAmt.toLocaleString('en-IN')}`)) {
+    const perStudent = amountPerStudent !== null && amountPerStudent !== undefined ? Number(amountPerStudent) : studentTargetAmount;
+    const totalAmt = targetStudents.length * perStudent;
+    if (!window.confirm(`Are you sure you want to record ₹${perStudent.toLocaleString('en-IN')} cash subscription for all ${targetStudents.length} selected students? Total: ₹${totalAmt.toLocaleString('en-IN')}`)) {
       return;
     }
     setIsBulkProcessing(true);
@@ -819,7 +847,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
           cicNo: st.cicNo,
           studentName: st.name,
           studentClass: getStudentClassName(st),
-          amount: amountPerStudent,
+          amount: perStudent,
           months: ['Full Year 2026–2027'],
           paymentMethod: 'Cash',
           remarks: 'Annual union subscription (Bulk class collection)',
@@ -847,7 +875,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     const pendingInView = rosterStudents
       .filter(s => {
         const stats = studentSubSummaryMap[s.id] || { totalPaid: 0 };
-        return stats.totalPaid < 1000;
+        return stats.totalPaid < studentTargetAmount;
       })
       .map(s => s.id);
 
@@ -1363,7 +1391,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                   ₹{subscriptionStats.balancePending.toLocaleString('en-IN')}
                 </span>
                 <span className="text-[10px] text-amber-800/80 dark:text-amber-300/80 block mt-0.5">
-                  {unifiedSummary.balancePendingStudentsCount} students pending ₹1,000 fee
+                  {unifiedSummary.balancePendingStudentsCount} students pending ₹{studentTargetAmount.toLocaleString('en-IN')} fee
                 </span>
               </div>
             </div>
@@ -1450,7 +1478,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                   <span>Class-Wise Student Dues Summary</span>
                 </h4>
                 <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                  Target collection ₹1,000 per student across enrolled classes.
+                  Target collection ₹{studentTargetAmount.toLocaleString('en-IN')} per student across enrolled classes.
                 </p>
               </div>
               <button
@@ -1853,7 +1881,25 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
             {/* Subscription Progress & Stat Cards */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
               <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Total Target (₹1,000 / Student)</span>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block truncate">
+                    Target (₹{studentTargetAmount.toLocaleString('en-IN')} / Student)
+                  </span>
+                  {isTreasurer && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTempTargetAmount(studentTargetAmount);
+                        setIsTargetModalOpen(true);
+                      }}
+                      className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] dark:text-teal-300 border border-teal-200/80 dark:border-teal-800 hover:bg-teal-100 transition inline-flex items-center gap-1 cursor-pointer shrink-0"
+                      title="Edit student subscription target amount"
+                    >
+                      <Edit2 className="w-2.5 h-2.5" />
+                      <span>{tr('Edit', 'മാറ്റുക')}</span>
+                    </button>
+                  )}
+                </div>
                 <div className="text-base font-black text-slate-800 dark:text-white tabular-nums mt-0.5">
                   ₹{subscriptionStats.totalTarget.toLocaleString('en-IN')}
                 </div>
@@ -2122,7 +2168,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                         onChange={(e) => setCounterSelectedTerm(e.target.value)}
                         className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-[#0E7C86] cursor-pointer"
                       >
-                        <option value="Full Year 2026–2027">Full Year 2026–2027 (₹1,000)</option>
+                        <option value="Full Year 2026–2027">Full Year 2026–2027 (₹{studentTargetAmount.toLocaleString('en-IN')})</option>
                         <option value="Term 1 (June – Oct 2026)">Term 1 (June – Oct 2026 - ₹500)</option>
                         <option value="Term 2 (Nov – Mar 2027)">Term 2 (Nov – Mar 2027 - ₹500)</option>
                       </select>
@@ -2153,9 +2199,9 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                       ) : (
                         <div className="flex items-center gap-1.5">
                           {[
-                            { amt: studentSubStats.balanceDue || 1000, label: `Due (₹${studentSubStats.balanceDue || 1000})` },
-                            { amt: 1000, label: '₹1,000' },
-                            { amt: 500, label: '₹500' }
+                            { amt: studentSubStats.balanceDue || studentTargetAmount, label: `Due (₹${studentSubStats.balanceDue || studentTargetAmount})` },
+                            { amt: studentTargetAmount, label: `₹${studentTargetAmount.toLocaleString('en-IN')}` },
+                            { amt: Math.round(studentTargetAmount / 2), label: `₹${Math.round(studentTargetAmount / 2).toLocaleString('en-IN')}` }
                           ].map(preset => (
                             <button
                               key={preset.label}
@@ -2289,10 +2335,10 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                     <CheckSquare className="w-5 h-5 text-teal-300" />
                     <div>
                       <div className="text-xs font-bold">
-                        {selectedRosterIds.length} Students Selected for Bulk ₹1,000 Collection
+                        {selectedRosterIds.length} Students Selected for Bulk ₹{studentTargetAmount.toLocaleString('en-IN')} Collection
                       </div>
                       <div className="text-[11px] text-teal-100">
-                        Total Collection Amount: ₹{(selectedRosterIds.length * 1000).toLocaleString('en-IN')}
+                        Total Collection Amount: ₹{(selectedRosterIds.length * studentTargetAmount).toLocaleString('en-IN')}
                       </div>
                     </div>
                   </div>
@@ -2310,13 +2356,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                       disabled={isBulkProcessing || !isTreasurer}
                       onClick={() => {
                         const targets = students.filter(s => selectedRosterIds.includes(s.id));
-                        handleBulkCollect(targets, 1000);
+                        handleBulkCollect(targets, studentTargetAmount);
                       }}
                       className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-98 text-slate-950 font-black text-xs transition shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                     >
                       <Zap className="w-4 h-4 fill-current" />
                       <span>
-                        {isBulkProcessing ? 'Processing Receipts...' : `Collect ₹${(selectedRosterIds.length * 1000).toLocaleString('en-IN')} in Bulk`}
+                        {isBulkProcessing ? 'Processing Receipts...' : `Collect ₹${(selectedRosterIds.length * studentTargetAmount).toLocaleString('en-IN')} in Bulk`}
                       </span>
                     </button>
                   </div>
@@ -2362,7 +2408,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                         rosterStudents.map((st) => {
                           const stats = studentSubSummaryMap[st.id] || { totalPaid: 0, receipts: [] };
                           const paid = stats.totalPaid;
-                          const bal = Math.max(0, 1000 - paid);
+                          const bal = Math.max(0, studentTargetAmount - paid);
                           const isSelected = selectedRosterIds.includes(st.id);
                           return (
                             <tr
@@ -2397,7 +2443,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                                 {bal > 0 ? `₹${bal.toLocaleString('en-IN')}` : '—'}
                               </td>
                               <td className="py-3 px-3.5 text-center">
-                                {paid >= 1000 ? (
+                                {paid >= studentTargetAmount ? (
                                   <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
                                     Settled
                                   </span>
@@ -2836,7 +2882,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
         <Modal
           isOpen={isCashSubModalOpen}
           onClose={() => setIsCashSubModalOpen(false)}
-          title="Student Subscription Desk (Annual ₹1,000 / Year)"
+          title={`Student Subscription Desk (Annual ₹${studentTargetAmount.toLocaleString('en-IN')} / Year)`}
           maxWidth="max-w-3xl"
         >
           <div className="space-y-4">
@@ -2971,7 +3017,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                                 </div>
                               </div>
                               <span className="text-[10px] font-bold text-slate-400">
-                                {stats.totalPaid >= 1000 ? '✓ Paid ₹1,000' : `Due ₹${1000 - stats.totalPaid}`}
+                                {stats.totalPaid >= studentTargetAmount ? `✓ Paid ₹${studentTargetAmount.toLocaleString('en-IN')}` : `Due ₹${studentTargetAmount - stats.totalPaid}`}
                               </span>
                             </div>
                           );
@@ -3023,7 +3069,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                       onChange={(e) => setSubForm(prev => ({ ...prev, months: [e.target.value] }))}
                       className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
                     >
-                      <option value="Full Year 2026–2027">Full Year 2026–2027 (Annual ₹1,000)</option>
+                      <option value="Full Year 2026–2027">Full Year 2026–2027 (Annual ₹{studentTargetAmount.toLocaleString('en-IN')})</option>
                       <option value="Term 1 (June – Oct 2026)">Term 1 (June – Oct 2026 - ₹500)</option>
                       <option value="Term 2 (Nov – Mar 2027)">Term 2 (Nov – Mar 2027 - ₹500)</option>
                     </select>
@@ -3053,24 +3099,24 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
-                        onClick={() => setSubForm(prev => ({ ...prev, amount: studentSubStats.balanceDue || 1000 }))}
+                        onClick={() => setSubForm(prev => ({ ...prev, amount: studentSubStats.balanceDue || studentTargetAmount }))}
                         className="text-[10px] px-2 py-0.5 rounded bg-teal-100 text-[#0E7C86] font-bold"
                       >
-                        Set Balance (₹{studentSubStats.balanceDue || 1000})
+                        Set Balance (₹{studentSubStats.balanceDue || studentTargetAmount})
                       </button>
                       <button
                         type="button"
-                        onClick={() => setSubForm(prev => ({ ...prev, amount: 1000 }))}
+                        onClick={() => setSubForm(prev => ({ ...prev, amount: studentTargetAmount }))}
                         className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold"
                       >
-                        ₹1,000
+                        ₹{studentTargetAmount.toLocaleString('en-IN')}
                       </button>
                       <button
                         type="button"
-                        onClick={() => setSubForm(prev => ({ ...prev, amount: 500 }))}
+                        onClick={() => setSubForm(prev => ({ ...prev, amount: Math.round(studentTargetAmount / 2) }))}
                         className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold"
                       >
-                        ₹500
+                        ₹{Math.round(studentTargetAmount / 2).toLocaleString('en-IN')}
                       </button>
                     </div>
                   </div>
@@ -3138,7 +3184,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                 <div className="max-h-80 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
                   {rosterStudents.map(st => {
                     const stats = studentSubSummaryMap[st.id] || { totalPaid: 0 };
-                    const bal = Math.max(0, 1000 - stats.totalPaid);
+                    const bal = Math.max(0, studentTargetAmount - stats.totalPaid);
                     return (
                       <div key={st.id} className="p-2.5 px-3 flex items-center justify-between text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60">
                         <div>
@@ -3150,9 +3196,9 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
 
                         <div className="flex items-center gap-2">
                           <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                            stats.totalPaid >= 1000 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                            stats.totalPaid >= studentTargetAmount ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                           }`}>
-                            {stats.totalPaid >= 1000 ? 'Paid ₹1,000' : `Due ₹${bal}`}
+                            {stats.totalPaid >= studentTargetAmount ? `Paid ₹${studentTargetAmount.toLocaleString('en-IN')}` : `Due ₹${bal}`}
                           </span>
 
                           {bal > 0 ? (
@@ -3452,6 +3498,99 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
               </button>
             </div>
           </div>
+        </Modal>
+      )}
+
+      {/* EDIT STUDENT SUBSCRIPTION TARGET AMOUNT MODAL (TREASURER ONLY) */}
+      {isTargetModalOpen && (
+        <Modal
+          isOpen={isTargetModalOpen}
+          onClose={() => setIsTargetModalOpen(false)}
+          title={tr('Set Student Subscription Amount', 'വിദ്യാർത്ഥി സബ്സ്ക്രിപ്ഷൻ തുക മാറ്റുക')}
+          maxWidth="max-w-md"
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const val = Number(tempTargetAmount);
+              if (!val || val <= 0) {
+                alert('Please enter a valid subscription amount.');
+                return;
+              }
+              if (!isTreasurer) {
+                alert('Strictly view-only: Only the designated Union Treasurer can configure subscription target amounts.');
+                return;
+              }
+              updateSettings(
+                {
+                  studentSubscriptionTarget: val,
+                  annualSubscriptionAmount: val
+                },
+                treasurerName
+              );
+              setIsTargetModalOpen(false);
+            }}
+            className="space-y-4 text-xs"
+          >
+            <div>
+              <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                {tr('Annual Subscription Target per Student (₹)', 'ഓരോ വിദ്യാർത്ഥിയുടെയും വാർഷിക തുക (₹)')}
+              </label>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                required
+                value={tempTargetAmount}
+                onChange={(e) => setTempTargetAmount(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white font-mono text-base font-bold outline-none focus:border-[#0E7C86]"
+              />
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                {tr(
+                  'This amount sets the official annual subscription target, default desk amount, and pending dues for every enrolled student.',
+                  'ഈ തുകയാണ് എല്ലാ വിദ്യാർത്ഥികളുടെയും കുടിശ്ശിക കണക്കാക്കാനും സ്വീകരിക്കാനും ഉപയോഗിക്കുക.'
+                )}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-500 mb-1.5">
+                {tr('Quick Presets', 'വേഗത്തിൽ തിരഞ്ഞെടുക്കാൻ')}
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {[500, 750, 1000, 1200, 1500, 2000].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setTempTargetAmount(preset)}
+                    className={`px-3 py-1.5 rounded-lg font-bold transition text-xs cursor-pointer ${
+                      Number(tempTargetAmount) === preset
+                        ? 'bg-[#0E7C86] text-white shadow-xs'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    ₹{preset.toLocaleString('en-IN')}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setIsTargetModalOpen(false)}
+                className="px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-bold cursor-pointer shadow-sm transition"
+              >
+                Save Subscription Target
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
     </div>

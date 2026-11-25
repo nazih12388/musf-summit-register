@@ -223,7 +223,8 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     const totalExpense = cleanAccountBook.reduce((acc, t) => acc + (t.type === 'EXPENSE' || Number(t.expenseAmount) > 0 ? Number(t.amount || t.expenseAmount || 0) : 0), 0);
     const closingBalance = totalIncome - totalExpense;
 
-    const totalTarget = (students || []).length * 1000;
+    const studentTarget = Number(settings?.studentSubscriptionTarget || settings?.annualSubscriptionAmount) || 1000;
+    const totalTarget = (students || []).length * studentTarget;
     const pendingDues = Math.max(0, totalTarget - subIncome);
 
     return {
@@ -232,10 +233,11 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
       totalExpense,
       closingBalance,
       pendingDues,
+      studentTarget,
       cleanTxnsCount: cleanAccountBook.length,
       subCount: cleanSubscriptions.length
     };
-  }, [accountBook, subscriptions, settings?.fundOpeningBalance, students]);
+  }, [accountBook, subscriptions, settings?.fundOpeningBalance, settings?.studentSubscriptionTarget, settings?.annualSubscriptionAmount, students]);
 
   const userWingIds = useMemo(() => getUserWingIds(currentUser, wings, unionOfficials), [currentUser, wings, unionOfficials]);
   const isConvenerUser =
