@@ -230,3 +230,227 @@ export const downloadHtmlFile = (filename, htmlContent, title = 'Document') => {
     return false;
   }
 };
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Generates and downloads a Microsoft Word compatible (.doc) document with A4 Print Layout,
+ * institutional letterhead, Malayalam/Arabic/English Unicode font stack, and signature tables.
+ */
+export const downloadWordDocument = ({
+  filename = 'MUSF_Report',
+  title = 'MUSF Official Report',
+  reportData = null,
+  contentHtml = ''
+}) => {
+  try {
+    let bodyHtml = contentHtml;
+
+    if (reportData) {
+      const origin = typeof window !== 'undefined' ? window.location.origin : '';
+      const crestImg = origin
+        ? `<img src="${origin}/musf-official-emblem.png" width="76" height="76" style="width:76px;height:76px;" alt="MUSF Emblem" />`
+        : '';
+
+      const sectionsHtml = (reportData.sections || [])
+        .map(
+          (sec, idx) => `
+            <div style="margin-top:14pt; margin-bottom:10pt;">
+              <p style="margin:0 0 4pt 0; font-family:'Noto Sans Malayalam','Calibri','Inter',sans-serif; font-size:12pt; font-weight:bold; color:#002B7F;">
+                ${idx + 1}. ${escapeHtml(sec.title || '')}
+              </p>
+              <p style="margin:0; text-align:justify; font-family:'Noto Sans Malayalam','Calibri','Inter',sans-serif; font-size:11pt; line-height:1.65; color:#1E293B; text-indent:18pt;">
+                ${escapeHtml(sec.narrative || '')}
+              </p>
+            </div>
+          `
+        )
+        .join('');
+
+      bodyHtml = `
+        <table width="100%" cellspacing="0" cellpadding="6" style="width:100%; border-collapse:collapse; border-bottom:2.5pt solid #002B7F; margin-bottom:10pt;">
+          <tr>
+            <td width="90" style="width:90px; vertical-align:middle; text-align:center;">
+              ${crestImg}
+            </td>
+            <td style="vertical-align:middle; text-align:center;">
+              <div style="font-family:'Traditional Arabic','Times New Roman',serif; font-size:15pt; font-weight:bold; color:#002B7F; direction:rtl;">
+                اتحاد الطلبة لمجلس العمرية
+              </div>
+              <div style="font-family:'Georgia','Times New Roman',serif; font-size:14pt; font-weight:bold; color:#002B7F; letter-spacing:0.3pt;">
+                MAJLIS UMARIYYA STUDENTS' FEDERATION
+              </div>
+              <div style="font-family:'Noto Sans Malayalam','Kartika','Calibri',sans-serif; font-size:12.5pt; font-weight:bold; color:#002B7F;">
+                മജ്‌ലിസ് ഉമരിയ്യ സ്റ്റുഡന്റ്സ് ഫെഡറേഷൻ
+              </div>
+              <div style="font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:9.5pt; color:#1E293B; margin-top:2pt;">
+                മജ്‌ലിസ് നഗർ, പുറമണ്ണൂർ - വളാഞ്ചേരി, മലപ്പുറം ജില്ല - 676 552
+              </div>
+              <div style="font-family:'Calibri',sans-serif; font-size:9pt; color:#334155;">
+                Phone: 9526343334, E-mail: musfpuramannur@gmail.com
+              </div>
+            </td>
+          </tr>
+        </table>
+
+        <table width="100%" cellspacing="0" cellpadding="4" style="width:100%; border-collapse:collapse; border-bottom:1pt solid #CBD5E1; margin-bottom:12pt;">
+          <tr>
+            <td style="font-family:'Calibri',sans-serif; font-size:9.5pt; color:#334155; text-align:left;">
+              <strong>Ref:</strong> ${escapeHtml(reportData.refNo || '')}
+            </td>
+            <td style="font-family:'Calibri',sans-serif; font-size:9.5pt; color:#334155; text-align:right;">
+              <strong>Date:</strong> ${escapeHtml(reportData.reportDate || '')}
+            </td>
+          </tr>
+        </table>
+
+        <p style="text-align:center; font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:14pt; font-weight:bold; color:#0F172A; text-decoration:underline; margin:10pt 0;">
+          ${escapeHtml(reportData.title || title)}
+        </p>
+
+        ${
+          reportData.sectionFilterLabel
+            ? `<p style="text-align:center; font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:10pt; color:#0E7C86; font-weight:bold; margin:0 0 10pt 0;">${escapeHtml(reportData.sectionFilterLabel)}</p>`
+            : ''
+        }
+
+        ${
+          reportData.showBasmala !== false
+            ? `<p style="text-align:center; font-family:'Traditional Arabic','Times New Roman',serif; font-size:13.5pt; font-weight:bold; color:#1E293B; direction:rtl; margin:8pt 0 14pt 0;">بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيم</p>`
+            : ''
+        }
+
+        ${
+          reportData.openingSummary
+            ? `
+              <div style="margin-bottom:14pt;">
+                <p style="font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:11.5pt; font-weight:bold; color:#0F172A; margin:0 0 4pt 0; text-transform:uppercase;">
+                  Introduction &amp; Overview / ആമുഖം
+                </p>
+                <p style="text-align:justify; font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:11pt; line-height:1.65; color:#1E293B; text-indent:18pt; margin:0;">
+                  ${escapeHtml(reportData.openingSummary)}
+                </p>
+              </div>
+            `
+            : ''
+        }
+
+        <p style="text-align:center; font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:12pt; font-weight:bold; color:#002B7F; border-top:1pt solid #94A3B8; padding-top:8pt; margin-top:10pt; text-decoration:underline;">
+          Activity &amp; Program Reports / പ്രവർത്തന റിപ്പോർട്ട്
+        </p>
+
+        ${sectionsHtml}
+
+        ${
+          reportData.conclusion
+            ? `
+              <div style="margin-top:16pt; border-top:1pt solid #CBD5E1; padding-top:10pt;">
+                <p style="font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:11.5pt; font-weight:bold; color:#0F172A; margin:0 0 4pt 0; text-transform:uppercase;">
+                  Conclusion / ഉപസംഹാരം
+                </p>
+                <p style="text-align:justify; font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:11pt; line-height:1.65; color:#1E293B; text-indent:18pt; margin:0;">
+                  ${escapeHtml(reportData.conclusion)}
+                </p>
+              </div>
+            `
+            : ''
+        }
+
+        <table width="100%" cellspacing="0" cellpadding="8" style="width:100%; border-collapse:collapse; border-top:1pt solid #94A3B8; margin-top:28pt;">
+          <tr>
+            <td width="33%" style="text-align:center; vertical-align:bottom; font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:9.5pt;">
+              <div style="height:26pt; color:#64748B; font-style:italic;">Sd/-</div>
+              <div style="border-top:1pt solid #94A3B8; padding-top:4pt; font-weight:bold; color:#0F172A;">
+                ${escapeHtml(reportData.gensecName || '')}
+              </div>
+              <div style="color:#475569; font-size:8.5pt;">
+                ${escapeHtml(reportData.gensecTitle || '')}
+              </div>
+            </td>
+            <td width="33%" style="text-align:center; vertical-align:bottom; font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:9.5pt;">
+              <div style="height:26pt; color:#64748B; font-style:italic;">Sd/-</div>
+              <div style="border-top:1pt solid #94A3B8; padding-top:4pt; font-weight:bold; color:#0F172A;">
+                ${escapeHtml(reportData.chairmanName || '')}
+              </div>
+              <div style="color:#475569; font-size:8.5pt;">
+                ${escapeHtml(reportData.chairmanTitle || '')}
+              </div>
+            </td>
+            <td width="34%" style="text-align:center; vertical-align:bottom; font-family:'Noto Sans Malayalam','Calibri',sans-serif; font-size:9.5pt;">
+              <div style="height:26pt; color:#64748B; font-style:italic;">Sd/-</div>
+              <div style="border-top:1pt solid #94A3B8; padding-top:4pt; font-weight:bold; color:#0F172A;">
+                ${escapeHtml(reportData.staffAdvisorName || '')}
+              </div>
+              <div style="color:#475569; font-size:8.5pt;">
+                ${escapeHtml(reportData.staffAdvisorTitle || '')}
+              </div>
+            </td>
+          </tr>
+        </table>
+      `;
+    }
+
+    const wordDoc = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8" />
+  <title>${escapeHtml(title)}</title>
+  <!--[if gte mso 9]>
+  <xml>
+    <w:WordDocument>
+      <w:View>Print</w:View>
+      <w:Zoom>100</w:Zoom>
+      <w:DoNotOptimizeForBrowser/>
+    </w:WordDocument>
+  </xml>
+  <![endif]-->
+  <style>
+    @page WordSection1 {
+      size: 595.3pt 841.9pt;
+      margin: 18mm 16mm 18mm 16mm;
+      mso-header-margin: 12mm;
+      mso-footer-margin: 12mm;
+    }
+    div.WordSection1 {
+      page: WordSection1;
+    }
+    body {
+      font-family: 'Noto Sans Malayalam', 'Calibri', 'Inter', Arial, sans-serif;
+      color: #0F172A;
+      background: #FFFFFF;
+    }
+  </style>
+</head>
+<body>
+  <div class="WordSection1">
+    ${bodyHtml}
+  </div>
+</body>
+</html>`;
+
+    const safeName = String(filename || 'MUSF_Report')
+      .replace(/[^a-zA-Z0-9_-]+/g, '_')
+      .replace(/^_|_$/g, '');
+    const blob = new Blob(['\ufeff', wordDoc], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = safeName.endsWith('.doc') ? safeName : `${safeName}.doc`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    return true;
+  } catch (err) {
+    console.error('Error generating Word document:', err);
+    return false;
+  }
+};

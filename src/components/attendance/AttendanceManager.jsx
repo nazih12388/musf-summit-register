@@ -220,11 +220,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
             {currentUser?.role === 'admin' && (
               <button
                 onClick={handleToggleLock}
-                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-98 ${
-                  isSessionLocked
+                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-98 ${isSessionLocked
                     ? 'bg-rose-100 text-rose-700 dark:bg-rose-950'
                     : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950'
-                }`}
+                  }`}
               >
                 {isSessionLocked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                 <span>{isSessionLocked ? t.attendance.unlockSession : t.attendance.lockSession}</span>
@@ -293,11 +292,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
             <select
               value={selectedSummitId}
               onChange={(e) => setSelectedSummitId(e.target.value)}
-              className={`w-full p-2.5 rounded-xl border text-xs font-semibold transition ${
-                !selectedSummitId
+              className={`w-full p-2.5 rounded-xl border text-xs font-semibold transition ${!selectedSummitId
                   ? 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20 text-slate-800 dark:text-white ring-2 ring-amber-300/40'
                   : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white'
-              }`}
+                }`}
             >
               <option value="">-- Please Select a Summit Gathering --</option>
               {availableSummits.map(s => (
@@ -320,13 +318,12 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                   type="button"
                   disabled={!selectedSummitId}
                   onClick={() => setSelectedSession(sess)}
-                  className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-98 ${
-                    !selectedSummitId
+                  className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-98 ${!selectedSummitId
                       ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
                       : selectedSession === sess
                         ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
                         : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-                  }`}
+                    }`}
                 >
                   <span>{sess}</span>
                   <span className="hidden sm:inline">Session</span>
@@ -473,15 +470,14 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                         >
                           {team?.name || 'House'}
                         </span>
-                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${
-                          currentStatus
+                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${currentStatus
                             ? currentStatus === 'Present'
                               ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
                               : currentStatus === 'Absent'
                                 ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
                                 : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                             : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                        }`}>
+                          }`}>
                           {currentStatus || 'Not Marked'}
                         </span>
                       </div>
@@ -500,11 +496,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                         <button
                           type="button"
                           onClick={() => handleStatusChange(student.id, 'Present')}
-                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${
-                            currentStatus === 'Present'
+                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Present'
                               ? 'bg-emerald-600 text-white ring-2 ring-emerald-300 dark:ring-emerald-800'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-emerald-50 hover:text-emerald-700'
-                          }`}
+                            }`}
                         >
                           <span className="text-sm leading-none">P</span>
                           <span className="text-[9px] font-medium leading-tight">Present</span>
@@ -513,11 +508,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                         <button
                           type="button"
                           onClick={() => handleStatusChange(student.id, 'Absent')}
-                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${
-                            currentStatus === 'Absent'
+                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Absent'
                               ? 'bg-rose-600 text-white ring-2 ring-rose-300 dark:ring-rose-800'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-rose-50 hover:text-rose-700'
-                          }`}
+                            }`}
                         >
                           <span className="text-sm leading-none">A</span>
                           <span className="text-[9px] font-medium leading-tight">Absent</span>
@@ -526,11 +520,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                         <button
                           type="button"
                           onClick={() => handleStatusChange(student.id, 'Late')}
-                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${
-                            currentStatus === 'Late'
+                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Late'
                               ? 'bg-amber-600 text-white ring-2 ring-amber-300 dark:ring-amber-800'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-amber-50 hover:text-amber-700'
-                          }`}
+                            }`}
                         >
                           <span className="text-sm leading-none">L</span>
                           <span className="text-[9px] font-medium leading-tight">Late</span>
@@ -539,11 +532,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                         <button
                           type="button"
                           onClick={() => handleStatusChange(student.id, 'Excused')}
-                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${
-                            currentStatus === 'Excused'
+                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Excused'
                               ? 'bg-blue-600 text-white ring-2 ring-blue-300 dark:ring-blue-800'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-blue-50 hover:text-blue-700'
-                          }`}
+                            }`}
                         >
                           <span className="text-sm leading-none">E</span>
                           <span className="text-[9px] font-medium leading-tight">Excused</span>
@@ -630,11 +622,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                               <button
                                 type="button"
                                 onClick={() => handleStatusChange(student.id, 'Present')}
-                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${
-                                  currentStatus === 'Present'
+                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Present'
                                     ? 'bg-emerald-600 text-white ring-2 ring-emerald-300 dark:ring-emerald-800 scale-105'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-emerald-50 hover:text-emerald-700'
-                                }`}
+                                  }`}
                                 title="Mark Present (P)"
                               >
                                 P
@@ -642,11 +633,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                               <button
                                 type="button"
                                 onClick={() => handleStatusChange(student.id, 'Absent')}
-                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${
-                                  currentStatus === 'Absent'
+                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Absent'
                                     ? 'bg-rose-600 text-white ring-2 ring-rose-300 dark:ring-rose-800 scale-105'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-rose-50 hover:text-rose-700'
-                                }`}
+                                  }`}
                                 title="Mark Absent (A)"
                               >
                                 A
@@ -654,11 +644,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                               <button
                                 type="button"
                                 onClick={() => handleStatusChange(student.id, 'Late')}
-                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${
-                                  currentStatus === 'Late'
+                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Late'
                                     ? 'bg-amber-600 text-white ring-2 ring-amber-300 dark:ring-amber-800 scale-105'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-amber-50 hover:text-amber-700'
-                                }`}
+                                  }`}
                                 title="Mark Late (L)"
                               >
                                 L
@@ -666,11 +655,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                               <button
                                 type="button"
                                 onClick={() => handleStatusChange(student.id, 'Excused')}
-                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${
-                                  currentStatus === 'Excused'
+                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Excused'
                                     ? 'bg-blue-600 text-white ring-2 ring-blue-300 dark:ring-blue-800 scale-105'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-blue-50 hover:text-blue-700'
-                                }`}
+                                  }`}
                                 title="Mark Excused (E)"
                               >
                                 E
@@ -686,9 +674,8 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                           </td>
 
                           <td className="py-2.5 px-4 text-center">
-                            <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${
-                              isLow ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : 'text-slate-800 dark:text-slate-200'
-                            }`}>
+                            <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${isLow ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : 'text-slate-800 dark:text-slate-200'
+                              }`}>
                               {(attData?.totalSessions || 0) > 0 ? `${overallAttPct.toFixed(0)}%` : '—'}
                             </span>
                           </td>

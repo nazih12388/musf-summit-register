@@ -35,7 +35,11 @@ import {
   Camera,
   Folder
 } from 'lucide-react';
-import { printHtmlDocument, downloadHtmlFile } from '../../utils/printHelper';
+import {
+  printHtmlDocument,
+  downloadHtmlFile,
+  downloadWordDocument
+} from '../../utils/printHelper';
 import { MusfEmblemSvg } from '../common/MusfEmblemSvg';
 
 // Standard 12 Academic Months across 2026-2027 Academic Year
@@ -147,7 +151,8 @@ export const OfficialMalayalamReportModal = ({
   isOpen,
   onClose,
   defaultWingId = 'all',
-  restrictToWingId = null
+  restrictToWingId = null,
+  allowedWingIds = null
 }) => {
   const {
     wings = [],
@@ -155,7 +160,7 @@ export const OfficialMalayalamReportModal = ({
     programs = [],
     summits = [],
     teams = [],
-    certificates = [],
+    sections: academicSections = [],
     unionOfficials = [],
     students = [],
     settings = {}
@@ -164,33 +169,56 @@ export const OfficialMalayalamReportModal = ({
   const { currentUser } = useAuth();
   const { lang: globalLang } = useLanguage();
 
-  // Determine if current user is a wing convener or has an assigned wing
-  const convenerWingId = useMemo(() => {
-    if (!currentUser) return null;
-    return currentUser.assignedWingId ||
-      (currentUser.username === 'convener_finearts' ? 'fine_arts' : null) ||
-      (wings.find(w => w.id === currentUser.assignedWingId || w.code?.toLowerCase() === currentUser.username?.toLowerCase() || w.name?.toLowerCase().includes(currentUser.username?.replace('convener_', '') || ''))?.id) ||
-      'fine_arts';
-  }, [currentUser, wings]);
+  // Resolve allowed wings for the active user (multi-wing aware)
+  const userWingIds = useMemo(() => {
+    if (Array.isArray(allowedWingIds) && allowedWingIds.length > 0) return allowedWingIds;
+    if (Array.isArray(currentUser?.assignedWingIds) && currentUser.assignedWingIds.length > 0) {
+      return currentUser.assignedWingIds;
+    }
+    if (currentUser?.assignedWingId && currentUser.assignedWingId !== 'all') {
+      return [currentUser.assignedWingId];
+    }
+    const matched = (wings || []).find(
+      (w) =>
+        w.code?.toLowerCase() === currentUser?.username?.toLowerCase() ||
+        w.name?.toLowerCase().includes(currentUser?.username?.replace('convener_', '') || '__none__')
+    );
+    return matched ? [matched.id] : [];
+  }, [allowedWingIds, currentUser, wings]);
 
   const isConvener = currentUser?.role === 'convener';
-  const effectiveRestrictWingId = restrictToWingId || (isConvener ? convenerWingId : null);
+  const effectiveRestrictWingId =
+    restrictToWingId || (isConvener && userWingIds.length <= 1 ? (userWingIds[0] || 'fine_arts') : null);
+
+  const selectableWings = useMemo(() => {
+    if (effectiveRestrictWingId) {
+      return (wings || []).filter((w) => w.id === effectiveRestrictWingId);
+    }
+    if (isConvener && userWingIds.length > 0) {
+      return (wings || []).filter((w) => userWingIds.includes(w.id));
+    }
+    return wings || [];
+  }, [wings, effectiveRestrictWingId, isConvener, userWingIds]);
 
   const currentYear = new Date().getFullYear().toString();
   const academicYearLabel = settings.academicYear || '2026-27';
 
-  // 1. Month Filter State: 'all' or 'YYYY-MM' (e.g. '2026-11')
-  const [selectedMonth, setSelectedMonth] = useState('all');
+  // 1. Multi-Month Filter State: ['all'] or ['YYYY-MM', ...]
+  const [selectedMonths, setSelectedMonths] = useState(['all']);
 
-  // 2. Scope Filter State: strictly defaults to that wing report (never 'all' full union report)
-  const initialScope = effectiveRestrictWingId ||
-    (defaultWingId && defaultWingId !== 'all' ? defaultWingId : null) ||
-    (wings[0]?.id || 'fine_arts');
+  // 2. Multi-Wing / Report Section Scope: ['all'] or [wingId, ...]
+  const [selectedWings, setSelectedWings] = useState(() => {
+    if (effectiveRestrictWingId) return [effectiveRestrictWingId];
+    if (defaultWingId && defaultWingId !== 'all') return [defaultWingId];
+    if (isConvener && userWingIds.length === 1) return [userWingIds[0]];
+    return ['all'];
+  });
 
-  const [selectedScope, setSelectedScope] = useState(initialScope);
+  // 3. Multi-Section Academic Filter: ['all'] or [sectionId, ...] (e.g. Tamheediya, Mutawassitha, Aliya)
+  const [selectedAcademicSections, setSelectedAcademicSections] = useState(['all']);
 
-  // 3. Report Type: 'monthly' (if month selected), 'half_year', or 'annual'
-  const [reportType, setReportType] = useState('monthly');
+  // Expandable multi-filter bar
+  const [showFiltersPanel, setShowFiltersPanel] = useState(true);
 
   // 4. Report Language: 'en' or 'ml'
   const [reportLang, setReportLang] = useState(globalLang || 'en');
@@ -201,20 +229,65 @@ export const OfficialMalayalamReportModal = ({
   // 6. Custom user edits state (null if using auto-generated live data)
   const [customEdits, setCustomEdits] = useState(null);
 
-  // Sync when props change
-  useEffect(() => {
-    if (effectiveRestrictWingId) {
-      setSelectedScope(effectiveRestrictWingId);
-    } else if (defaultWingId && defaultWingId !== 'all') {
-      setSelectedScope(defaultWingId);
-    } else if (selectedScope === 'all' && wings.length > 0) {
-      setSelectedScope(wings[0].id);
+  const toggleMonth = (val) => {
+    setCustomEdits(null);
+    if (val === 'all') {
+      setSelectedMonths(['all']);
+      return;
     }
-  }, [effectiveRestrictWingId, defaultWingId, wings]);
+    setSelectedMonths((prev) => {
+      const clean = prev.filter((x) => x !== 'all');
+      const next = clean.includes(val) ? clean.filter((x) => x !== val) : [...clean, val];
+      return next.length === 0 ? ['all'] : next;
+    });
+  };
 
-  useEffect(() => {
-    if (globalLang) setReportLang(globalLang);
-  }, [globalLang, isOpen]);
+  const toggleWing = (wId) => {
+    if (effectiveRestrictWingId) return;
+    setCustomEdits(null);
+    if (wId === 'all') {
+      setSelectedWings(['all']);
+      return;
+    }
+    setSelectedWings((prev) => {
+      const clean = prev.filter((x) => x !== 'all');
+      const next = clean.includes(wId) ? clean.filter((x) => x !== wId) : [...clean, wId];
+      if (next.length === 0) {
+        return !isConvener ? ['all'] : [selectableWings[0]?.id || wId];
+      }
+      return next;
+    });
+  };
+
+  const toggleAcademicSection = (secId) => {
+    setCustomEdits(null);
+    if (secId === 'all') {
+      setSelectedAcademicSections(['all']);
+      return;
+    }
+    setSelectedAcademicSections((prev) => {
+      const clean = prev.filter((x) => x !== 'all');
+      const next = clean.includes(secId) ? clean.filter((x) => x !== secId) : [...clean, secId];
+      return next.length === 0 ? ['all'] : next;
+    });
+  };
+
+  const [prevModalOpen, setPrevModalOpen] = useState(false);
+  if (isOpen !== prevModalOpen) {
+    setPrevModalOpen(isOpen);
+    if (isOpen) {
+      setReportLang(globalLang || 'en');
+      if (effectiveRestrictWingId) {
+        setSelectedWings([effectiveRestrictWingId]);
+      } else if (defaultWingId && defaultWingId !== 'all') {
+        setSelectedWings([defaultWingId]);
+      } else if (!isConvener) {
+        setSelectedWings(['all']);
+      } else if (selectableWings.length > 0) {
+        setSelectedWings(selectableWings.map((w) => w.id));
+      }
+    }
+  }
 
   // Key officials
   const chairman = useMemo(() => {
@@ -225,328 +298,318 @@ export const OfficialMalayalamReportModal = ({
     return unionOfficials.find(o => o.designation === 'General Secretary' || o.role === 'gensec') || null;
   }, [unionOfficials]);
 
-  const isWingScoped = Boolean(selectedScope && selectedScope !== 'all');
+  const activeWingIdsList = useMemo(() => {
+    if (effectiveRestrictWingId) return [effectiveRestrictWingId];
+    if (selectedWings.includes('all')) {
+      return isConvener && selectableWings.length > 0
+        ? selectableWings.map((w) => w.id)
+        : null; // null means Executive Master (All Wings)
+    }
+    return selectedWings;
+  }, [effectiveRestrictWingId, selectedWings, isConvener, selectableWings]);
+
+  const isSingleWingReport = Array.isArray(activeWingIdsList) && activeWingIdsList.length === 1;
+  const singleWingId = isSingleWingReport ? activeWingIdsList[0] : null;
   const scopedWing = useMemo(() => {
-    return isWingScoped ? (wings || []).find(w => w.id === selectedScope) || null : null;
-  }, [isWingScoped, wings, selectedScope]);
+    return singleWingId ? (wings || []).find((w) => w.id === singleWingId) || null : null;
+  }, [singleWingId, wings]);
 
   const scopedConvener = useMemo(() => {
-    if (!isWingScoped) return null;
-    return (unionOfficials || []).find(o => o.assignedWingId === selectedScope) ||
-      (currentUser?.role === 'convener' && (currentUser?.assignedWingId === selectedScope || currentUser?.username?.includes(selectedScope)) ? currentUser : null) ||
-      null;
-  }, [isWingScoped, unionOfficials, selectedScope, currentUser]);
+    if (!singleWingId) return null;
+    return (
+      (unionOfficials || []).find(
+        (o) =>
+          o.assignedWingId === singleWingId ||
+          (Array.isArray(o.assignedWingIds) && o.assignedWingIds.includes(singleWingId))
+      ) ||
+      (currentUser?.role === 'convener' && userWingIds.includes(singleWingId) ? currentUser : null) ||
+      null
+    );
+  }, [singleWingId, unionOfficials, currentUser, userWingIds]);
 
-  // Build live report structure strictly from actual entered programs & selected filters
+  // Build live report structure strictly from actual entered programs, multi-month & multi-section filters
   const autoGeneratedData = useMemo(() => {
     const isMl = reportLang === 'ml';
+    const isAllMonths = selectedMonths.includes('all');
+    const isAllSections = selectedAcademicSections.includes('all');
+    const sectionFilterSet = isAllSections ? null : new Set(selectedAcademicSections);
 
-    // Current month descriptor
-    const currentMonthObj = ACADEMIC_MONTHS.find(m => m.value === selectedMonth) || ACADEMIC_MONTHS[0];
-    const monthDescriptor = selectedMonth === 'all'
-      ? (isMl ? `അക്കാദമിക വർഷം ${academicYearLabel}` : `Academic Year ${academicYearLabel}`)
-      : (isMl ? currentMonthObj.labelMl : currentMonthObj.labelEn);
+    const studentById = new Map((students || []).map((s) => [s.id, s]));
+    const studentByCic = new Map(
+      (students || []).filter((s) => s.cicNo).map((s) => [String(s.cicNo), s])
+    );
 
-    // 1. Filter wingPrograms strictly by selectedMonth
-    const filteredWingPrograms = (wingPrograms || []).filter(p => {
-      if (selectedMonth === 'all') return true;
-      return (p.date && p.date.startsWith(selectedMonth)) || (p.month === selectedMonth);
-    });
-
-    // 2. Filter summit programs strictly by selectedMonth
-    const summitsInMonth = (summits || []).filter(s => {
-      if (selectedMonth === 'all') return true;
-      return (s.date && s.date.startsWith(selectedMonth)) || (s.month === selectedMonth);
-    });
-    const summitIdsInMonth = new Set(summitsInMonth.map(s => s.id));
-    const filteredSummitPrograms = (programs || []).filter(p => {
-      if (selectedMonth === 'all') return true;
-      if (p.date && p.date.startsWith(selectedMonth)) return true;
-      if (p.summitId && summitIdsInMonth.has(p.summitId)) return true;
+    const doesStudentMatchSection = (entryOrWinner) => {
+      if (!sectionFilterSet) return true;
+      const st =
+        (entryOrWinner?.studentId && studentById.get(entryOrWinner.studentId)) ||
+        (entryOrWinner?.id && studentById.get(entryOrWinner.id)) ||
+        (entryOrWinner?.cicNo && studentByCic.get(String(entryOrWinner.cicNo)));
+      if (st?.sectionId) return sectionFilterSet.has(st.sectionId);
+      if (entryOrWinner?.sectionId) return sectionFilterSet.has(entryOrWinner.sectionId);
       return false;
+    };
+
+    const matchesMonth = (item) => {
+      if (isAllMonths) return true;
+      return selectedMonths.some(
+        (m) => (item?.date && String(item.date).startsWith(m)) || item?.month === m
+      );
+    };
+
+    const matchesAcademicSection = (prog) => {
+      if (!sectionFilterSet) return true;
+      if (Array.isArray(prog.allowedSections) && prog.allowedSections.length > 0) {
+        return prog.allowedSections.some((secId) => sectionFilterSet.has(secId));
+      }
+      const regs = Array.isArray(prog.registeredStudents) ? prog.registeredStudents : [];
+      if (regs.length === 0) return true;
+      const hasMatchingParticipant = regs.some(doesStudentMatchSection);
+      const winners = prog.winners || {};
+      const winList = [
+        winners.firstPlace,
+        winners.secondPlace,
+        winners.thirdPlace,
+        ...(winners.firstPlaces || []),
+        ...(winners.secondPlaces || []),
+        ...(winners.thirdPlaces || [])
+      ].filter(Boolean);
+      const hasMatchingWinner = winList.some(doesStudentMatchSection);
+      return hasMatchingParticipant || hasMatchingWinner;
+    };
+
+    const selectedMonthObjs = selectedMonths
+      .map((m) => ACADEMIC_MONTHS.find((x) => x.value === m))
+      .filter(Boolean);
+    const monthDescriptor = isAllMonths
+      ? (isMl ? `അക്കാദമിക വർഷം ${academicYearLabel}` : `Academic Year ${academicYearLabel}`)
+      : selectedMonthObjs.map((m) => (isMl ? m.labelMl : m.labelEn)).join(', ');
+
+    const sectionFilterNames = (academicSections || [])
+      .filter((s) => sectionFilterSet && sectionFilterSet.has(s.id))
+      .map((s) => s.name);
+    const sectionFilterLabel = sectionFilterNames.length > 0
+      ? `${isMl ? 'സെക്ഷൻ ഫിൽട്ടർ' : 'Sections'}: ${sectionFilterNames.join(', ')}`
+      : '';
+
+    const filteredWingPrograms = (wingPrograms || []).filter(
+      (p) => matchesMonth(p) && matchesAcademicSection(p)
+    );
+    const summitsInMonth = (summits || []).filter(matchesMonth);
+    const summitIdsInMonth = new Set(summitsInMonth.map((s) => s.id));
+    const filteredSummitPrograms = (programs || []).filter((p) => {
+      if (isAllMonths) return true;
+      if (matchesMonth(p)) return true;
+      return Boolean(p.summitId && summitIdsInMonth.has(p.summitId));
     });
 
-    // Report Title
-    let defaultTitle = '';
-    if (isWingScoped) {
-      const wName = isMl ? (scopedWing?.name || 'വിഭാഗം') : (scopedWing?.name || 'Wing');
-      defaultTitle = isMl
-        ? `${wName} — പ്രവർത്തന റിപ്പോർട്ട് (${monthDescriptor})`
-        : `${scopedWing?.name || 'Wing'} — Activities Report (${monthDescriptor})`;
-    } else {
-      if (selectedMonth === 'all') {
-        defaultTitle = isMl
-          ? `അർദ്ധവാർഷിക സമഗ്ര പ്രവർത്തന റിപ്പോർട്ട് ${academicYearLabel}`
-          : `Half-Yearly Comprehensive Activities Report ${academicYearLabel}`;
-      } else {
-        defaultTitle = isMl
-          ? `പ്രതിമാസ പ്രവർത്തന റിപ്പോർട്ട് — ${monthDescriptor}`
-          : `Monthly Activities Report — ${monthDescriptor}`;
+    const formatWingEventsNarrative = (wingObj, wingProgs, fallbackMl = '', fallbackEn = '') => {
+      const isFineArts = wingObj.id === 'fine_arts';
+      const thisSummitProgs = isFineArts ? filteredSummitPrograms : [];
+      const competitions = wingProgs.filter((p) => p.type === 'competition');
+      const activities = wingProgs.filter((p) => p.type === 'activity' || p.type === 'program');
+      const meetings = wingProgs.filter((p) => p.type === 'meeting');
+
+      if (wingProgs.length === 0 && thisSummitProgs.length === 0) {
+        if (isAllMonths && (fallbackMl || fallbackEn)) {
+          return isMl ? fallbackMl : fallbackEn;
+        }
+        return isMl
+          ? `${wingObj.name} വിഭാഗത്തിൽ തിരഞ്ഞെടുത്ത കാലയളവിൽ പുതിയ പരിപാടികളോ മത്സരങ്ങളോ രേഖപ്പെടുത്തിയിട്ടില്ല.`
+          : `No formal activities or competitive events were recorded for ${wingObj.name} during ${monthDescriptor}${sectionFilterNames.length ? ` (${sectionFilterNames.join(', ')})` : ''}.`;
       }
-    }
 
-    // Opening Summary
-    let defaultOpeningSummary = '';
-    if (isWingScoped) {
-      defaultOpeningSummary = isMl
-        ? `മജ്‌ലിസ് ഉമരിയ്യ സ്റ്റുഡന്റ്സ് ഫെഡറേഷൻ (MUSF) ${scopedWing?.name || 'വിഭാഗം'}-ന്റെ ആഭിമുഖ്യത്തിൽ ${monthDescriptor} കാലയളവിൽ സംഘടിപ്പിച്ച വിവിധ പരിപാടികളുടെയും മത്സരങ്ങളുടെയും വിശദമായ പ്രവർത്തന റിപ്പോർട്ട് താഴെ സമർപ്പിക്കുന്നു. വിദ്യാർത്ഥി പ്രതിഭകളെ പ്രോത്സാഹിപ്പിക്കുന്നതിനും സംഘടനാ അച്ചടക്കം ഉറപ്പുവരുത്തുന്നതിനുമായി ചിട്ടയായ പ്രവർത്തനങ്ങളാണ് ഈ വിംഗിന് കീഴിൽ നടപ്പിലാക്കിയത്.`
-        : `Presented herewith is the official report of programs, competitive events, and initiatives organized by the ${scopedWing?.name || 'Wing'} under the Majlis Umariyya Students' Federation (MUSF) during ${monthDescriptor}. Committed to nurturing student excellence and institutional leadership, the wing conducted its activities with active participation across batches.`;
+      const formatWinnersStr = (w) => {
+        if (!w) return '';
+        const listFor = (arr, single, label) => {
+          const items = (Array.isArray(arr) && arr.length > 0 ? arr : single ? [single] : [])
+            .filter(doesStudentMatchSection);
+          return items.length > 0 ? `${label}: ${items.map((x) => x.name).join(', ')}` : '';
+        };
+        const parts = [
+          listFor(w.firstPlaces, w.firstPlace, isMl ? 'ഒന്നാം സ്ഥാനം' : '1st'),
+          listFor(w.secondPlaces, w.secondPlace, isMl ? 'രണ്ടാം സ്ഥാനം' : '2nd'),
+          listFor(w.thirdPlaces, w.thirdPlace, isMl ? 'മൂന്നാം സ്ഥാനം' : '3rd')
+        ].filter(Boolean);
+        return parts.join(', ');
+      };
+
+      if (isMl) {
+        let text = fallbackMl ? `${fallbackMl} ` : `${wingObj.name}-ന്റെ ആഭിമുഖ്യത്തിൽ ${monthDescriptor} കാലയളവിൽ മികച്ച പരിപാടികൾ സംഘടിപ്പിച്ചു. `;
+        if (activities.length > 0) {
+          text += `നടന്ന പരിപാടികൾ: ${activities.map((a) => `"${a.title}" (${a.venue || 'കാമ്പസ്'}, ${a.date || ''})`).join(', ')}. `;
+        }
+        if (competitions.length > 0) {
+          const compList = competitions
+            .map((c) => {
+              const winStr = formatWinnersStr(c.winners);
+              return `"${c.title}" (${c.date || ''})${winStr ? ` [${winStr}]` : ''}`;
+            })
+            .join('; ');
+          text += `നടന്ന മത്സരങ്ങളും വിജയികളും: ${compList}. `;
+        }
+        if (thisSummitProgs.length > 0) {
+          text += `ആർട്സ് സമ്മിറ്റിലെ ${thisSummitProgs.length} മത്സര ഇനങ്ങളിൽ വിദ്യാർത്ഥികൾ പങ്കെടുത്തു. `;
+        }
+        if (meetings.length > 0) {
+          text += `${meetings.length} വിംഗ് യോഗങ്ങൾ ചേർന്നു.`;
+        }
+        return text.trim();
+      }
+
+      let text = fallbackEn
+        ? `${fallbackEn} `
+        : `The ${wingObj.name} coordinated key initiatives during ${monthDescriptor}. `;
+      if (activities.length > 0) {
+        text += `Workshops & events conducted: ${activities.map((a) => `"${a.title}" (${a.venue || 'Campus'}, ${a.date || ''})`).join(', ')}. `;
+      }
+      if (competitions.length > 0) {
+        const compList = competitions
+          .map((c) => {
+            const winStr = formatWinnersStr(c.winners);
+            return `"${c.title}" (${c.date || ''})${winStr ? ` — ${winStr}` : ''}`;
+          })
+          .join('; ');
+        text += `Competitions & results: ${compList}. `;
+      }
+      if (thisSummitProgs.length > 0) {
+        text += `${thisSummitProgs.length} Fine Arts Summit events recorded active house participation. `;
+      }
+      if (meetings.length > 0) {
+        text += `${meetings.length} committee review meeting(s) held.`;
+      }
+      return text.trim();
+    };
+
+    // Report Title & Opening
+    let defaultTitle = '';
+    if (isSingleWingReport && scopedWing) {
+      defaultTitle = isMl
+        ? `${scopedWing.name} — പ്രവർത്തന റിപ്പോർട്ട് (${monthDescriptor})`
+        : `${scopedWing.name} — Activities Report (${monthDescriptor})`;
+    } else if (Array.isArray(activeWingIdsList) && activeWingIdsList.length > 1) {
+      const selectedNames = activeWingIdsList
+        .map((id) => wings.find((w) => w.id === id)?.shortName || id)
+        .join(', ');
+      defaultTitle = isMl
+        ? `വിംഗ് പ്രവർത്തന റിപ്പോർട്ട് (${selectedNames}) — ${monthDescriptor}`
+        : `Selected Wings Activities Report (${selectedNames}) — ${monthDescriptor}`;
     } else {
-      const activeProgramsCount = filteredWingPrograms.length + (selectedScope === 'all' ? filteredSummitPrograms.length : 0);
-      defaultOpeningSummary = isMl
-        ? `അല്ലാഹുവിന്റെ അപാരമായ അനുഗ്രഹത്താൽ മജ്‌ലിസ് ഉമരിയ്യ വാഫി കോളേജ് MUSF വിദ്യാർത്ഥി യൂണിയൻ ${monthDescriptor} കാലയളവിലെ പ്രവർത്തനങ്ങൾ വിജയകരമായി പൂർത്തീകരിച്ചു. കോളേജ് അസാതിദുമാരുടെയും വിദ്യാർത്ഥികളുടെയും സഹകരണത്തോടെ ${wings.length} വിംഗുകൾക്കും എക്സിക്യൂട്ടീവ് കൗൺസിലിനും കീഴിൽ ${activeProgramsCount > 0 ? `ആകെ ${activeProgramsCount} കർമ്മപദ്ധതികളോടെയാണ്` : 'ചിട്ടയായ കർമ്മപദ്ധതികളോടെയാണ്'} യൂണിയൻ മുന്നോട്ടുപോയത്. പ്രസ്തുത കാലയളവിലെ ഔദ്യോഗിക പ്രവർത്തന റിപ്പോർട്ട് താഴെ സമർപ്പിക്കുന്നു.`
-        : `By the grace of the Almighty, the Majlis Umariyya Students' Federation (MUSF) has concluded its initiatives for ${monthDescriptor}. Guided by our respected faculty and active student fraternity across ${wings.length} autonomous wings and the Executive Council executing ${activeProgramsCount} documented events, the federation achieved commendable progress. The detailed report is presented herewith.`;
+      defaultTitle = isAllMonths
+        ? isMl
+          ? `അർദ്ധവാർഷിക സമഗ്ര പ്രവർത്തന റിപ്പോർട്ട് ${academicYearLabel}`
+          : `Comprehensive Union Activities Report ${academicYearLabel}`
+        : isMl
+          ? `പ്രതിമാസ പ്രവർത്തന റിപ്പോർട്ട് — ${monthDescriptor}`
+          : `Activities Report — ${monthDescriptor}`;
     }
 
-    // Conclusion
+    const defaultOpeningSummary = isSingleWingReport && scopedWing
+      ? isMl
+        ? `മജ്‌ലിസ് ഉമരിയ്യ സ്റ്റുഡന്റ്സ് ഫെഡറേഷൻ (MUSF) ${scopedWing.name}-ന്റെ ആഭിമുഖ്യത്തിൽ ${monthDescriptor} കാലയളവിൽ സംഘടിപ്പിച്ച പരിപാടികളുടെയും മത്സരങ്ങളുടെയും ഔദ്യോഗിക പ്രവർത്തന റിപ്പോർട്ട് താഴെ സമർപ്പിക്കുന്നു.`
+        : `Presented herewith is the official activities report of ${scopedWing.name} under the Majlis Umariyya Students' Federation (MUSF) for ${monthDescriptor}${sectionFilterLabel ? ` (${sectionFilterLabel})` : ''}.`
+      : isMl
+        ? `മജ്‌ലിസ് ഉമരിയ്യ വാഫി കോളേജ് MUSF വിദ്യാർത്ഥി യൂണിയന്റെ കീഴിൽ ${monthDescriptor} കാലയളവിൽ നടന്ന പരിപാടികളുടെ ഔദ്യോഗിക പ്രവർത്തന റിപ്പോർട്ട് താഴെ സമർപ്പിക്കുന്നു.`
+        : `Presented herewith is the Majlis Umariyya Students' Federation (MUSF) official activities report for ${monthDescriptor}${sectionFilterLabel ? ` (${sectionFilterLabel})` : ''}, summarizing ${filteredWingPrograms.length} recorded wing initiatives and programs.`;
+
     const defaultConclusion = isMl
-      ? `പ്രസ്തുത കാലയളവിൽ ആവിഷ്കരിച്ച പദ്ധതികൾ സമയബന്ധിതമായി പൂർത്തിയാക്കാൻ സാധിച്ചതിൽ സർവ്വശക്തനായ നാഥന് നന്ദി രേഖപ്പെടുത്തുന്നു. പ്രവർത്തനങ്ങൾക്ക് അകമഴിഞ്ഞ പിന്തുണ നൽകിയ പ്രിൻസിപ്പൽ, സ്റ്റാഫ് അഡ്വൈസർമാർ, ഉസ്താദുമാർ, യൂണിയൻ എക്സിക്യൂട്ടീവ് ഭാരവാഹികൾ, പ്രിയ വിദ്യാർത്ഥി സഹോദരങ്ങൾ എന്നിവർക്ക് ഹൃദയംഗമമായ കൃതജ്ഞത രേഖപ്പെടുത്തുന്നു. വരും ദിനങ്ങളിലും കാമ്പസിന്റെ അക്കാദമിക-സാംസ്കാരിക മുന്നേറ്റത്തിനായി കൂടുതൽ ഊർജ്ജസ്വലമായി പ്രവർത്തിക്കാൻ അല്ലാഹു അനുഗ്രഹിക്കട്ടെ — ആമീൻ.`
-      : `We express our profound gratitude to the Almighty for the disciplined execution of programs scheduled during this period. We extend heartfelt appreciation to our respected Principal, Staff Advisors, faculty members, Union Executive leaders, and students for their continuous cooperation. May the Almighty bless our collective efforts towards higher academic and moral excellence. Ameen.`;
+      ? `പ്രസ്തുത കാലയളവിൽ ആവിഷ്കരിച്ച പദ്ധതികൾ വിജയകരമായി പൂർത്തിയാക്കാൻ സഹകരിച്ച പ്രിൻസിപ്പൽ, സ്റ്റാഫ് അഡ്വൈസർമാർ, ഉസ്താദുമാർ, യൂണിയൻ ഭാരവാഹികൾ, വിദ്യാർത്ഥികൾ എന്നിവർക്ക് ഹൃദയംഗമമായ നന്ദി രേഖപ്പെടുത്തുന്നു.`
+      : `We extend sincere gratitude to our Principal, Staff Advisors, faculty members, Union leaders, and students for their support throughout these initiatives.`;
 
     // Build Narrative Sections
-    const sections = [];
+    const reportSections = [];
+    const defaultSecMap = new Map(DEFAULT_HALF_YEAR_SECTIONS.map((s) => [s.id, s]));
 
-    if (isWingScoped) {
-      // WING-SCOPED REPORT: Include ONLY this wing's actual events
-      const thisWingProgs = filteredWingPrograms.filter(p => p.wingId === selectedScope);
-      const isFineArts = selectedScope === 'fine_arts';
-      const thisSummitProgs = isFineArts ? filteredSummitPrograms : [];
-
-      const competitions = thisWingProgs.filter(p => p.type === 'competition');
-      const activities = thisWingProgs.filter(p => p.type === 'activity' || p.type === 'program');
-      const meetings = thisWingProgs.filter(p => p.type === 'meeting');
-
-      let wingText = '';
-      if (thisWingProgs.length === 0 && thisSummitProgs.length === 0) {
-        wingText = isMl
-          ? `${scopedWing?.name} വിഭാഗത്തിൽ ഈ മാസത്തിൽ പുതിയ പരിപാടികളോ മത്സരങ്ങളോ രേഖപ്പെടുത്തിയിട്ടില്ല. വരാനിരിക്കുന്ന പദ്ധതികൾക്കായുള്ള ആസൂത്രണങ്ങൾ പുരോഗമിക്കുന്നു.`
-          : `No formal activities or competitive events were recorded in the system for ${scopedWing?.name} during ${monthDescriptor}. Future programs remain under schedule.`;
-      } else {
-        if (isMl) {
-          wingText = `${scopedWing?.name}-ന്റെ ആഭിമുഖ്യത്തിൽ ${monthDescriptor} കാലയളവിൽ മികച്ച പരിപാടികളാണ് സംഘടിപ്പിച്ചത്. `;
-          if (activities.length > 0) {
-            const actList = activities.map(a => `"${a.title}" (${a.venue || 'കോളേജ് കാമ്പസ്'}, ${a.date})`).join(', ');
-            wingText += `നടന്ന പ്രധാന പൊതുപരിപാടികൾ: ${actList}. `;
-          }
-          if (competitions.length > 0) {
-            const compList = competitions.map(c => {
-              let str = `"${c.title}" (${c.date || ''})`;
-              if (c.winners) {
-                const wParts = [];
-                if (c.winners.firstPlace) wParts.push(`ഒന്നാം സ്ഥാനം: ${c.winners.firstPlace.name} (${c.winners.firstPlace.cicNo ? `CIC: ${c.winners.firstPlace.cicNo}` : ''})`);
-                if (c.winners.secondPlace) wParts.push(`രണ്ടാം സ്ഥാനം: ${c.winners.secondPlace.name}`);
-                if (c.winners.thirdPlace) wParts.push(`മൂന്നാം സ്ഥാനം: ${c.winners.thirdPlace.name}`);
-                if (wParts.length > 0) str += ` [വിജയികൾ: ${wParts.join(', ')}]`;
-              }
-              return str;
-            }).join('; ');
-            wingText += `നടന്ന മത്സരങ്ങളും വിജയികളും: ${compList}. `;
-          }
-          if (thisSummitProgs.length > 0) {
-            wingText += `ആർട്സ് സമ്മിറ്റിലെ ${thisSummitProgs.length} മത്സര ഇനങ്ങളിൽ വിവിധ ഹൗസ് ടീമുകളിലെ വിദ്യാർത്ഥികൾ പങ്കെടുത്തു. `;
-          }
-          if (meetings.length > 0) {
-            wingText += `പ്രവർത്തനങ്ങൾ ചിട്ടപ്പെടുത്തുന്നതിനായി ${meetings.length} തവണ സമിതി യോഗം ചേരുകയും നിർണ്ണായക തീരുമാനങ്ങൾ കൈക്കൊള്ളുകയും ചെയ്തു.`;
-          }
-        } else {
-          wingText = `The ${scopedWing?.name} coordinated noteworthy initiatives during ${monthDescriptor}. `;
-          if (activities.length > 0) {
-            const actList = activities.map(a => `"${a.title}" (${a.venue || 'Campus'}, ${a.date})`).join(', ');
-            wingText += `Conducted workshops and sessions included: ${actList}. `;
-          }
-          if (competitions.length > 0) {
-            const compList = competitions.map(c => {
-              let str = `"${c.title}" on ${c.date || 'date'}`;
-              if (c.winners) {
-                const wParts = [];
-                if (c.winners.firstPlace) wParts.push(`1st: ${c.winners.firstPlace.name} (CIC: ${c.winners.firstPlace.cicNo || 'N/A'})`);
-                if (c.winners.secondPlace) wParts.push(`2nd: ${c.winners.secondPlace.name}`);
-                if (c.winners.thirdPlace) wParts.push(`3rd: ${c.winners.thirdPlace.name}`);
-                if (wParts.length > 0) str += ` (Winners: ${wParts.join(', ')})`;
-              }
-              return str;
-            }).join('; ');
-            wingText += `Competitions and honored winners: ${compList}. `;
-          }
-          if (thisSummitProgs.length > 0) {
-            wingText += `${thisSummitProgs.length} collegiate summit events were held with active house participation. `;
-          }
-          if (meetings.length > 0) {
-            wingText += `The wing council convened ${meetings.length} executive session(s) to review and organize ongoing initiatives.`;
-          }
-        }
-      }
-
-      sections.push({
-        id: scopedWing?.id || 'wing_scoped',
-        order: 1,
-        title: isMl ? `${scopedWing?.name} പ്രവർത്തനങ്ങൾ` : `${scopedWing?.name} Programs & Outcomes`,
-        narrative: wingText
+    if (Array.isArray(activeWingIdsList)) {
+      // Single Wing OR Multi-Wing Selection
+      activeWingIdsList.forEach((wId, idx) => {
+        const wObj = wings.find((w) => w.id === wId) || { id: wId, name: wId };
+        const matchedTemplate =
+          defaultSecMap.get(wId) ||
+          (wId === 'academic' ? defaultSecMap.get('research') : null) ||
+          (wId === 'media' ? defaultSecMap.get('media_it') : null);
+        const wProgs = filteredWingPrograms.filter((p) => p.wingId === wId);
+        const narrative = formatWingEventsNarrative(
+          wObj,
+          wProgs,
+          activeWingIdsList.length === 1 ? '' : matchedTemplate?.defaultTextMl || '',
+          activeWingIdsList.length === 1 ? '' : matchedTemplate?.defaultTextEn || ''
+        );
+        reportSections.push({
+          id: wId,
+          order: idx + 1,
+          title: isMl ? `${wObj.name} പ്രവർത്തനങ്ങൾ` : `${wObj.name} — Programs & Outcomes`,
+          narrative
+        });
       });
-
     } else {
-      // EXECUTIVE TOTAL REPORT (All Wings combined)
-      // CRITICAL: When a specific month is selected, include ONLY wings that actually have programs entered in that month!
-      const defaultSecMap = new Map(DEFAULT_HALF_YEAR_SECTIONS.map(s => [s.id, s]));
-
-      // 1. Process standard wings
-      DEFAULT_HALF_YEAR_SECTIONS.forEach((sec, idx) => {
-        const matchingPrograms = filteredWingPrograms.filter(p => {
-          if (sec.id === 'fine_arts') return p.wingId === 'fine_arts';
-          if (sec.id === 'literary') return p.wingId === 'literary';
-          if (sec.id === 'sports') return p.wingId === 'sports';
-          if (sec.id === 'dawah') return p.wingId === 'dawah';
+      // Full Executive Master across DEFAULT_HALF_YEAR_SECTIONS + Custom Wings
+      DEFAULT_HALF_YEAR_SECTIONS.forEach((sec) => {
+        const matchingPrograms = filteredWingPrograms.filter((p) => {
           if (sec.id === 'research') return p.wingId === 'academic' || p.wingId === 'research';
           if (sec.id === 'media_it') return p.wingId === 'media' || p.wingId === 'media_it';
-          if (sec.id === 'library') return p.wingId === 'library';
-          if (sec.id === 'medical') return p.wingId === 'medical';
-          if (sec.id === 'social') return p.wingId === 'social';
-          if (sec.id === 'language') return p.wingId === 'language';
-          if (sec.id === 'bank') return p.wingId === 'bank';
-          if (sec.id === 'garden') return p.wingId === 'garden';
           return p.wingId === sec.id;
         });
-
         const isFineArts = sec.id === 'fine_arts';
-        const fineArtsSummitProgs = isFineArts ? filteredSummitPrograms : [];
-        const hasActualEvents = matchingPrograms.length > 0 || fineArtsSummitProgs.length > 0;
+        const hasActualEvents =
+          matchingPrograms.length > 0 || (isFineArts && filteredSummitPrograms.length > 0);
+        if (!isAllMonths && !hasActualEvents) return;
 
-        // When a specific month is filtered, DO NOT inject filler if wing had no actual events in that month
-        if (selectedMonth !== 'all' && !hasActualEvents) {
-          return;
-        }
-
-        const competitions = matchingPrograms.filter(p => p.type === 'competition');
-        const activities = matchingPrograms.filter(p => p.type === 'activity' || p.type === 'program');
-        const meetings = matchingPrograms.filter(p => p.type === 'meeting');
-
-        let dynamicParagraph = '';
-
-        if (isFineArts) {
-          const summitCount = summitsInMonth.length;
-          const eventCount = fineArtsSummitProgs.length || (selectedMonth === 'all' ? 101 : 0);
-          const teamsListStr = (teams || []).map(t => t.name).join(', ') || 'Team A, Team B, Team C';
-
-          if (isMl) {
-            dynamicParagraph = `വിദ്യാർത്ഥികളുടെ സർഗ്ഗാത്മക പ്രതിഭകളെ പരിപോഷിപ്പിക്കുന്നതിനായി ഫൈൻ ആർട്സ് വിംഗിന്റെ കീഴിൽ ${monthDescriptor} കാലയളവിൽ കലാ സാഹിത്യ സമ്മിറ്റുകൾ സംഘടിപ്പിച്ചു. സമ്മിറ്റിലെ ${eventCount > 0 ? `${eventCount} മത്സര ഇനങ്ങളിൽ` : 'വിവിധ മത്സര ഇനങ്ങളിൽ'} ${teamsListStr} എന്നീ ഹൗസുകളിലെ വിദ്യാർത്ഥികൾ മാറ്റുരച്ചു. കാലിഗ്രഫി, ഖുർആൻ പാരായണം, മാപ്പിളപ്പാട്ട്, പ്രസംഗം തുടങ്ങിയ വിവിധ ഇനങ്ങളിൽ കർശനമായ ബ്ലൈൻഡ് ഇവാലുവേഷൻ മാനദണ്ഡങ്ങളോടെ മത്സരങ്ങൾ വിജയകരമായി പൂർത്തീകരിച്ചു.`;
-            if (matchingPrograms.length > 0) {
-              const addlTitles = matchingPrograms.map(p => `"${p.title}"`).join(', ');
-              dynamicParagraph += ` കൂടാതെ വിംഗിന്റെ നേതൃത്വത്തിൽ ${addlTitles} ഉൾപ്പെടെയുള്ള പരിപാടികളും സമിതി യോഗങ്ങളും നടത്തി.`;
-            }
-          } else {
-            dynamicParagraph = `The Fine Arts Wing spearheads co-curricular talents through stage and off-stage artistic summits. Over ${monthDescriptor}, competitive events were executed across House Teams (${teamsListStr})${summitCount > 0 ? ` across ${summitCount} summit sessions` : ''}, cultivating exceptional talents in classical calligraphy, Quranic recitation, public speaking, and theatrical arts with strict evaluation protocols.`;
-            if (matchingPrograms.length > 0) {
-              const addlTitles = matchingPrograms.map(p => `"${p.title}"`).join(', ');
-              dynamicParagraph += ` Additional wing initiatives included ${addlTitles}.`;
-            }
-          }
-        } else if (hasActualEvents) {
-          if (isMl) {
-            const compNotes = competitions.map(c => {
-              let note = `"${c.title}" (${c.date || ''})`;
-              if (c.winners) {
-                const winParts = [];
-                if (c.winners.firstPlace) winParts.push(`ഒന്നാം സ്ഥാനം: ${c.winners.firstPlace.name} (${c.winners.firstPlace.cicNo ? `CIC: ${c.winners.firstPlace.cicNo}` : ''})`);
-                if (c.winners.secondPlace) winParts.push(`രണ്ടാം സ്ഥാനം: ${c.winners.secondPlace.name}`);
-                if (c.winners.thirdPlace) winParts.push(`മൂന്നാം സ്ഥാനം: ${c.winners.thirdPlace.name}`);
-                if (winParts.length > 0) note += ` [${winParts.join(', ')}]`;
-              }
-              return note;
-            });
-
-            const actNotes = activities.map(a => `"${a.title}" (${a.venue || 'കോളേജ് കാമ്പസ്'})`);
-            const meetCount = meetings.length;
-
-            dynamicParagraph = sec.defaultTextMl;
-            if (compNotes.length > 0) {
-              dynamicParagraph += ` ഈ കാലയളവിൽ വിംഗിന്റെ ആഭിമുഖ്യത്തിൽ നടത്തിയ മത്സരങ്ങൾ: ${compNotes.join('; ')}.`;
-            }
-            if (actNotes.length > 0) {
-              dynamicParagraph += ` കൂടാതെ ${actNotes.join(', ')} തുടങ്ങിയ പരിപാടികൾ വിദ്യാർത്ഥി പങ്കാളിത്തത്തോടെ വിജയകരമായി പൂർത്തീകരിച്ചു.`;
-            }
-            if (meetCount > 0) {
-              dynamicParagraph += ` പ്രവർത്തനങ്ങൾ ഏകോപിപ്പിക്കുന്നതിനായി ${meetCount} തവണ വിംഗ് കൗൺസിൽ യോഗം ചേരുകയും ആവശ്യമായ തീരുമാനങ്ങൾ കൈക്കൊള്ളുകയും ചെയ്തു.`;
-            }
-          } else {
-            const compNotes = competitions.map(c => {
-              let note = `"${c.title}" on ${c.date || 'scheduled date'}`;
-              if (c.winners) {
-                const winParts = [];
-                if (c.winners.firstPlace) winParts.push(`1st: ${c.winners.firstPlace.name}`);
-                if (c.winners.secondPlace) winParts.push(`2nd: ${c.winners.secondPlace.name}`);
-                if (c.winners.thirdPlace) winParts.push(`3rd: ${c.winners.thirdPlace.name}`);
-                if (winParts.length > 0) note += ` (Winners: ${winParts.join(', ')})`;
-              }
-              return note;
-            });
-
-            const actNotes = activities.map(a => `"${a.title}" (${a.venue || 'Campus'})`);
-            const meetCount = meetings.length;
-
-            dynamicParagraph = sec.defaultTextEn;
-            if (compNotes.length > 0) {
-              dynamicParagraph += ` Key competitions conducted: ${compNotes.join('; ')}.`;
-            }
-            if (actNotes.length > 0) {
-              dynamicParagraph += ` Special activities included: ${actNotes.join(', ')}.`;
-            }
-            if (meetCount > 0) {
-              dynamicParagraph += ` The wing convened ${meetCount} executive committee meetings to ensure disciplined progress.`;
-            }
-          }
-        } else {
-          // If 'all' months, use standard half-yearly narrative
-          dynamicParagraph = isMl ? sec.defaultTextMl : sec.defaultTextEn;
-        }
-
-        sections.push({
+        reportSections.push({
           id: sec.id,
-          order: sections.length + 1,
+          order: reportSections.length + 1,
           title: isMl ? sec.wingNameMl : sec.wingNameEn,
-          narrative: dynamicParagraph
+          narrative: formatWingEventsNarrative(
+            { id: sec.id, name: isMl ? sec.wingNameMl : sec.wingNameEn },
+            matchingPrograms,
+            sec.defaultTextMl,
+            sec.defaultTextEn
+          )
         });
       });
 
-      // 2. Process Custom Wings added in the app
-      const defaultSecIds = new Set(DEFAULT_HALF_YEAR_SECTIONS.map(s => s.id));
-      (wings || []).forEach(customWing => {
-        const isKnown = defaultSecIds.has(customWing.id) ||
-          (customWing.id === 'academic' && defaultSecIds.has('research')) ||
-          (customWing.id === 'media' && defaultSecIds.has('media_it'));
+      const defaultIds = new Set(DEFAULT_HALF_YEAR_SECTIONS.map((s) => s.id));
+      (wings || []).forEach((customWing) => {
+        const isKnown =
+          defaultIds.has(customWing.id) ||
+          (customWing.id === 'academic' && defaultIds.has('research')) ||
+          (customWing.id === 'media' && defaultIds.has('media_it'));
+        if (isKnown) return;
+        const customProgs = filteredWingPrograms.filter((p) => p.wingId === customWing.id);
+        if (!isAllMonths && customProgs.length === 0) return;
 
-        if (!isKnown) {
-          const customProgs = filteredWingPrograms.filter(p => p.wingId === customWing.id);
-          if (selectedMonth !== 'all' && customProgs.length === 0) return;
-
-          const progTitles = customProgs.slice(0, 3).map(p => `"${p.title}"`).join(', ');
-          const narrative = isMl
-            ? `${customWing.name} വിംഗിന്റെ ആഭിമുഖ്യത്തിൽ ${monthDescriptor} കാലയളവിൽ വിവിധ പരിപാടികൾ സംഘടിപ്പിച്ചു.${customProgs.length > 0 ? ` പ്രധാന പരിപാടികൾ: ${progTitles}.` : ' വിദ്യാർത്ഥികളുടെ സർവ്വതോന്മുഖമായ വളർച്ചയ്ക്കായി കൃത്യമായ കർമ്മരേഖയോടെ ഈ വിഭാഗം പ്രവർത്തിച്ചു.'}`
-            : `The ${customWing.name} organized key initiatives during ${monthDescriptor}.${customProgs.length > 0 ? ` Highlights: ${progTitles}.` : ' Structured programs and student engagement guided this wing.'}`;
-
-          sections.push({
-            id: customWing.id,
-            order: sections.length + 1,
-            title: customWing.name,
-            narrative
-          });
-        }
+        reportSections.push({
+          id: customWing.id,
+          order: reportSections.length + 1,
+          title: customWing.name,
+          narrative: formatWingEventsNarrative(customWing, customProgs)
+        });
       });
 
-      // 3. Fallback if no sections matched for selected month
-      if (sections.length === 0) {
-        sections.push({
+      if (reportSections.length === 0) {
+        reportSections.push({
           id: 'no_events_found',
           order: 1,
           title: isMl ? 'പ്രവർത്തനങ്ങൾ' : 'Activities Overview',
           narrative: isMl
-            ? `${monthDescriptor} കാലയളവിൽ ഔദ്യോഗിക പരിപാടികളോ മത്സരങ്ങളോ രേഖപ്പെടുത്തിയിട്ടില്ല. വരാനിരിക്കുന്ന കർമ്മപദ്ധതികൾക്കായുള്ള ആസൂത്രണങ്ങളും തയാറെടുപ്പുകളും പുരോഗമിക്കുന്നു.`
-            : `No formal events, competitions, or sessions were scheduled or entered in the app records for ${monthDescriptor}.`
+            ? `${monthDescriptor} കാലയളവിൽ തിരഞ്ഞെടുത്ത വിഭാഗങ്ങളിൽ പരിപാടികൾ ഒന്നും രേഖപ്പെടുത്തിയിട്ടില്ല.`
+            : `No formal events matched the selected month(s) and section filters (${monthDescriptor}).`
         });
       }
     }
 
-    const refNo = `MUSF/REP/${currentYear}/${isWingScoped ? (scopedWing?.code || 'WING') : 'EXEC'}-${selectedMonth === 'all' ? 'ANN' : selectedMonth.replace('-', '')}`;
-    const todayFormatted = new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+    const monthTag = isAllMonths ? 'ANN' : selectedMonths.map((m) => m.replace('-', '')).join('_').slice(0, 18);
+    const scopeTag = isSingleWingReport
+      ? scopedWing?.code || singleWingId || 'WING'
+      : Array.isArray(activeWingIdsList)
+        ? 'MULTI'
+        : 'EXEC';
+    const refNo = `MUSF/REP/${currentYear}/${scopeTag}-${monthTag}`;
+    const todayFormatted = new Date().toLocaleDateString('en-GB', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric'
+    });
 
     return {
       institutionName: settings.collegeName || 'Majlis Umariyya Wafy College, Purang',
@@ -554,27 +617,33 @@ export const OfficialMalayalamReportModal = ({
       academicYear: academicYearLabel,
       refNo,
       reportDate: todayFormatted,
+      sectionFilterLabel,
       title: defaultTitle,
       showBasmala: true,
       openingSummary: defaultOpeningSummary,
-      sections,
+      sections: reportSections,
       conclusion: defaultConclusion,
-      // Signatures
       gensecName: genSecretary?.name || (isMl ? 'അഹമ്മദ് മിഖ്ദാദ് കെ.പി' : 'Ahmad Miqdad K P'),
       gensecTitle: isMl ? 'ജനറൽ സെക്രട്ടറി, MUSF' : 'General Secretary, MUSF',
-      chairmanName: isWingScoped
-        ? (scopedConvener?.name || (isMl ? 'വിംഗ് കൺവീനർ' : 'Wing Convener'))
-        : (chairman?.name || (isMl ? 'മുഹമ്മദ് ജിർഷാദ് പി.കെ' : 'Mohammed Jirshad P K')),
-      chairmanTitle: isWingScoped
-        ? (isMl ? `${scopedWing?.shortName || ''} വിംഗ് കൺവീനർ` : `${scopedWing?.shortName || ''} Wing Convener`)
-        : (isMl ? 'പ്രസിഡന്റ് / ചെയർമാൻ, MUSF' : 'President / Chairman, MUSF'),
+      chairmanName: isSingleWingReport
+        ? scopedConvener?.name || (isMl ? 'വിംഗ് കൺവീനർ' : 'Wing Convener')
+        : chairman?.name || (isMl ? 'മുഹമ്മദ് ജിർഷാദ് പി.കെ' : 'Mohammed Jirshad P K'),
+      chairmanTitle: isSingleWingReport
+        ? isMl
+          ? `${scopedWing?.shortName || ''} വിംഗ് കൺവീനർ`
+          : `${scopedWing?.shortName || ''} Wing Convener`
+        : isMl
+          ? 'പ്രസിഡന്റ് / ചെയർമാൻ, MUSF'
+          : 'President / Chairman, MUSF',
       staffAdvisorName: 'Staff Advisor',
       staffAdvisorTitle: isMl ? 'സ്റ്റാഫ് അഡ്വൈസർ / പ്രിൻസിപ്പൽ' : 'Staff Advisor / Principal'
     };
   }, [
-    selectedMonth,
-    selectedScope,
-    reportType,
+    selectedMonths,
+    selectedAcademicSections,
+    activeWingIdsList,
+    isSingleWingReport,
+    singleWingId,
     reportLang,
     academicYearLabel,
     currentYear,
@@ -582,14 +651,11 @@ export const OfficialMalayalamReportModal = ({
     wingPrograms,
     programs,
     summits,
-    teams,
+    academicSections,
     wings,
     students,
     genSecretary,
     chairman,
-    unionOfficials,
-    currentUser,
-    isWingScoped,
     scopedWing,
     scopedConvener
   ]);
@@ -667,8 +733,21 @@ export const OfficialMalayalamReportModal = ({
   const handleDownloadReportHtml = () => {
     const printEl = document.getElementById('official-union-report-sheet');
     if (!printEl) return;
-    const filename = `MUSF_Report_${selectedScope}_${selectedMonth}_${academicYearLabel.replace(/[^a-zA-Z0-9]/g, '_')}`;
+    const scopeSlug = Array.isArray(activeWingIdsList) ? activeWingIdsList.join('_') : 'all_wings';
+    const monthSlug = selectedMonths.join('_');
+    const filename = `MUSF_Report_${scopeSlug}_${monthSlug}_${academicYearLabel.replace(/[^a-zA-Z0-9]/g, '_')}`;
     downloadHtmlFile(filename, printEl.innerHTML, reportData.title || 'MUSF Report');
+  };
+
+  const handleDownloadWordDoc = () => {
+    const scopeSlug = Array.isArray(activeWingIdsList) ? activeWingIdsList.join('_') : 'all_wings';
+    const monthSlug = selectedMonths.join('_');
+    const filename = `MUSF_Report_${scopeSlug}_${monthSlug}_${academicYearLabel.replace(/[^a-zA-Z0-9]/g, '_')}`;
+    downloadWordDocument({
+      filename,
+      title: reportData.title || 'MUSF Official Report',
+      reportData
+    });
   };
 
   // Lock body scroll when modal is open
@@ -700,16 +779,20 @@ export const OfficialMalayalamReportModal = ({
                 <FileText className="w-5 h-5" />
               </span>
               <div>
-                <h3 className="font-black text-base sm:text-lg tracking-tight flex items-center gap-2">
+                <h3 className="font-black text-base sm:text-lg tracking-tight flex items-center gap-2 flex-wrap">
                   <span>{reportLang === 'ml' ? 'MUSF ഔദ്യോഗിക പ്രവർത്തന റിപ്പോർട്ട്' : 'MUSF Official Activities Report'}</span>
                   <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-white/20 text-white font-bold tracking-widest uppercase">
-                    {selectedScope === 'all' ? 'Executive Master' : `${scopedWing?.shortName || scopedWing?.name || 'Wing'} Report Only`}
+                    {!Array.isArray(activeWingIdsList)
+                      ? 'All Wings Master'
+                      : isSingleWingReport
+                        ? `${scopedWing?.shortName || scopedWing?.name || 'Wing'} Report`
+                        : `${activeWingIdsList.length} Wings Selected`}
                   </span>
                 </h3>
                 <p className="text-xs text-teal-100 font-medium">
                   {reportLang === 'ml'
-                    ? (effectiveRestrictWingId ? `${scopedWing?.name || 'വിഭാഗം'} പ്രവർത്തനങ്ങൾ മാത്രം ഉൾപ്പെടുത്തിയ ഔദ്യോഗിക പ്രതിമാസ റിപ്പോർട്ട്` : 'വിംഗിന്റെ പ്രതിമാസ പ്രവർത്തന റിപ്പോർട്ട് പ്രിന്റ് ചെയ്യാം / എഡിറ്റ് ചെയ്യാം')
-                    : (effectiveRestrictWingId ? `Official monthly report for ${scopedWing?.name || 'this wing'} activities only` : 'Select Month & Wing to generate verified activities with official letterhead')}
+                    ? 'മാസങ്ങളും സെക്ഷനുകളും വിംഗുകളും തിരഞ്ഞെടുത്ത് Word (.doc) / PDF റിപ്പോർട്ട് എടുക്കാം'
+                    : 'Multi-month & multi-section filters • Export as Word (.doc), HTML, or Print/PDF'}
                 </p>
               </div>
             </div>
@@ -727,63 +810,20 @@ export const OfficialMalayalamReportModal = ({
           {/* Interactive Filter Controls Bar */}
           <div className="pt-2 border-t border-white/15 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              {/* 1. Month Selector */}
-              <div className="flex items-center gap-1.5 bg-white/10 px-2.5 py-1.5 rounded-xl border border-white/20">
-                <Calendar className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-                <span className="text-[11px] font-bold text-teal-200">Month:</span>
-                <select
-                  value={selectedMonth}
-                  onChange={(e) => {
-                    setSelectedMonth(e.target.value);
-                    setCustomEdits(null);
-                  }}
-                  className="bg-transparent text-white font-bold text-xs cursor-pointer outline-hidden pr-2"
-                >
-                  {ACADEMIC_MONTHS.map(m => (
-                    <option key={m.value} value={m.value} className="bg-slate-900 text-white font-semibold">
-                      {reportLang === 'ml' ? m.labelMl : m.labelEn}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* 2. Scope Selector: Wing-Specific (Convener locked to own wing; no full union report) */}
-              <div className="flex items-center gap-1.5 bg-white/10 px-2.5 py-1.5 rounded-xl border border-white/20">
-                <Layers className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
-                <span className="text-[11px] font-bold text-teal-200">
-                  {effectiveRestrictWingId ? 'Wing Report:' : 'Select Wing:'}
+              <button
+                type="button"
+                onClick={() => setShowFiltersPanel((prev) => !prev)}
+                className="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Filter className="w-3.5 h-3.5 text-amber-300" />
+                <span>
+                  {showFiltersPanel ? 'Hide' : 'Select'} Months (
+                  {selectedMonths.includes('all') ? 'All' : selectedMonths.length}) &amp; Sections (
+                  {selectedAcademicSections.includes('all') ? 'All' : selectedAcademicSections.length})
                 </span>
-                {effectiveRestrictWingId ? (
-                  <span className="text-xs font-bold text-white pr-2 flex items-center gap-1.5">
-                    <span>{wings.find(w => w.id === effectiveRestrictWingId)?.name || 'Wing'}</span>
-                    <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-teal-400/30 text-teal-100 font-semibold">
-                      (Your Wing Only)
-                    </span>
-                  </span>
-                ) : (
-                  <select
-                    value={selectedScope}
-                    onChange={(e) => {
-                      setSelectedScope(e.target.value);
-                      setCustomEdits(null);
-                    }}
-                    className="bg-transparent text-white font-bold text-xs cursor-pointer outline-hidden pr-2"
-                  >
-                    {wings.map(w => (
-                      <option key={w.id} value={w.id} className="bg-slate-900 text-white font-medium">
-                        {w.name} Only
-                      </option>
-                    ))}
-                    {(currentUser?.role === 'admin' || currentUser?.role === 'executive') && (
-                      <option value="all" className="bg-slate-900 text-amber-300 font-bold">
-                        All Wings (Executive Summary)
-                      </option>
-                    )}
-                  </select>
-                )}
-              </div>
+              </button>
 
-              {/* 3. Language Toggle */}
+              {/* Language Toggle */}
               <button
                 type="button"
                 onClick={() => setReportLang(prev => prev === 'en' ? 'ml' : 'en')}
@@ -796,44 +836,52 @@ export const OfficialMalayalamReportModal = ({
             </div>
 
             {/* Action Buttons */}
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {/* Preview vs Edit Toggle */}
               {viewMode === 'preview' ? (
                 <button
                   type="button"
                   onClick={handleEnterEditMode}
-                  className="px-3.5 py-1.5 rounded-xl bg-teal-400/25 hover:bg-teal-400/35 border border-teal-300/40 text-teal-100 font-bold text-xs flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
-                  title="Edit Report text before printing"
+                  className="px-3 py-1.5 rounded-xl bg-teal-400/25 hover:bg-teal-400/35 border border-teal-300/40 text-teal-100 font-bold text-xs flex items-center gap-1.5 transition active:scale-95 cursor-pointer"
+                  title="Edit Report text before exporting"
                 >
                   <Edit3 className="w-3.5 h-3.5 text-amber-300" />
-                  <span>{reportLang === 'ml' ? 'എഡിറ്റ് (Edit)' : 'Edit Text'}</span>
+                  <span>{reportLang === 'ml' ? 'എഡിറ്റ്' : 'Edit'}</span>
                 </button>
               ) : (
                 <button
                   type="button"
                   onClick={() => setViewMode('preview')}
-                  className="px-3.5 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition active:scale-95 shadow-md cursor-pointer"
-                  title="Preview Formatted Document"
+                  className="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs flex items-center gap-1.5 transition active:scale-95 shadow-md cursor-pointer"
                 >
                   <Eye className="w-3.5 h-3.5" />
-                  <span>{reportLang === 'ml' ? 'പ്രിവ്യൂ (Preview)' : 'Preview A4'}</span>
+                  <span>{reportLang === 'ml' ? 'പ്രിവ്യൂ' : 'Preview'}</span>
                 </button>
               )}
 
-              {/* Reset Edits (if custom edits exist) */}
               {customEdits && (
                 <button
                   type="button"
                   onClick={handleResetToAuto}
                   className="px-2.5 py-1.5 rounded-xl bg-white/10 hover:bg-rose-500/30 border border-white/20 text-slate-200 hover:text-white font-semibold text-xs flex items-center gap-1 transition active:scale-95 cursor-pointer"
-                  title="Revert to live entered records"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span className="hidden sm:inline">{reportLang === 'ml' ? 'റീസെറ്റ്' : 'Reset'}</span>
                 </button>
               )}
 
-              {/* Download Standalone File */}
+              {/* Download Word (.doc) File */}
+              <button
+                type="button"
+                onClick={handleDownloadWordDoc}
+                className="px-3.5 py-1.5 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 cursor-pointer"
+                title="Download as Microsoft Word (.doc)"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Word (.doc)</span>
+              </button>
+
+              {/* Download HTML */}
               <button
                 type="button"
                 onClick={handleDownloadReportHtml}
@@ -852,10 +900,129 @@ export const OfficialMalayalamReportModal = ({
                 title="Print or Save as PDF"
               >
                 <Printer className="w-4 h-4 text-slate-950" />
-                <span>Print / Save PDF</span>
+                <span>Print / PDF</span>
               </button>
             </div>
           </div>
+
+          {/* Expandable Multi-Month, Multi-Wing & Multi-Section Picker */}
+          {showFiltersPanel && (
+            <div className="pt-2.5 border-t border-white/15 space-y-2.5 max-h-[210px] overflow-y-auto pr-1 text-xs">
+              {/* 1. Multi-select Months */}
+              <div className="space-y-1">
+                <div className="text-[11px] font-bold text-teal-200 flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-amber-300" />
+                  <span>{reportLang === 'ml' ? 'മാസങ്ങൾ തിരഞ്ഞെടുക്കുക (ഒന്നോ അതിലധികമോ)' : 'Report Months (select one or multiple)'}</span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {ACADEMIC_MONTHS.map((m) => {
+                    const active = selectedMonths.includes(m.value);
+                    return (
+                      <button
+                        key={m.value}
+                        type="button"
+                        onClick={() => toggleMonth(m.value)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                          active
+                            ? 'bg-amber-400 border-amber-300 text-slate-950'
+                            : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
+                        }`}
+                      >
+                        {m.value === 'all' ? (reportLang === 'ml' ? 'എല്ലാ മാസങ്ങളും' : 'All Months') : (reportLang === 'ml' ? m.labelMl : m.labelEn)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Multi-select College Academic Sections */}
+              {(academicSections || []).length > 0 && (
+                <div className="space-y-1">
+                  <div className="text-[11px] font-bold text-teal-200 flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-cyan-300" />
+                    <span>{reportLang === 'ml' ? 'വിഭാഗങ്ങൾ / സെക്ഷൻ (ഒന്നോ അതിലധികമോ)' : 'College Sections (multi-select)'}</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => toggleAcademicSection('all')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                        selectedAcademicSections.includes('all')
+                          ? 'bg-emerald-400 border-emerald-300 text-slate-950'
+                          : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
+                      }`}
+                    >
+                      All Sections
+                    </button>
+                    {academicSections.map((sec) => {
+                      const active = !selectedAcademicSections.includes('all') && selectedAcademicSections.includes(sec.id);
+                      return (
+                        <button
+                          key={sec.id}
+                          type="button"
+                          onClick={() => toggleAcademicSection(sec.id)}
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                            active
+                              ? 'bg-emerald-400 border-emerald-300 text-slate-950'
+                              : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
+                          }`}
+                        >
+                          {sec.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 3. Multi-select Wings / Report Sections */}
+              <div className="space-y-1">
+                <div className="text-[11px] font-bold text-teal-200 flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-cyan-300" />
+                  <span>
+                    {effectiveRestrictWingId
+                      ? 'Wing Scope (Locked to your wing)'
+                      : reportLang === 'ml'
+                        ? 'വിംഗുകൾ തിരഞ്ഞെടുക്കുക (ഒന്നോ അതിലധികമോ)'
+                        : 'Wings in Report (multi-select)'}
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {!effectiveRestrictWingId && !isConvener && (
+                    <button
+                      type="button"
+                      onClick={() => toggleWing('all')}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border cursor-pointer transition ${
+                        selectedWings.includes('all')
+                          ? 'bg-white text-[#0F2A4A] border-white'
+                          : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
+                      }`}
+                    >
+                      All Wings
+                    </button>
+                  )}
+                  {selectableWings.map((w) => {
+                    const active = !selectedWings.includes('all') && selectedWings.includes(w.id);
+                    return (
+                      <button
+                        key={w.id}
+                        type="button"
+                        disabled={Boolean(effectiveRestrictWingId)}
+                        onClick={() => toggleWing(w.id)}
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition ${
+                          active || effectiveRestrictWingId === w.id
+                            ? 'bg-white text-[#0F2A4A] border-white'
+                            : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
+                        } ${effectiveRestrictWingId ? 'cursor-default' : 'cursor-pointer'}`}
+                      >
+                        {w.shortName || w.name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* ========================================================= */}
@@ -1062,10 +1229,15 @@ export const OfficialMalayalamReportModal = ({
             </div>
           </div>
 
-          <div className="mt-5 text-center">
+          <div className="mt-5 text-center space-y-1">
             <h2 className="text-lg sm:text-xl font-bold tracking-wide text-slate-900 uppercase font-sans underline decoration-2 underline-offset-8">
               {reportData.title}
             </h2>
+            {reportData.sectionFilterLabel && (
+              <p className="text-xs font-semibold text-[#0E7C86] font-sans">
+                {reportData.sectionFilterLabel}
+              </p>
+            )}
           </div>
 
           {/* Basmala Calligraphy */}

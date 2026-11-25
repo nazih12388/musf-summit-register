@@ -432,7 +432,17 @@ All 14 screenshots (7 roles × 2 viewports: 390px mobile and 1280px desktop) cap
   - `node scripts/unit_logic_tests.mjs`: Passed (permissions matrix, `R-0001` sequential numbering, void exclusion math, project safety, strict rules invariants).
   - `npx.cmd oxlint` across 30 new/edited Step 1–5 source/script files: `0 warnings and 0 errors`; repo-scoped 46-file check (`Admin*`, `Wing*`, `Finance*`, `Student*`, `App.jsx`, `permissions`, `navigation`, `paymentsService`): `0 errors` (`169` pre-existing warnings in legacy Summit modals).
   - Headless Chrome CDP on `vite preview` (`390x844` & `1280x900`, light & dark across Login & `/dev/design-system` role shells): `0` runtime exceptions and `0` horizontal overflow.
-  - **Blocked / Not Executed**: Live `firebase emulators:exec` (`scripts/emulator_suite.mjs`) could not run because Java JDK (`java.exe`) is not installed on this machine; per project safety rule, untested strict `firestore.rules` and hosting deploy were held locally without deploying to live `musf-union-app`.
+  - **Blocked / Not Executed**: Live `firebase emulators:exec` (`scripts/emulator_suite.mjs`) could not run because Java JDK (`java.exe`) is not installed on this machine; per project safety rule, untested strict `firestore.rules` was held locally without deploying to live `musf-union-app`.
+
+### Follow-up Fix — Fine Arts Summit, Word/Multi-Month/Multi-Section Wing Reports & Treasurer Ledger Book
+- **Fine Arts Summit in Wing Programs**: Wired `<SummitRegisterModule />` into `src/components/wing/WingProgramsScreen.jsx` (`Wing programs | Fine Arts Summit` switch when viewing Fine Arts or Executive `All wings`) and updated role checks in `src/components/admin/SummitRegisterModule.jsx` for multi-wing and Executive access.
+- **Word (.doc) Export & Multi-Month / Multi-Section Wing Reports**:
+  - Added `downloadWordDocument` (`application/msword` with MS Word XML/Print View formatting, embedded MUSF emblem, bilingual English/Malayalam/Arabic layout, and signature tables) in `src/utils/printHelper.js`.
+  - Upgraded `src/components/reports/OfficialMalayalamReportModal.jsx` to support multi-month toggles (`selectedMonths`), multi-select College Academic Sections (`selectedAcademicSections`), multi-select Wings (`selectedWings` for Executive/Admin/multi-wing officials), and a **`Word (.doc)`** export button alongside HTML and Print/PDF.
+  - Wired `"Wing official report (Word / Print)"` into `src/components/wing/WingMeScreen.jsx` and `src/components/wing/WingWorkspace.jsx` for **all** wings.
+- **Treasurer Ledger Book (`UnionFundAccountBook`)**:
+  - Added the `Ledger book` tab inside `src/components/finance/FinanceConsole.jsx` (`initialTab` support) and added a direct `"Treasurer ledger book"` row in `src/components/wing/WingMeScreen.jsx`.
+  - Updated `isTreasurer` recognition in `src/components/fund/UnionFundAccountBook.jsx` for `positionId === 'treasurer'` and fixed `printHtmlDocument` object parameter formatting in `handlePrintDateRange`.
 
 ---
 

@@ -25,7 +25,7 @@ export const ProfileCard = ({
   const radius = 14;
   const circumference = 2 * Math.PI * radius;
 
-  const renderRing = (pct, color = '#0E7C86') => {
+  const renderRing = (pct, color = '#43868c4b') => {
     const strokeDashoffset = circumference - (Math.min(pct, 100) / 100) * circumference;
     return (
       <svg className="w-9 h-9 -rotate-90 transform" viewBox="0 0 36 36">

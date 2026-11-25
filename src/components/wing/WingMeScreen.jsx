@@ -7,7 +7,9 @@ import {
   LogOut,
   KeyRound,
   ArrowRightLeft,
-  Wallet
+  Wallet,
+  BookOpen,
+  FileText
 } from 'lucide-react';
 import { Hero, Card, ListRow, Tag, SectionHeader } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
@@ -23,7 +25,9 @@ export const WingMeScreen = ({
   isDark,
   setIsDark,
   showFinanceEntry = false,
+  showLedgerEntry = false,
   onOpenFinance,
+  onOpenOfficialReport,
   onSwitchRole,
   onLogout
 }) => {
@@ -85,7 +89,7 @@ export const WingMeScreen = ({
           </div>
         </Card>
 
-        {/* Finance / Treasurer Entry when permitted */}
+        {/* Finance / Treasurer Ledger Entry when permitted */}
         {showFinanceEntry && onOpenFinance && (
           <div className="space-y-2.5">
             <SectionHeader title={tr('Finance & payments', 'ധനകാര്യ വിഭാഗം')} />
@@ -95,7 +99,32 @@ export const WingMeScreen = ({
                 iconTone="teal"
                 title={tr('Union payments & receipts', 'പേയ്മെന്റുകളും രസീതുകളും')}
                 subtitle={tr('Collect fees, issue receipts & export reports', 'ഫീസ് ശേഖരണവും റിപ്പോർട്ടുകളും')}
-                onClick={onOpenFinance}
+                onClick={() => onOpenFinance('payments')}
+              />
+              {showLedgerEntry && (
+                <ListRow
+                  icon={BookOpen}
+                  iconTone="amber"
+                  title={tr('Treasurer ledger book', 'ട്രഷറർ ലെഡ്ജർ ബുക്ക്')}
+                  subtitle={tr('Opening balance, income, expenses & running balance', 'വരവ്, ചെലവ്, ബാക്കി തുക')}
+                  onClick={() => onOpenFinance('ledger')}
+                />
+              )}
+            </Card>
+          </div>
+        )}
+
+        {/* Wing Official Reports (Word & Print across ALL wings) */}
+        {onOpenOfficialReport && (
+          <div className="space-y-2.5">
+            <SectionHeader title={tr('Reports & exports', 'റിപ്പോർട്ടുകൾ')} />
+            <Card noPadding divided>
+              <ListRow
+                icon={FileText}
+                iconTone="teal"
+                title={tr('Wing official report (Word / Print)', 'വിംഗ് റിപ്പോർട്ട് (Word / Print)')}
+                subtitle={tr('Multi-month & section filter • Download Word (.doc) or Print', 'മാസവും സെക്ഷനും തിരഞ്ഞെടുക്കാം')}
+                onClick={onOpenOfficialReport}
               />
             </Card>
           </div>

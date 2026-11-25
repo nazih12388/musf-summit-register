@@ -6,8 +6,10 @@ import {
   ListRow,
   Tag,
   Sheet,
-  EmptyState
+  EmptyState,
+  SegmentedControl
 } from '@/components/ui';
+import { SummitRegisterModule } from '../admin/SummitRegisterModule';
 import { useLanguage } from '../../context/LanguageContext';
 
 function formatDateBadge(dateStr) {
@@ -26,12 +28,14 @@ export const WingProgramsScreen = ({
   selectedWingId = 'all',
   canManagePrograms = false,
   canToggleSpot = false,
+  canAccessSummit = false,
   actorName = 'Official',
   wingSwitcher = null,
   onSelectProgram,
   onAddProgram
 }) => {
   const { tr } = useLanguage();
+  const [programMode, setProgramMode] = useState('wing'); // 'wing' | 'summit'
   const [filter, setFilter] = useState('all'); // 'all' | 'upcoming' | 'today' | 'completed'
   const [search, setSearch] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);
@@ -126,15 +130,21 @@ export const WingProgramsScreen = ({
     }
   };
 
+  const effectiveMode = canAccessSummit ? programMode : 'wing';
+
   return (
     <div className="space-y-6 pb-8 select-none">
       <Hero
         variant="inner"
         hasOverlap={false}
         title={tr('Programs', 'പരിപാടികൾ')}
-        subtitle={tr('Manage events, spot entries, attendance & results', 'പരിപാടികളും ഹാജരും ഫലങ്ങളും')}
+        subtitle={
+          effectiveMode === 'summit'
+            ? tr('Fine Arts Summit register, judging & house standings', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ് രജിസ്റ്റർ')
+            : tr('Manage events, spot entries, attendance & results', 'പരിപാടികളും ഹാജരും ഫലങ്ങളും')
+        }
         action={
-          canManagePrograms ? (
+          canManagePrograms && effectiveMode === 'wing' ? (
             <button
               type="button"
               onClick={openAddSheet}
@@ -150,6 +160,22 @@ export const WingProgramsScreen = ({
       <div className="px-4 sm:px-6 space-y-5">
         {wingSwitcher}
 
+        {canAccessSummit && (
+          <SegmentedControl
+            layoutIdPrefix="wingProgramsModeSeg"
+            value={effectiveMode}
+            onChange={setProgramMode}
+            options={[
+              { id: 'wing', label: tr('Wing programs', 'വിംഗ് പരിപാടികൾ'), count: filteredPrograms.length },
+              { id: 'summit', label: tr('Fine Arts Summit', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ്') }
+            ]}
+          />
+        )}
+
+        {effectiveMode === 'summit' ? (
+          <SummitRegisterModule />
+        ) : (
+          <>
         {/* Search & Filters */}
         <div className="space-y-2.5">
           <div className="relative">
@@ -223,6 +249,8 @@ export const WingProgramsScreen = ({
               );
             })}
           </Card>
+        )}
+          </>
         )}
       </div>
 

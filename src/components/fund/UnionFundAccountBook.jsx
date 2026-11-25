@@ -71,7 +71,7 @@ export const ACADEMIC_MONTHS = [
   'March 2027'
 ];
 
-export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
+export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscriptionModal }) => {
   const { currentUser } = useAuth();
   const { tr } = useLanguage();
   const {
@@ -92,6 +92,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
   // Identify designated Treasurer official
   const designatedTreasurerOfficial = useMemo(() => {
     return (unionOfficials || []).find(o =>
+      o.positionId === 'treasurer' ||
       o.designation?.toLowerCase().includes('treasurer') ||
       o.role === 'treasurer' ||
       o.username?.toLowerCase() === 'treasurer'
@@ -105,14 +106,20 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
   const isTreasurer = useMemo(() => {
     if (!currentUser) return false;
     if (currentUser.role === 'admin') return false;
-    if (currentUser.role === 'executive') {
-      const isDesignationTreasurer = currentUser.designation?.toLowerCase().includes('treasurer');
-      const isUsernameTreasurer = currentUser.username?.toLowerCase() === 'treasurer';
-      const isMatchOfficial = designatedTreasurerOfficial && (
-        designatedTreasurerOfficial.studentId === currentUser.id ||
-        designatedTreasurerOfficial.username?.toLowerCase() === currentUser.username?.toLowerCase()
-      );
-      return Boolean(isDesignationTreasurer || isUsernameTreasurer || isMatchOfficial);
+    const isPosTreasurer = currentUser.positionId === 'treasurer';
+    const isDesignationTreasurer = currentUser.designation?.toLowerCase().includes('treasurer');
+    const isUsernameTreasurer = currentUser.username?.toLowerCase() === 'treasurer';
+    const isMatchOfficial = designatedTreasurerOfficial && (
+      designatedTreasurerOfficial.studentId === currentUser.id ||
+      designatedTreasurerOfficial.id === currentUser.id ||
+      designatedTreasurerOfficial.username?.toLowerCase() === currentUser.username?.toLowerCase()
+    );
+    if (
+      currentUser.role === 'executive' ||
+      currentUser.role === 'convener' ||
+      isPosTreasurer
+    ) {
+      return Boolean(isPosTreasurer || isDesignationTreasurer || isUsernameTreasurer || isMatchOfficial);
     }
     return false;
   }, [currentUser, designatedTreasurerOfficial]);
@@ -513,7 +520,10 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal }) => {
       </div>
     `;
 
-    printHtmlDocument(htmlDoc, `MUSF-Statement-${sDate}-to-${eDate}`);
+    printHtmlDocument({
+      title: `MUSF-Statement-${sDate}-to-${eDate}`,
+      contentHtml: htmlDoc
+    });
     setIsPrintRangeModalOpen(false);
   };
 

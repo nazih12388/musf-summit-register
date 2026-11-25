@@ -114,9 +114,22 @@ function runSecurityAndProjectSafetyTests() {
 
   const authCtx = readFileSync('src/context/AuthContext.jsx', 'utf8');
   assert.ok(authCtx.includes('isEmulatorMode ? INITIAL_STUDENTS : []'), 'Production students array starts empty');
+
+  const printHelper = readFileSync('src/utils/printHelper.js', 'utf8');
+  assert.ok(printHelper.includes('export const downloadWordDocument'), 'Word .doc export helper exported');
+  assert.ok(printHelper.includes('urn:schemas-microsoft-com:office:word'), 'MS Word MSO namespace present');
+
+  const wingProg = readFileSync('src/components/wing/WingProgramsScreen.jsx', 'utf8');
+  assert.ok(wingProg.includes('SummitRegisterModule'), 'Fine Arts Summit wired into WingProgramsScreen');
+
+  const finance = readFileSync('src/components/finance/FinanceConsole.jsx', 'utf8');
+  assert.ok(finance.includes('UnionFundAccountBook'), 'Treasurer Ledger Book wired into FinanceConsole');
+
+  const wingWs = readFileSync('src/components/wing/WingWorkspace.jsx', 'utf8');
+  assert.ok(wingWs.includes('OfficialMalayalamReportModal'), 'All-wings Official Report modal wired into WingWorkspace');
 }
 
 runPermissionsTests();
 runPaymentsTests();
 runSecurityAndProjectSafetyTests();
-console.log('PASS: All unit logic & static safety assertions passed (permissions, receipts/void math, projectId, strict rules invariants).');
+console.log('PASS: All unit logic & static safety assertions passed (permissions, receipts/void math, projectId, strict rules invariants, Word/Summit/Ledger wiring).');

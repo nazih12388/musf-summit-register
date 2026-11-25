@@ -16,6 +16,7 @@ import { WingResultsScreen } from './WingResultsScreen';
 import { WingMeScreen } from './WingMeScreen';
 import { FinanceConsole } from '../finance/FinanceConsole';
 import { NoticesScreen } from '../student/screens/NoticesScreen';
+import { OfficialMalayalamReportModal } from '../reports/OfficialMalayalamReportModal';
 
 export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, setIsDark }) => {
   const { currentUser, logout, switchRole } = useAuth();
@@ -69,7 +70,9 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   const [selectedWingId, setSelectedWingId] = useState(() =>
     isExecutive ? 'all' : availableSwitchWings[0]?.id || 'all'
   );
-  const [internalTab, setInternalTab] = useState('home'); // home | my_wing | programs | results | me | notices
+  const [internalTab, setInternalTab] = useState('home'); // home | my_wing | programs | results | me | notices | finance
+  const [financeInitialTab, setFinanceInitialTab] = useState('payments');
+  const [reportModalOpen, setReportModalOpen] = useState(false);
   const [myWingSegment, setMyWingSegment] = useState('members');
   const [detailProgramId, setDetailProgramId] = useState(null);
   const [detailInitialTab, setDetailInitialTab] = useState('entries');
@@ -173,10 +176,19 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     isTreasurerUser(currentUser, unionOfficials) ||
     hasPermission(currentUser, 'viewPayments', permOpts) ||
     hasPermission(currentUser, 'recordPayments', permOpts);
+  const showLedgerBook =
+    isTreasurerUser(currentUser, unionOfficials) ||
+    hasPermission(currentUser, 'viewPayments', { settings, unionOfficials }) === true ||
+    hasPermission(currentUser, 'viewPayments', permOpts);
+  const canAccessSummit =
+    isExecutive ||
+    effectiveSelectedWingId === 'fine_arts' ||
+    (effectiveSelectedWingId === 'all' && assignedWingIds.includes('fine_arts'));
 
   const handleOpenTab = (tabId, opts = {}) => {
     setDetailProgramId(null);
     if (opts.segment) setMyWingSegment(opts.segment);
+    if (opts.financeTab) setFinanceInitialTab(opts.financeTab);
     setInternalTab(tabId);
     if (typeof setActiveTab === 'function') setActiveTab(tabId);
   };
@@ -233,7 +245,13 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
 
   const renderScreen = () => {
     if (internalTab === 'finance') {
-      return <FinanceConsole onBack={() => handleOpenTab('me')} />;
+      return (
+        <FinanceConsole
+          key={`finance_${financeInitialTab}`}
+          initialTab={financeInitialTab}
+          onBack={() => handleOpenTab('me')}
+        />
+      );
     }
 
     if (internalTab === 'notices') {
@@ -322,6 +340,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             selectedWingId={effectiveSelectedWingId}
             canManagePrograms={canAddProgram}
             canToggleSpot={canToggleSpot}
+            canAccessSummit={canAccessSummit}
             actorName={actorName}
             wingSwitcher={wingSwitcher}
             onSelectProgram={handleOpenProgramDetail}
@@ -353,7 +372,11 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             isDark={isDark}
             setIsDark={setIsDark}
             showFinanceEntry={showFinance}
-            onOpenFinance={() => handleOpenTab('finance')}
+            showLedgerEntry={showLedgerBook}
+            onOpenFinance={(fTab = 'payments') =>
+              handleOpenTab('finance', { financeTab: fTab })
+            }
+            onOpenOfficialReport={() => setReportModalOpen(true)}
             onSwitchRole={switchRole}
             onLogout={logout}
           />
@@ -386,21 +409,43 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   };
 
   return (
-    <AppShell
-      role={roleKey}
-      activeTab={
-        internalTab === 'notices'
-          ? 'home'
-          : internalTab === 'finance'
-            ? 'me'
-            : internalTab
-      }
-      onTabChange={(id) => handleOpenTab(id)}
-      badges={badges}
-      appTitle="MUSF Union"
-    >
-      {renderScreen()}
-    </AppShell>
+    <>
+      <AppShell
+        role={roleKey}
+        activeTab={
+          internalTab === 'notices'
+            ? 'home'
+            : internalTab === 'finance'
+              ? 'me'
+              : internalTab
+        }
+        onTabChange={(id) => handleOpenTab(id)}
+        badges={badges}
+        appTitle="MUSF Union"
+      >
+        {renderScreen()}
+      </AppShell>
+
+      <OfficialMalayalamReportModal
+        isOpen={reportModalOpen}
+        onClose={() => setReportModalOpen(false)}
+        defaultWingId={
+          effectiveSelectedWingId !== 'all'
+            ? effectiveSelectedWingId
+            : isExecutive
+              ? 'all'
+              : availableSwitchWings[0]?.id || 'all'
+        }
+        restrictToWingId={
+          !isExecutive && availableSwitchWings.length === 1
+            ? availableSwitchWings[0].id
+            : null
+        }
+        allowedWingIds={
+          isExecutive ? null : availableSwitchWings.map((w) => w.id)
+        }
+      />
+    </>
   );
 };
 

@@ -26,8 +26,10 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import {
   getEffectivePermissions,
-  getUserWingIds
+  getUserWingIds,
+  isTreasurerUser
 } from '../../config/permissions';
+import { UnionFundAccountBook } from '../fund/UnionFundAccountBook';
 import {
   downloadPaymentReceiptPdf,
   shareReceiptToWhatsApp,
@@ -35,7 +37,11 @@ import {
   exportTableToPdf
 } from '../../services/paymentsService';
 
-export const FinanceConsole = ({ embedded = false, onBack = null }) => {
+export const FinanceConsole = ({
+  embedded = false,
+  onBack = null,
+  initialTab = 'payments'
+}) => {
   const { currentUser } = useAuth();
   const {
     payments = [],
@@ -112,7 +118,7 @@ export const FinanceConsole = ({ embedded = false, onBack = null }) => {
     [pendingDuesList]
   );
 
-  const [tab, setTab] = useState('payments'); // payments | bulk | dues | reports
+  const [tab, setTab] = useState(initialTab); // payments | bulk | dues | ledger | reports
   const [toast, setToast] = useState('');
   const [errToast, setErrToast] = useState('');
 
@@ -386,10 +392,17 @@ export const FinanceConsole = ({ embedded = false, onBack = null }) => {
     });
   }, [scopedDues, dueStatusFilter, dueFeeFilter]);
 
+  const canSeeLedgerBook =
+    currentUser?.role === 'admin' ||
+    isTreasurerUser(currentUser, unionOfficials) ||
+    perms.viewPayments === true ||
+    perms.viewPayments === 'all';
+
   const tabOptions = [
     { id: 'payments', label: 'Payments', count: scopedPayments.length },
     ...(canRecord ? [{ id: 'bulk', label: 'Bulk record' }] : []),
     { id: 'dues', label: 'Fees & dues', count: pendingDuesList.length },
+    ...(canSeeLedgerBook ? [{ id: 'ledger', label: 'Ledger book' }] : []),
     { id: 'reports', label: 'Reports' }
   ];
 
@@ -526,7 +539,7 @@ export const FinanceConsole = ({ embedded = false, onBack = null }) => {
           options={tabOptions}
         />
 
-        {canRecord && (
+        {canRecord && tab !== 'ledger' && (
           <button
             type="button"
             onClick={() => {
@@ -546,6 +559,11 @@ export const FinanceConsole = ({ embedded = false, onBack = null }) => {
           </button>
         )}
       </div>
+
+      {/* TAB: LEDGER BOOK (TREASURER ACCOUNT BOOK) */}
+      {tab === 'ledger' && canSeeLedgerBook && (
+        <UnionFundAccountBook />
+      )}
 
       {/* TAB 1: PAYMENTS TABLE */}
       {tab === 'payments' && (
