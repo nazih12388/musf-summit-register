@@ -131,8 +131,8 @@ export const AppProvider = ({ children }) => {
   const [banners, setBanners] = useState([]);
   const [sportsGroups, setSportsGroups] = useState([]);
   const [sportsFixtures, setSportsFixtures] = useState([]);
-  const [accountBook, setAccountBook] = useState(isEmulatorMode ? INITIAL_ACCOUNT_BOOK : []);
-  const [subscriptions, setSubscriptions] = useState(isEmulatorMode ? INITIAL_SUBSCRIPTIONS : []);
+  const [accountBook, setAccountBook] = useState([]);
+  const [subscriptions, setSubscriptions] = useState([]);
   const [fees, setFees] = useState([]);
   const [dues, setDues] = useState([]);
   const [payments, setPayments] = useState([]);
@@ -446,8 +446,24 @@ export const AppProvider = ({ children }) => {
     bindCollection(COLLECTIONS.SPORTS_GROUPS, setSportsGroups);
     bindCollection(COLLECTIONS.SPORTS_FIXTURES, setSportsFixtures);
     bindCollection(COLLECTIONS.BANNERS, setBanners);
-    bindCollection(COLLECTIONS.ACCOUNT_BOOK, setAccountBook, INITIAL_ACCOUNT_BOOK);
-    bindCollection(COLLECTIONS.SUBSCRIPTIONS, setSubscriptions, INITIAL_SUBSCRIPTIONS);
+    bindCollection(COLLECTIONS.ACCOUNT_BOOK, setAccountBook, [], (docs) => {
+      return (docs || []).filter(item => {
+        if (!item) return false;
+        // Purge legacy mock demo account entries
+        if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7'].includes(item.id)) return false;
+        if (item.id?.startsWith('demo_') || item.isDemo) return false;
+        return true;
+      });
+    });
+    bindCollection(COLLECTIONS.SUBSCRIPTIONS, setSubscriptions, [], (docs) => {
+      return (docs || []).filter(sub => {
+        if (!sub) return false;
+        // Purge legacy mock demo subscription receipts
+        if (['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(sub.id)) return false;
+        if (sub.id?.startsWith('demo_') || sub.isDemo) return false;
+        return true;
+      });
+    });
     bindCollection(COLLECTIONS.ENTRIES, setEntries);
     bindCollection(COLLECTIONS.MARKS, setMarks);
     bindCollection(COLLECTIONS.ATTENDANCE, setAttendance);

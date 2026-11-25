@@ -148,11 +148,49 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     currentUser?.role === 'admin' ||
     currentUser?.role === 'executive';
 
-  // Configurable Opening Balance: Supports exact 0, preserves custom set values, no demo 25k in production
+  // Configurable Opening Balance: Supports exact 0, preserves custom set values, no demo 25k fallback
   const openingBalance =
     settings?.fundOpeningBalance !== undefined && settings?.fundOpeningBalance !== null
       ? Number(settings.fundOpeningBalance)
-      : (isEmulatorMode ? 25000 : 0);
+      : 0;
+
+  // Clean, production-safe ledger transactions with zero demo mock entries
+  const cleanAccountBook = useMemo(() => {
+    return (accountBook || []).filter(item => {
+      if (!item) return false;
+      if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7'].includes(item.id)) return false;
+      if (item.id?.startsWith('demo_') || item.isDemo) return false;
+      return true;
+    });
+  }, [accountBook]);
+
+  // Clean, production-safe student subscriptions with zero demo mock receipts
+  const cleanSubscriptions = useMemo(() => {
+    return (subscriptions || []).filter(sub => {
+      if (!sub) return false;
+      if (['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(sub.id)) return false;
+      if (sub.id?.startsWith('demo_') || sub.isDemo) return false;
+      return true;
+    });
+  }, [subscriptions]);
+
+  // Automatic one-time background purge of any legacy demo transactions or subscriptions from Firestore
+  React.useEffect(() => {
+    const demoTxnIds = ['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7'];
+    const demoSubIds = ['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'];
+
+    demoTxnIds.forEach((id) => {
+      if ((accountBook || []).some((t) => t.id === id)) {
+        try { deleteAccountBookTransaction(id, 'purge_demo'); } catch (_) {}
+      }
+    });
+
+    demoSubIds.forEach((id) => {
+      if ((subscriptions || []).some((s) => s.id === id)) {
+        try { deleteSubscriptionReceipt(id, 'purge_demo'); } catch (_) {}
+      }
+    });
+  }, [accountBook, subscriptions, deleteAccountBookTransaction, deleteSubscriptionReceipt]);
 
   // View mode: 'LEDGER' (All Account Book Txns) | 'SUBSCRIPTIONS' (Student Subscriptions)
   const {
@@ -250,7 +288,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   // Calculations for selected student (Annual target ₹1,000)
   const studentSubStats = useMemo(() => {
     if (!selectedSubStudent) return { totalPaid: 0, balanceDue: 1000, receipts: [] };
-    const studentReceipts = (subscriptions || []).filter(r =>
+    const studentReceipts = (cleanSubscriptions || []).filter(r =>
       r.studentId === selectedSubStudent.id ||
       r.studentCic === selectedSubStudent.cicNo
     );
@@ -258,7 +296,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     const targetAnnual = 1000; // Required ₹1,000 per year
     const balanceDue = Math.max(0, targetAnnual - totalPaid);
     return { totalPaid, balanceDue, receipts: studentReceipts };
-  }, [selectedSubStudent, subscriptions]);
+  }, [selectedSubStudent, cleanSubscriptions]);
 
   const acctClassesMap = useMemo(
     () => Object.fromEntries((acctClasses || []).map((c) => [c.id, c])),
@@ -277,7 +315,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     const totalTarget = totalStudents * targetPerStudent;
 
     const paidByStudent = {};
-    (subscriptions || []).forEach(sub => {
+    (cleanSubscriptions || []).forEach(sub => {
       const sid = sub.studentId || sub.studentCic;
       if (sid) {
         paidByStudent[sid] = (paidByStudent[sid] || 0) + Number(sub.amount || 0);
@@ -301,7 +339,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       }
     });
 
-    const extraCollected = (subscriptions || []).reduce((acc, sub) => acc + Number(sub.amount || 0), 0);
+    const extraCollected = (cleanSubscriptions || []).reduce((acc, sub) => acc + Number(sub.amount || 0), 0);
     const overallCollected = Math.max(totalCollected, extraCollected);
     const balancePending = Math.max(0, totalTarget - overallCollected);
     const percentage = totalTarget > 0 ? Math.min(100, Math.round((overallCollected / totalTarget) * 100)) : 0;
@@ -317,14 +355,14 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       zeroCount,
       percentage
     };
-  }, [students, subscriptions]);
+  }, [students, cleanSubscriptions]);
 
   const studentSubSummaryMap = useMemo(() => {
     const map = {};
     (students || []).forEach(s => {
       map[s.id] = { totalPaid: 0, receipts: [] };
     });
-    (subscriptions || []).forEach(sub => {
+    (cleanSubscriptions || []).forEach(sub => {
       const sid = sub.studentId;
       const scic = sub.studentCic;
       const matched = students.find(s => s.id === sid || (scic && s.cicNo && String(s.cicNo).toLowerCase() === String(scic).toLowerCase()));
@@ -336,7 +374,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       map[key].receipts.push(sub);
     });
     return map;
-  }, [students, subscriptions]);
+  }, [students, cleanSubscriptions]);
 
   const availableClassesList = useMemo(() => {
     const list = [...(acctClasses || [])];
@@ -389,10 +427,10 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     issuedReceipts
   } = useMemo(() => {
     const accountData = buildUnifiedUnionAccount({
-      accountBook,
+      accountBook: cleanAccountBook,
       payments: acctPayments,
       dues: acctDues,
-      subscriptions,
+      subscriptions: cleanSubscriptions,
       students,
       wings: acctWings,
       classesMap: acctClassesMap,
@@ -419,10 +457,10 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       issuedReceipts: accountData.issuedReceipts
     };
   }, [
-    accountBook,
+    cleanAccountBook,
     acctPayments,
     acctDues,
-    subscriptions,
+    cleanSubscriptions,
     students,
     acctWings,
     acctClassesMap,
