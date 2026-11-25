@@ -15,7 +15,8 @@ import {
   Plus,
   Trash2,
   RotateCcw,
-  FileText
+  FileText,
+  BookOpen
 } from 'lucide-react';
 import {
   Hero,
@@ -37,6 +38,7 @@ import {
   PERMISSION_DEFINITIONS
 } from '../../config/permissions';
 import { FinanceConsole } from '../finance/FinanceConsole';
+import { UnionFundAccountBook } from '../fund/UnionFundAccountBook';
 import { AttendanceAndSpotReport } from '../wing/AttendanceAndSpotReport';
 import { NoticesManagement } from './NoticesManagement';
 import { BannerSlideManagerModal } from '../common/BannerSlideManagerModal';
@@ -128,6 +130,24 @@ export const AdminMoreScreen = ({
       localStorage.setItem('musf_theme', 'light');
     }
   };
+
+  // Subview: Union Account Book & Statement
+  if (subView === 'account' || subView === 'ledger') {
+    return (
+      <div className="space-y-6 pb-8 select-none">
+        <Hero
+          variant="inner"
+          hasOverlap={false}
+          title={tr('Union Treasury & Account Book', 'യൂണിയൻ അക്കൗണ്ട് ബുക്ക്')}
+          subtitle={tr('Opening balance, student fees, receipts, running ledger & statements', 'വരവ്-ചെലവ് ലെഡ്ജറും ഔദ്യോഗിക സ്റ്റേറ്റ്‌മെന്റും')}
+          onBack={() => setSubView(null)}
+        />
+        <div className="px-4 sm:px-6">
+          <UnionFundAccountBook />
+        </div>
+      </div>
+    );
+  }
 
   // Subview: Finance
   if (subView === 'finance') {
@@ -665,9 +685,16 @@ export const AdminMoreScreen = ({
           <SectionHeader title={tr('Operations', 'പ്രവർത്തനങ്ങൾ')} />
           <Card noPadding divided>
             <ListRow
+              icon={BookOpen}
+              iconTone="amber"
+              title={tr('Union Account Statement & Ledger', 'യൂണിയൻ അക്കൗണ്ട് ബുക്ക് & സ്റ്റേറ്റ്‌മെന്റ്')}
+              subtitle={tr('Opening balance, student incomes, receipts, balance pending & statements', 'ഔദ്യോഗിക അക്കൗണ്ട് സ്റ്റേറ്റ്‌മെന്റ്, ലെഡ്ജർ, ബാക്കി തുക')}
+              onClick={() => setSubView('account')}
+            />
+            <ListRow
               icon={Wallet}
               iconTone="teal"
-              title={tr('Finance', 'ധനകാര്യം')}
+              title={tr('Finance & payments desk', 'ധനകാര്യം & രസീതുകൾ')}
               subtitle={tr('Payments, sequential receipts (R-0001), dues & closings', 'വരവും രസീതുകളും')}
               onClick={() => setSubView('finance')}
             />

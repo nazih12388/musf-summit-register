@@ -89,26 +89,24 @@ export const WingMeScreen = ({
         </Card>
 
         {/* Finance / Treasurer Ledger Entry when permitted */}
-        {showFinanceEntry && onOpenFinance && (
+        {(showFinanceEntry || showLedgerEntry) && onOpenFinance && (
           <div className="space-y-2.5">
-            <SectionHeader title={tr('Finance & payments', 'ധനകാര്യ വിഭാഗം')} />
+            <SectionHeader title={tr('Finance & treasury accounts', 'ധനകാര്യ അക്കൗണ്ടുകൾ')} />
             <Card noPadding divided>
+              <ListRow
+                icon={BookOpen}
+                iconTone="amber"
+                title={tr('Union Account Statement & Ledger', 'യൂണിയൻ അക്കൗണ്ട് ബുക്ക് & സ്റ്റേറ്റ്‌മെന്റ്')}
+                subtitle={tr('Opening balance, student fee incomes, receipts, balance pending & statements', 'വരവ്, ചെലവ്, ബാക്കി തുക, ഔദ്യോഗിക സ്റ്റേറ്റ്‌മെന്റ്')}
+                onClick={() => onOpenFinance('ledger')}
+              />
               <ListRow
                 icon={Wallet}
                 iconTone="teal"
-                title={tr('Union payments & receipts', 'പേയ്മെന്റുകളും രസീതുകളും')}
+                title={tr('Union payments & receipts desk', 'പേയ്മെന്റുകളും രസീതുകളും')}
                 subtitle={tr('Collect fees, issue receipts & export reports', 'ഫീസ് ശേഖരണവും റിപ്പോർട്ടുകളും')}
                 onClick={() => onOpenFinance('payments')}
               />
-              {showLedgerEntry && (
-                <ListRow
-                  icon={BookOpen}
-                  iconTone="amber"
-                  title={tr('Treasurer ledger book', 'ട്രഷറർ ലെഡ്ജർ ബുക്ക്')}
-                  subtitle={tr('Opening balance, income, expenses & running balance', 'വരവ്, ചെലവ്, ബാക്കി തുക')}
-                  onClick={() => onOpenFinance('ledger')}
-                />
-              )}
             </Card>
           </div>
         )}

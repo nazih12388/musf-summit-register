@@ -248,9 +248,9 @@ export const AdminHomeScreen = ({
               </span>
             </Card>
 
-            <Card onClick={() => onNavigateTab('more', { sub: 'finance' })}>
+            <Card onClick={() => onNavigateTab('more', { sub: 'account' })}>
               <span className="text-xs text-slate-500 dark:text-slate-400 block">
-                {tr('Collected this month', 'ഈ മാസത്തെ വരവ്')}
+                {tr('Collected this month (Account)', 'ഈ മാസത്തെ വരവ് (അക്കൗണ്ട്)')}
               </span>
               <span className="text-2xl font-medium text-[#0E7C86] dark:text-teal-300 tabular-nums mt-1 block">
                 ₹{collectedThisMonth.toLocaleString('en-IN')}

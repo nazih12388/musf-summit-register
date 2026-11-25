@@ -77,7 +77,7 @@ export const SpotRegistrationSheet = ({
   const allowedSections = Array.isArray(program?.allowedSections) ? program.allowedSections : [];
   const isCompletedOrLocked = program?.status === 'completed' || program?.status === 'locked';
   const onlineOpen = program?.isRegistrationOpen !== false && !isCompletedOrLocked;
-  const spotDeskReady = !isCompletedOrLocked && (Boolean(program?.spotRegistrationOpen) || Boolean(canToggleSpot));
+  const spotDeskReady = !isCompletedOrLocked;
 
   const matches = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -132,25 +132,10 @@ export const SpotRegistrationSheet = ({
             <Tag variant={onlineOpen ? 'teal' : 'grey'}>
               {onlineOpen ? 'Online reg: Open' : 'Online reg: Closed (students)'}
             </Tag>
-            <Tag variant={spotDeskReady ? 'success' : 'danger'}>
-              {isCompletedOrLocked
-                ? 'Spot: Locked'
-                : program?.spotRegistrationOpen
-                  ? 'Spot desk: Open'
-                  : canToggleSpot
-                    ? 'Spot desk: Ready'
-                    : 'Spot desk: Off'}
+            <Tag variant={isCompletedOrLocked ? 'danger' : 'success'}>
+              {isCompletedOrLocked ? 'Spot desk: Locked' : 'Spot desk: Ready'}
             </Tag>
           </div>
-          {!isCompletedOrLocked && !program?.spotRegistrationOpen && canToggleSpot && onToggleSpot && (
-            <button
-              type="button"
-              onClick={() => onToggleSpot(program.id, true, actorName)}
-              className="text-xs font-medium text-[#0E7C86] hover:underline cursor-pointer"
-            >
-              Keep spot open
-            </button>
-          )}
         </div>
 
         {/* Inline Toast & Error */}
@@ -294,8 +279,8 @@ export const SpotRegistrationSheet = ({
                       </Tag>
                     ) : sectionBlocked ? (
                       <Tag variant="grey">Section blocked</Tag>
-                    ) : !spotDeskReady ? (
-                      <Tag variant="grey">{isCompletedOrLocked ? 'Completed' : 'Spot closed'}</Tag>
+                    ) : isCompletedOrLocked ? (
+                      <Tag variant="grey">Completed</Tag>
                     ) : (
                       <button
                         type="button"

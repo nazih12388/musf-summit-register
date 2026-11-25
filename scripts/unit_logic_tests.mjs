@@ -199,14 +199,9 @@ function runSpotRegistrationAndAccountTests() {
     spotRegistrationOpen: false
   };
   assert.equal(canStudentSelfRegister(closedOnlineProg).ok, false, 'Student self-registration blocked when online registration is closed');
-  assert.equal(
-    canOfficialSpotRegister(closedOnlineProg, { autoEnableSpot: false }).ok,
-    false,
-    'Direct spot entry warns if spot switch is off and autoEnableSpot is false'
-  );
-  const autoRes = canOfficialSpotRegister(closedOnlineProg, { autoEnableSpot: true });
+  const autoRes = canOfficialSpotRegister(closedOnlineProg);
   assert.equal(autoRes.ok, true, 'Official with spot permission can spot register even when online student reg is closed');
-  assert.equal(autoRes.shouldEnableSpot, true, 'Flags spot switch for opening when auto-enabled');
+  assert.equal(autoRes.shouldEnableSpot, true, 'Flags spot switch for opening when spot was not yet open');
 
   const closedOnlineSpotOpenProg = { ...closedOnlineProg, spotRegistrationOpen: true };
   assert.equal(canStudentSelfRegister(closedOnlineSpotOpenProg).ok, false, 'Students remain closed when only spot desk is open');

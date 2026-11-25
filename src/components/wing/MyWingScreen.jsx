@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2, Image as ImageIcon } from 'lucide-react';
+import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2, FileText, Image as ImageIcon } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -11,6 +11,7 @@ import {
   Sheet,
   EmptyState
 } from '@/components/ui';
+import { WingMinutesSection } from './WingMinutesSection';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -29,12 +30,16 @@ export const MyWingScreen = ({
   canManageRequests = false,
   canPostNotice = false,
   canEditMembers = false,
+  canManageMinutes = false,
   actorName = 'Official',
   onApproveJoinRequest,
   onDeclineJoinRequest,
   onAddWingMember,
   onRemoveWingMember,
   onAddNotice,
+  onAddProgram,
+  onUpdateProgram,
+  onDeleteProgram,
   onOpenBannerManager
 }) => {
   const { tr } = useLanguage();
@@ -147,6 +152,15 @@ export const MyWingScreen = ({
       .slice(0, 25);
   }, [students, wings, addTargetWingId, selectedWingId, visibleWings, memberSearch]);
 
+  const [minutesCreateNonce, setMinutesCreateNonce] = useState(0);
+  const minutesCount = useMemo(
+    () =>
+      (wingPrograms || []).filter(
+        (p) => p.type === 'meeting' && (selectedWingId === 'all' || p.wingId === selectedWingId)
+      ).length,
+    [wingPrograms, selectedWingId]
+  );
+
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
 
   return (
@@ -155,7 +169,7 @@ export const MyWingScreen = ({
         variant="inner"
         hasOverlap={false}
         title={currentWingObj ? currentWingObj.name : tr('Union Wings', 'യൂണിയൻ വിംഗുകൾ')}
-        subtitle={tr('Members, join requests, wing notices & attendance rate', 'വിംഗ് അംഗങ്ങളും അപേക്ഷകളും')}
+        subtitle={tr('Members, minutes, join requests & wing notices', 'വിംഗ് അംഗങ്ങളും മിനിറ്റ്സും അപേക്ഷകളും')}
         action={
           activeSegment === 'notices' && canPostNotice ? (
             <button
@@ -165,6 +179,15 @@ export const MyWingScreen = ({
             >
               <Plus className="w-4 h-4" />
               <span>{tr('Post notice', 'അറിയിപ്പ്')}</span>
+            </button>
+          ) : activeSegment === 'minutes' && canManageMinutes ? (
+            <button
+              type="button"
+              onClick={() => setMinutesCreateNonce((n) => n + 1)}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <FileText className="w-4 h-4" />
+              <span>{tr('Record', 'ചേർക്കുക')}</span>
             </button>
           ) : activeSegment === 'members' && canEditMembers && visibleWings.length > 0 ? (
             <button
@@ -191,6 +214,7 @@ export const MyWingScreen = ({
           onChange={onSegmentChange}
           options={[
             { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
+            { id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount },
             { id: 'requests', label: tr('Requests', 'അപേക്ഷകൾ'), count: pendingJoinRequests.length },
             { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
             { id: 'info', label: tr('Wing info', 'വിവരം') }
@@ -261,6 +285,22 @@ export const MyWingScreen = ({
               </Card>
             )}
           </div>
+        )}
+
+        {/* Segment: Meeting Minutes */}
+        {activeSegment === 'minutes' && (
+          <WingMinutesSection
+            wings={visibleWings}
+            wingPrograms={wingPrograms}
+            students={students}
+            selectedWingId={selectedWingId}
+            canManageMinutes={canManageMinutes}
+            actorName={actorName}
+            createTriggerNonce={minutesCreateNonce}
+            onAddProgram={onAddProgram}
+            onUpdateProgram={onUpdateProgram}
+            onDeleteProgram={onDeleteProgram}
+          />
         )}
 
         {/* Segment 2: Join Requests */}

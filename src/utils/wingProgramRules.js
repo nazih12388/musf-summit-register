@@ -32,16 +32,11 @@ export function canOfficialSpotRegister(program, { autoEnableSpot = false } = {}
       reason: 'Spot registration is closed because this program is completed or locked.'
     };
   }
-  if (!program.spotRegistrationOpen && !autoEnableSpot) {
-    return {
-      ok: false,
-      shouldEnableSpot: false,
-      reason: 'Spot registration is currently turned off. Turn on "Spot registration open" first.'
-    };
-  }
+  // Authorized officials can always perform spot desk registration
+  // even if student online self-registration is closed.
   return {
     ok: true,
-    shouldEnableSpot: !program.spotRegistrationOpen && Boolean(autoEnableSpot),
+    shouldEnableSpot: !program.spotRegistrationOpen,
     reason: ''
   };
 }

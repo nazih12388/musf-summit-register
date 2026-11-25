@@ -184,7 +184,7 @@ export const ProgramDetailScreen = ({
 
   const isCompletedOrLocked = program?.status === 'completed' || program?.status === 'locked';
   const spotOpen = Boolean(program?.spotRegistrationOpen) && !isCompletedOrLocked;
-  const canDoWalkInSpot = !isCompletedOrLocked && (spotOpen || (canSpotRegister && canToggleSpot));
+  const canDoWalkInSpot = !isCompletedOrLocked && canSpotRegister;
 
   // Walk-in candidates when searching a student NOT registered yet
   const walkInCandidates = useMemo(() => {
@@ -480,7 +480,7 @@ export const ProgramDetailScreen = ({
               </div>
             </div>
 
-            {canSpotRegister && !isCompletedOrLocked && (spotOpen || canToggleSpot) ? (
+            {canSpotRegister && !isCompletedOrLocked ? (
               <button
                 type="button"
                 onClick={() => handleOpenSpot(null, false)}
@@ -489,9 +489,9 @@ export const ProgramDetailScreen = ({
                 <UserPlus className="w-4 h-4" />
                 <span>{tr('Spot register', 'സ്പോട്ട് രജിസ്റ്റർ')}</span>
               </button>
-            ) : canSpotRegister ? (
+            ) : canSpotRegister && isCompletedOrLocked ? (
               <Tag variant="grey">
-                {isCompletedOrLocked ? tr('Completed', 'പൂർത്തിയായി') : tr('Spot closed', 'സ്പോട്ട് അടച്ചു')}
+                {tr('Completed', 'പൂർത്തിയായി')}
               </Tag>
             ) : null}
           </div>
@@ -607,7 +607,7 @@ export const ProgramDetailScreen = ({
                     </button>
                   )}
 
-                  {canSpotRegister && !isCompletedOrLocked && (spotOpen || canToggleSpot) && (
+                  {canSpotRegister && !isCompletedOrLocked && (
                     <button
                       type="button"
                       onClick={() => handleOpenSpot(null, false)}
@@ -618,7 +618,7 @@ export const ProgramDetailScreen = ({
                     </button>
                   )}
 
-                  {canSpotRegister && !isCompletedOrLocked && (spotOpen || canToggleSpot) && (
+                  {canSpotRegister && !isCompletedOrLocked && (
                     <button
                       type="button"
                       onClick={() => handleOpenQr('spot')}

@@ -394,15 +394,16 @@ export const FinanceConsole = ({
 
   const canSeeLedgerBook =
     currentUser?.role === 'admin' ||
+    currentUser?.role === 'executive' ||
+    currentUser?.role === 'convener' ||
     isTreasurerUser(currentUser, unionOfficials) ||
-    perms.viewPayments === true ||
-    perms.viewPayments === 'all';
+    Boolean(perms.viewPayments);
 
   const tabOptions = [
     { id: 'payments', label: 'Payments', count: scopedPayments.length },
     ...(canRecord ? [{ id: 'bulk', label: 'Bulk record' }] : []),
     { id: 'dues', label: 'Fees & dues', count: pendingDuesList.length },
-    ...(canSeeLedgerBook ? [{ id: 'ledger', label: 'Ledger book' }] : []),
+    ...(canSeeLedgerBook ? [{ id: 'ledger', label: 'Union Account' }] : []),
     { id: 'reports', label: 'Reports' }
   ];
 
