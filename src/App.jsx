@@ -20,7 +20,7 @@ import { WriteErrorToast } from './components/common/WriteErrorToast';
 import { UpdatePrompt } from './components/common/UpdatePrompt';
 import { BroadcastNotificationPopup } from './components/common/BroadcastNotificationPopup';
 import { FloatingNotificationTicker } from './components/common/FloatingNotificationTicker';
-import { DesignSystemPage } from './components/dev/DesignSystemPage';
+import { DesignSystemPage } from '@/components/dev/DesignSystemPage';
 import { isSportsWingConvener, isFineArtsWingConvener } from './utils/wingHelper';
 
 export function AppContent() {
@@ -78,7 +78,7 @@ export function AppContent() {
         }
         else if (currentUser.role === 'leader') setActiveTab('overview');
         else if (currentUser.role === 'judge') setActiveTab('evaluation');
-        else if (currentUser.role === 'student') setActiveTab('overview');
+        else if (currentUser.role === 'student') setActiveTab('home');
       }
     } else {
       lastAuthUserIdRef.current = null;
@@ -109,6 +109,12 @@ export function AppContent() {
   // Mobile Drawer State
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
 
+  const isDesignSystemRoute =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.includes('/dev/design-system') ||
+      window.location.pathname.includes('/dev') ||
+      window.location.search.includes('dev=1'));
+
   return (
     <>
       {showSplash && (
@@ -123,19 +129,28 @@ export function AppContent() {
       )}
       <UpdatePrompt />
 
-      {!currentUser ? (
-        (window.location.search.includes('dev=1') || window.location.pathname.includes('/dev')) ? (
-          <div className="min-h-screen p-4 sm:p-8 bg-[#F6F8FB] dark:bg-[#080E18]">
-            <div className="max-w-[1200px] mx-auto">
-              <DesignSystemPage isDark={isDark} setIsDark={setIsDark} />
-            </div>
-          </div>
-        ) : (
-          <LoginPage
-            isDark={isDark}
-            setIsDark={setIsDark}
-          />
-        )
+      {isDesignSystemRoute ? (
+        <DesignSystemPage isDark={isDark} setIsDark={setIsDark} />
+      ) : !currentUser ? (
+        <LoginPage
+          isDark={isDark}
+          setIsDark={setIsDark}
+        />
+      ) : currentUser.role === 'student' ? (
+        <>
+          <QuotaBanner />
+          <ErrorBoundary onReset={() => setActiveTab('home')}>
+            <StudentDashboard
+              activeTab={activeTab}
+              setActiveTab={setActiveTab}
+              isDark={isDark}
+              setIsDark={setIsDark}
+            />
+          </ErrorBoundary>
+          <WriteErrorToast />
+          <BroadcastNotificationPopup setActiveTab={setActiveTab} />
+          <UpdatePrompt />
+        </>
       ) : (
         <div className="min-h-[100dvh] flex flex-col bg-[#F6F8FB] dark:bg-[#080E18] text-slate-800 dark:text-slate-100 font-sans transition-colors duration-200">
           {/* Top Navbar: hidden on mobile for student & convener roles so native colored hero and docked bottom bar govern mobile without side drawer */}

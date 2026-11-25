@@ -7,8 +7,8 @@
     /* Brand & Neutrals */
     --color-navy-900: #0F2A4A;
     --color-navy-700: #1E3A5F;
-    --color-slate-500: #64748B;
-    --color-slate-200: #E2E8F0;
+    --color-muted: #64748B;
+    --color-border: #E2E8F0;
     --color-bg: #F6F8FB;
     --color-surface: #FFFFFF;
     --color-teal-600: #0E7C86;
@@ -55,12 +55,12 @@
   .dark {
     --color-navy-900: #0B1320;
     --color-navy-700: #111B2B;
-    --color-slate-500: #94A3B8;
-    --color-slate-200: rgba(255, 255, 255, 0.08);
+    --color-muted: #94A3B8;
+    --color-border: rgba(255, 255, 255, 0.08);
     --color-bg: #0B1320;
     --color-surface: #111B2B;
-    --color-teal-600: #14919D;
-    --color-teal-50: rgba(14, 124, 134, 0.15);
+    --color-teal-600: #0A535A;
+    --color-teal-50: rgba(14, 124, 134, 0.16);
 
     /* Semantics in dark */
     --color-success: #22C55E;
@@ -120,7 +120,7 @@
   }
 
   .dark body {
-    color: #151a21;
+    color: #E6EDF7;
     background-color: var(--color-bg);
   }
 

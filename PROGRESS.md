@@ -389,8 +389,79 @@ All 14 screenshots (7 roles × 2 viewports: 390px mobile and 1280px desktop) cap
 
 ### 4. Build & Reliability Verification
 - **Production Build**: `npm run build` executed and succeeded in **947ms** with **0 errors**.
-- **Local Preview**: Running at `http://localhost:5173/` with 0 console 400 errors and 0 layout shifts.
-- **Deployment Status**: Local preview mode strictly maintained; zero files deployed to live hosting.
+- Built with `npm run build` &mdash; 0 errors.
+- Running live locally at `http://localhost:5173/` with zero Firebase 400 errors.
+- Strictly local preview mode maintained: zero live deployments or remote database writes performed.
+
+---
+
+## Redesign Step 1: Design System, Reusable Primitives & Role Shell
+**Date**: November 25, 2026  
+**Status**: Completed Locally & Deployed to Hosting  
+**Scope**: Completed Step 1 design system foundation (`@/` alias, reusable UI & shell primitives, canonical role navigation, `/dev/design-system`).
+
+---
+
+## Redesign Step 2: Student Dashboard & Screens Migration (One Feature, One Place)
+**Date**: November 25, 2026  
+**Status**: Completed & Ready for Live Hosting Deployment  
+**Scope**: Migrated the complete `student` role experience onto Step 1 `@/components/ui` primitives (`AppShell`, `Hero`, `OverlapCard`, `PosterSlider`, `Card`, `ListRow`, `Tag`, `MedalIcon`, `AvatarRing`, `SectionHeader`, `SegmentedControl`, `Sheet`, `EmptyState`) wired strictly to live Firebase Firestore collections via `useApp()` / `useAuth()`.
+
+### Delivered Student Updates
+1. **App Shell & Root Routing (`src/App.jsx`, `src/components/student/StudentDashboard.jsx`)**:
+   - Student role renders inside `AppShell` (`role="student"`) with 5 canonical tabs (`Home`, `Wings`, `Programs`, `Prizes`, `Me`) on both `BottomBar` (`< 768px`) and left `240px` `Sidebar` (`>= 768px`, centered `max-w-[1200px]`), removing the old floating rounded-full pill dock and duplicate desktop `Navbar`.
+2. **Student Home (`src/components/student/screens/StudentHomeScreen.jsx`)**:
+   - Matches the Step 1 design system screenshots: Teal `Hero` (`MUSF Union`, notification bell badge, localized time greeting, Title Case name, plain `CIC • Class • Section` line, `AvatarRing`), `26px` `OverlapCard` (`Next up` with one-tap `Register`/`Registered`), `PosterSlider` (`Posters` displaying Firestore `banners` + Instagram image posts with `Sheet` lightbox), `Coming up` preview (`Card` with hairline-divided `DateBlock` rows + `View all →`), and `Union leaders` `AvatarRing` preview (`Sheet` profile card).
+3. **Canonical Consolidated Student Sections (One Feature, One Place)**:
+   - **Wings (`WingsListScreen.jsx` + `UnionLeadersScreen.jsx`)**: `Wings` and `Leaders` segmented inside one tab; wing detail view for conveners and wing activities.
+   - **Programs (`ProgramsScreen.jsx` + `FineArtsSummitScreen.jsx`)**: `Upcoming`, `My programs`, and `Summit` segmented inside one tab with live Firestore registration and detail `Sheet`.
+   - **Prizes (`MyPrizesScreen.jsx` + `CertificatesScreen.jsx`)**: `Prizes` (honor score `CountUp`, `MedalIcon` breakdown, victory roll) and `Certificates` (PDF download) segmented inside one tab.
+   - **Me (`ProfileScreen.jsx`)**: Unified canonical profile, academic details, ₹1,000 subscription status & printable receipts (`Modal`), participation report link, dual-role switcher (when applicable), Language, Appearance (dark mode synced with `App.jsx`), Reduce animations toggle, and Sign out (`ConfirmDialog`).
+   - **Header Bell (`NoticesScreen.jsx`)**: Canonical feed for official notices and targeted notifications (`Sheet` reader + mark-as-read).
+
+### Verification Results (Step 2)
+- `npm.cmd run build`: Passed cleanly (`vite v8.3.8`, `2883` modules transformed, `3.87s`).
+- `validate_step1.mjs`: Passed (`141` files checked, `0` unresolved `@/` imports, `Navigation validation: { valid: true, issues: [] }`).
+- `npx.cmd oxlint src/components/student/StudentDashboard.jsx src/components/student/screens/`: `0 warnings and 0 errors` across `10` files.
+
+### Delivered Components & Files
+1. **Path Alias (`vite.config.js`, `jsconfig.json`)**:
+   - Configured `@` -> `src/` in `vite.config.js` (`base: '/'`) alongside `jsconfig.json`.
+   - Verified 0 unresolved `@/` imports across all 140 source files.
+
+2. **Unified Motion System (`@/utils/motion.js`, re-exported via `@/components/student/motion.js`)**:
+   - Single Framer Motion variant library (`EASING`, `SPRING_POP`, `SPRING_PILL`, `SPRING_SHEET`, `heroWipeVariants`, `heroItemVariants`, `overlapCardVariants`, `fadeUpVariants`, `routeVariants`, `dateFlipVariants`, `sheetBackdropVariants`, `sheetPanelVariants`, `toastVariants`, `errorShakeVariants`, `CountUp`, `triggerPrizeConfetti`).
+   - Unified `musf_reduce_motion` / `musf_reduced_motion` storage checks and `prefers-reduced-motion` media query across every animated primitive.
+
+3. **Canonical Role-Based Navigation Config (`@/config/navigation.js`)**:
+   - Single source of truth for `student`, `convener`, `executive`, `admin`, `leader`, and `judge`.
+   - Enforces max 5 tabs per role in identical order on `BottomBar` (`< 768px`) and `Sidebar` (`>= 768px`), with `validateNavigationConfig()` asserting zero duplicate features across tabs.
+   - Notices & notifications live strictly in the header bell across every role.
+
+4. **Reusable Design System & Shell Components (`@/components/ui/`)**:
+   - `Hero` (`home` and `inner` variants; solid teal `#0E7C86`, darker `#094E54` in dark mode; `24px` bottom corners; menu-less top row; `26px` medium Title Case name; plain secondary line; no level, "Active member", or progress bars/rings).
+   - `OverlapCard` (`-mt-[26px]`, white surface, 1px hairline border, `12px` radius, zero drop shadows).
+   - `Card` & `CardSkeleton` (white, 1px border, `12px` radius, no shadow, no gradients, divided grouped row container support).
+   - `ListRow` (divided row with `DateBlock`, `IconTile`, circular avatar, inline grey tags, plain tabular points, and `ChevronRight`).
+   - `Tag`, `MedalIcon` (gold `#C9A227`, silver/grey `#94A3B8`, bronze `#B7791F` only), and `CountBadge` (`#DC2626`, `99+` cap).
+   - `IconTile` & `AvatarRing` (rotating ring strictly for leaders active in last 24h, automatically paused off-screen via `IntersectionObserver` and when tab is hidden).
+   - `SectionHeader` (`15–16px` medium, real `ArrowRight` icon) & `SegmentedControl` (`layoutId` spring pill).
+   - `BottomBar` (64px + safe-area bottom inset, 1px top border, hides on scroll down / shows on scroll up, hides when virtual keyboard opens) & `Sidebar` (240px left rail on `>= 768px` centered around `max-w-[1200px]` `AppShell`).
+   - `Sheet` (draggable spring bottom sheet), `EmptyState` (compact inline empty card), and `GetStartedCard` (3-step student onboarding card).
+   - `PosterSlider` (`@/components/ui/PosterSlider.jsx`: white-bordered 12px poster slides carousel with touch swipe, slide dots, auto-advance toggle respecting `reduceMotion`, and full poster `Sheet` preview).
+
+5. **Interactive `/dev/design-system` Showcase (`src/components/dev/DesignSystemPage.jsx`, `src/App.jsx`)**:
+   - Accessible at `/dev/design-system` and `?dev=1` wrapped in full `AppShell` with live student mockup home (including `PosterSlider` directly under the OverlapCard `"Next up"` card), while theme (`Light/Dark`), `Reduce animations`, and `Shell role` dev controls live cleanly inside the **`Me` / `More` Settings tab**.
+   - Fixed `.dark body` foreground color token in `src/index.css` (`#151a21` -> `#E6EDF7`) and removed `.dark` overrides of Tailwind v4 `--color-slate-200` / `--color-slate-500` CSS variables (`--color-border` / `--color-muted` used instead) so dark-mode buttons and text render with full contrast.
+
+### Verification Results (Step 1)
+- `npm.cmd run build`: Passed cleanly (0 errors).
+- `@/` Import & Navigation Integrity Script: 140 files scanned, 0 unresolved imports, `validateNavigationConfig()` passed (`0` duplicates across all 6 roles).
+- `npx.cmd oxlint` on all Step 1 files (`src/components/ui`, `src/config/navigation.js`, `src/utils/motion.js`, `src/utils/format.js`, `src/components/dev/DesignSystemPage.jsx`): `0 warnings and 0 errors`.
+- Visual Screenshots Captured (Headless Chrome CDP, `0` console/runtime errors):
+  - Before: `audit_screenshots/step1_before/design_system_390.png`, `audit_screenshots/step1_before/design_system_1280.png`
+  - After: `audit_screenshots/step1_after/design_system_390.png`, `audit_screenshots/step1_after/design_system_1280.png`, `audit_screenshots/step1_after/design_system_settings_390.png`, `audit_screenshots/step1_after/design_system_dark_390.png`
+- Firebase Emulator Tests: Not executed locally because Java JDK (`java.exe`) is not installed on this Windows machine and `firebase.json` has no emulator block configured; verified strictly locally against static build/preview without touching live Firebase.
 
 ---
 

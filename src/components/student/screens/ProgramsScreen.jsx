@@ -1,69 +1,94 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Calendar, Search, Check, Plus, Loader2 } from 'lucide-react';
 import {
-  Calendar,
-  Clock,
-  MapPin,
-  Search,
-  Check,
-  Plus,
-  X,
-  Filter,
-  Sparkles,
-  ChevronRight
-} from 'lucide-react';
-import { Hero } from '../ui/Hero';
-import { Card } from '../ui/Card';
-import { Tag } from '../ui/Tag';
-import { SectionHeader } from '../ui/SectionHeader';
-import { triggerStudentConfetti } from '../ui/ConfettiHelper';
+  Hero,
+  Card,
+  ListRow,
+  Tag,
+  SegmentedControl,
+  SectionHeader,
+  Sheet,
+  EmptyState
+} from '@/components/ui';
+import { triggerPrizeConfetti } from '@/utils/motion';
 import { useLanguage } from '../../../context/LanguageContext';
-import { isReducedMotion, SPRING_POP } from '../motion';
+import { FineArtsSummitScreen } from './FineArtsSummitScreen';
+
+function formatDateBadge(dateStr) {
+  const d = dateStr ? new Date(dateStr) : null;
+  if (!d || Number.isNaN(d.getTime())) return { day: '—', month: 'Event' };
+  return {
+    day: String(d.getDate()).padStart(2, '0'),
+    month: d.toLocaleDateString('en-GB', { month: 'short' })
+  };
+}
 
 export const ProgramsScreen = ({
   student,
+  team,
   wings = [],
   wingPrograms = [],
+  summits = [],
+  teamStandings = [],
+  studentStandings = [],
+  myRegisteredWingPrograms = [],
+  myProgramsList = [],
+  activeSegment,
+  onSegmentChange,
+  initialSegment = 'upcoming',
   onBack,
+  onNavigate,
   registerForWingProgram,
   cancelWingProgramRegistration
 }) => {
   const { tr } = useLanguage();
-  const reduced = isReducedMotion();
-
+  const [localSegment, setLocalSegment] = useState(initialSegment);
+  const segment = activeSegment || localSegment;
+  const setSegment = onSegmentChange || setLocalSegment;
   const [selectedWingFilter, setSelectedWingFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProgram, setSelectedProgram] = useState(null);
   const [registeringProgId, setRegisteringProgId] = useState(null);
 
+  const nonMeetingPrograms = useMemo(
+    () => (wingPrograms || []).filter((p) => p.type !== 'meeting'),
+    [wingPrograms]
+  );
+
   const filteredPrograms = useMemo(() => {
-    return (wingPrograms || []).filter(p => {
-      if (p.type === 'meeting') return false;
+    return nonMeetingPrograms.filter((p) => {
       if (selectedWingFilter !== 'all' && p.wingId !== selectedWingFilter) return false;
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchTitle = (p.title || '').toLowerCase().includes(q);
-        const matchVenue = (p.venue || '').toLowerCase().includes(q);
-        return matchTitle || matchVenue;
+        return (
+          (p.title || '').toLowerCase().includes(q) ||
+          (p.venue || '').toLowerCase().includes(q)
+        );
       }
       return true;
     });
-  }, [wingPrograms, selectedWingFilter, searchQuery]);
+  }, [nonMeetingPrograms, selectedWingFilter, searchQuery]);
+
+  const isProgramRegistered = (prog) => {
+    if (!prog) return false;
+    return (prog.registeredStudents || []).some(
+      (r) =>
+        (student?.id && r.studentId === student.id) ||
+        (student?.cicNo && r.cicNo === student.cicNo)
+    );
+  };
 
   const handleToggleRegistration = async (prog, isRegistered) => {
     if (registeringProgId) return;
     setRegisteringProgId(prog.id);
-
     try {
       if (isRegistered) {
         if (typeof cancelWingProgramRegistration === 'function') {
           await cancelWingProgramRegistration(prog.id, student?.id || student?.cicNo);
         }
-      } else {
-        if (typeof registerForWingProgram === 'function') {
-          await registerForWingProgram(prog.id, student);
-          triggerStudentConfetti();
-        }
+      } else if (typeof registerForWingProgram === 'function') {
+        await registerForWingProgram(prog.id, student);
+        triggerPrizeConfetti();
       }
     } catch (err) {
       console.error(err);
@@ -72,161 +97,315 @@ export const ProgramsScreen = ({
     }
   };
 
+  const segmentOptions = useMemo(
+    () => [
+      { id: 'upcoming', label: tr('Upcoming', 'വരാനിരിക്കുന്നവ'), count: nonMeetingPrograms.length },
+      {
+        id: 'my_programs',
+        label: tr('My programs', 'എന്റെവ'),
+        count: myRegisteredWingPrograms.length + myProgramsList.length
+      },
+      { id: 'summit', label: tr('Summit', 'സമ്മിറ്റ്') }
+    ],
+    [tr, nonMeetingPrograms.length, myRegisteredWingPrograms.length, myProgramsList.length]
+  );
+
   return (
-    <div className="space-y-6 pb-12 select-none">
+    <div className="space-y-6 pb-8 select-none">
       <Hero
         variant="inner"
-        title={tr('Programs & Activities', 'പരിപാടികൾ')}
-        subtitle={tr('Discover competitions, workshops and campus events', 'യൂണിയൻ പരിപാടികൾ')}
+        hasOverlap={false}
+        title={tr('Programs & Summit', 'പരിപാടികൾ')}
+        subtitle={tr('Register for campus events, track entries and summit standings', 'ക്യാമ്പസ് പരിപാടികളും സമ്മിറ്റ് മത്സരങ്ങളും')}
         onBack={onBack}
       />
 
-      <div className="px-4 sm:px-6 space-y-4">
-        {/* Search & Wing Filter Chips */}
-        <div className="space-y-2.5">
-          <div className="relative">
-            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder={tr('Search programs, competitions, venue...', 'പരിപാടികൾ തിരയുക...')}
-              className="w-full pl-9 pr-4 py-2.5 rounded-[12px] bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-xs sm:text-sm text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:border-[#0E7C86]"
-            />
-          </div>
+      <div className="px-4 sm:px-6 space-y-5">
+        <SegmentedControl
+          layoutIdPrefix="programsHubSeg"
+          options={segmentOptions}
+          value={segment}
+          onChange={setSegment}
+        />
 
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setSelectedWingFilter('all')}
-              className={`px-3 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer ${selectedWingFilter === 'all'
-                ? 'bg-[#0E7C86] text-white shadow-xs'
-                : 'bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-                }`}
-            >
-              All ({wingPrograms.filter(p => p.type !== 'meeting').length})
-            </button>
-            {wings.map(w => {
-              const count = wingPrograms.filter(p => p.wingId === w.id && p.type !== 'meeting').length;
-              const isSelected = selectedWingFilter === w.id;
+        {segment === 'upcoming' && (
+          <div className="space-y-4">
+            {/* Search & Wing Filter Pills */}
+            <div className="space-y-2.5">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={tr('Search programs or venue...', 'പരിപാടികൾ തിരയുക...')}
+                  className="w-full pl-9 pr-4 py-2.5 rounded-[12px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-[13px] text-[#0F2A4A] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0E7C86]"
+                />
+              </div>
 
-              return (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
                 <button
-                  key={w.id}
                   type="button"
-                  onClick={() => setSelectedWingFilter(w.id)}
-                  className={`px-3 py-1.5 rounded-full text-xs font-bold transition whitespace-nowrap cursor-pointer ${isSelected
-                    ? 'bg-[#0E7C86] text-white shadow-xs'
-                    : 'bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
-                    }`}
+                  onClick={() => setSelectedWingFilter('all')}
+                  className={`px-3 py-1.5 rounded-[10px] text-[13px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                    selectedWingFilter === 'all'
+                      ? 'bg-[#0E7C86] text-white'
+                      : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+                  }`}
                 >
-                  {w.shortName || w.name} ({count})
+                  {tr('All', 'എല്ലാം')} ({nonMeetingPrograms.length})
                 </button>
-              );
-            })}
-          </div>
-        </div>
+                {(wings || []).map((w) => {
+                  const count = nonMeetingPrograms.filter((p) => p.wingId === w.id).length;
+                  const isSelected = selectedWingFilter === w.id;
+                  return (
+                    <button
+                      key={w.id}
+                      type="button"
+                      onClick={() => setSelectedWingFilter(w.id)}
+                      className={`px-3 py-1.5 rounded-[10px] text-[13px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
+                        isSelected
+                          ? 'bg-[#0E7C86] text-white'
+                          : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {w.shortName || w.name} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
 
-        {/* Programs List */}
-        {filteredPrograms.length === 0 ? (
-          <Card className="text-center py-8 text-slate-400 text-xs">
-            {tr('No matching programs found.', 'പരിപാടികൾ ഒന്നും കണ്ടെത്തിയില്ല.')}
-          </Card>
-        ) : (
-          <div className="space-y-3">
-            {filteredPrograms.map((prog, idx) => {
-              const wing = wings.find(w => w.id === prog.wingId);
-              const isRegistered = (prog.registeredStudents || []).some(
-                r => r.studentId === student?.id || r.cicNo === student?.cicNo
-              );
-              const isRegistering = registeringProgId === prog.id;
+            {filteredPrograms.length === 0 ? (
+              <EmptyState
+                icon={Calendar}
+                title={tr('No matching programs found', 'പരിപാടികൾ ഒന്നും കണ്ടെത്തിയില്ല')}
+              />
+            ) : (
+              <Card noPadding divided>
+                {filteredPrograms.map((prog, idx) => {
+                  const wing = (wings || []).find((w) => w.id === prog.wingId);
+                  const isRegistered = isProgramRegistered(prog);
+                  const isLoading = registeringProgId === prog.id;
 
-              return (
-                <Card key={prog.id || idx} className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Tag variant="grey" size="sm">
+                  return (
+                    <ListRow
+                      key={prog.id || idx}
+                      dateBlock={formatDateBadge(prog.date)}
+                      title={prog.title}
+                      subtitle={[prog.date, prog.venue].filter(Boolean).join(' • ') || prog.description}
+                      tags={[
+                        <Tag key="w" variant="grey">
                           {wing?.shortName || wing?.name || 'Union'}
-                        </Tag>
-                        {prog.type === 'competition' && (
-                          <Tag variant="amber" size="sm">
-                            Competition
+                        </Tag>,
+                        prog.type === 'competition' ? (
+                          <Tag key="t" variant="warning">
+                            {tr('Contest', 'മത്സരം')}
                           </Tag>
-                        )}
-                      </div>
-
-                      <h3 className="text-sm sm:text-base font-extrabold text-[#0F2A4A] dark:text-white leading-tight">
-                        {prog.title}
-                      </h3>
-
-                      {prog.description && (
-                        <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                          {prog.description}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                    <div className="flex items-center gap-3 text-slate-500 text-[11px]">
-                      {prog.date && (
-                        <span className="flex items-center gap-1 font-medium">
-                          <Calendar className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{prog.date}</span>
-                        </span>
-                      )}
-                      {prog.venue && (
-                        <span className="flex items-center gap-1 font-medium truncate max-w-[140px]">
-                          <MapPin className="w-3.5 h-3.5 text-slate-400" />
-                          <span>{prog.venue}</span>
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Registration Toggle Button */}
-                    <div className="shrink-0">
-                      {isRegistered ? (
-                        <button
-                          type="button"
-                          disabled={isRegistering}
-                          onClick={() => handleToggleRegistration(prog, true)}
-                          className="px-3 py-1.5 rounded-[10px] bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold flex items-center gap-1 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition cursor-pointer"
-                        >
-                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                          <span>Registered</span>
-                        </button>
-                      ) : prog.isRegistrationOpen ? (
-                        <motion.button
-                          type="button"
-                          disabled={isRegistering}
-                          whileTap={reduced ? undefined : { scale: 0.94 }}
-                          onClick={() => handleToggleRegistration(prog, false)}
-                          className="px-3.5 py-1.5 rounded-[10px] bg-[#0E7C86] hover:bg-teal-700 active:bg-teal-800 text-white text-xs font-bold transition cursor-pointer flex items-center gap-1 shadow-xs"
-                        >
-                          {isRegistering ? (
-                            <span className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                          ) : (
-                            <>
+                        ) : null
+                      ].filter(Boolean)}
+                      showChevron={false}
+                      action={
+                        isRegistered ? (
+                          <button
+                            type="button"
+                            disabled={isLoading}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleRegistration(prog, true);
+                            }}
+                            className="px-3 py-1.5 rounded-[8px] bg-[#E8F6EE] text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-300 text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>{tr('Registered', 'രജിസ്റ്റർഡ്')}</span>
+                          </button>
+                        ) : prog.isRegistrationOpen ? (
+                          <button
+                            type="button"
+                            disabled={isLoading}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleToggleRegistration(prog, false);
+                            }}
+                            className="px-3 py-1.5 rounded-[8px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium flex items-center gap-1 cursor-pointer shrink-0 disabled:opacity-60"
+                          >
+                            {isLoading ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
                               <Plus className="w-3.5 h-3.5" />
-                              <span>Register</span>
-                            </>
-                          )}
-                        </motion.button>
-                      ) : (
-                        <span className="text-[11px] font-medium text-slate-400 px-2.5 py-1 rounded bg-slate-100 dark:bg-slate-800">
-                          Closed
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                </Card>
-              );
-            })}
+                            )}
+                            <span>{tr('Register', 'രജിസ്റ്റർ')}</span>
+                          </button>
+                        ) : (
+                          <Tag variant="grey">{tr('Closed', 'അവസാനിച്ചു')}</Tag>
+                        )
+                      }
+                      index={idx}
+                      onClick={() => setSelectedProgram(prog)}
+                    />
+                  );
+                })}
+              </Card>
+            )}
           </div>
         )}
+
+        {segment === 'my_programs' && (
+          <div className="space-y-5">
+            <div className="space-y-2.5">
+              <SectionHeader
+                title={tr('Registered wing programs', 'രജിസ്റ്റർ ചെയ്ത പരിപാടികൾ')}
+                count={myRegisteredWingPrograms.length}
+              />
+              {myRegisteredWingPrograms.length === 0 ? (
+                <EmptyState
+                  icon={Calendar}
+                  title={tr('No wing programs registered yet', 'ഇതുവരെ പരിപാടികളിൽ രജിസ്റ്റർ ചെയ്തിട്ടില്ല')}
+                  actionLabel={tr('Browse upcoming', 'വരാനിരിക്കുന്നവ')}
+                  onAction={() => setSegment('upcoming')}
+                />
+              ) : (
+                <Card noPadding divided>
+                  {myRegisteredWingPrograms.map(({ program, wing }, idx) => (
+                    <ListRow
+                      key={program.id || idx}
+                      dateBlock={formatDateBadge(program.date)}
+                      title={program.title}
+                      subtitle={[program.date, program.venue].filter(Boolean).join(' • ') || 'Wing event'}
+                      tags={[
+                        <Tag key="w" variant="teal">
+                          {wing?.shortName || wing?.name || 'Union'}
+                        </Tag>
+                      ]}
+                      statusBadge={<Tag variant="success">{tr('Registered', 'രജിസ്റ്റർഡ്')}</Tag>}
+                      index={idx}
+                      onClick={() => setSelectedProgram(program)}
+                    />
+                  ))}
+                </Card>
+              )}
+            </div>
+
+            {myProgramsList.length > 0 && (
+              <div className="space-y-2.5">
+                <SectionHeader
+                  title={tr('Enrolled summit competitions', 'സമ്മിറ്റ് മത്സരങ്ങൾ')}
+                  count={myProgramsList.length}
+                />
+                <Card noPadding divided>
+                  {myProgramsList.map((item, idx) => (
+                    <ListRow
+                      key={item.program?.id || idx}
+                      dateBlock={formatDateBadge(item.program?.date)}
+                      title={item.program?.title || 'Summit event'}
+                      subtitle={
+                        item.isPublished
+                          ? `${item.fieldName} • ${item.grade !== '-' ? `Grade ${item.grade}` : 'Evaluated'}`
+                          : `${item.fieldName} • Evaluation pending`
+                      }
+                      tags={[
+                        item.position && item.position !== '-' ? (
+                          <Tag key="pos" variant="warning">
+                            {item.position}
+                          </Tag>
+                        ) : null
+                      ].filter(Boolean)}
+                      trailingText={
+                        item.isPublished && item.obtainedMark !== null
+                          ? `${item.obtainedMark}/${item.maxMarks}`
+                          : ''
+                      }
+                      showChevron={false}
+                      index={idx}
+                    />
+                  ))}
+                </Card>
+              </div>
+            )}
+          </div>
+        )}
+
+        {segment === 'summit' && (
+          <FineArtsSummitScreen
+            embedded
+            summits={summits}
+            student={student}
+            team={team}
+            teamStandings={teamStandings}
+            studentStandings={studentStandings}
+            myProgramsList={myProgramsList}
+            onNavigate={onNavigate}
+          />
+        )}
       </div>
+
+      {/* Program Details Sheet */}
+      <Sheet
+        isOpen={Boolean(selectedProgram)}
+        onClose={() => setSelectedProgram(null)}
+        title={selectedProgram?.title || ''}
+        subtitle={[selectedProgram?.date, selectedProgram?.venue].filter(Boolean).join(' • ')}
+        footer={
+          selectedProgram && (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setSelectedProgram(null)}
+                className="flex-1 py-2.5 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-200 text-[13px] font-medium cursor-pointer"
+              >
+                {tr('Close', 'അടയ്ക്കുക')}
+              </button>
+              {(selectedProgram.isRegistrationOpen || isProgramRegistered(selectedProgram)) && (
+                <button
+                  type="button"
+                  disabled={registeringProgId === selectedProgram.id}
+                  onClick={async () => {
+                    await handleToggleRegistration(
+                      selectedProgram,
+                      isProgramRegistered(selectedProgram)
+                    );
+                    setSelectedProgram(null);
+                  }}
+                  className={`flex-1 py-2.5 rounded-[10px] text-[13px] font-medium cursor-pointer ${
+                    isProgramRegistered(selectedProgram)
+                      ? 'bg-[#E8F6EE] text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-300'
+                      : 'bg-[#0E7C86] hover:bg-[#0B666E] text-white'
+                  }`}
+                >
+                  {isProgramRegistered(selectedProgram)
+                    ? tr('Cancel registration', 'റദ്ദാക്കുക')
+                    : tr('Register now', 'രജിസ്റ്റർ ചെയ്യുക')}
+                </button>
+              )}
+            </div>
+          )
+        }
+      >
+        {selectedProgram && (
+          <div className="space-y-3 text-[13px]">
+            {selectedProgram.description && (
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                {selectedProgram.description}
+              </p>
+            )}
+            <Card noPadding divided>
+              <ListRow
+                title={tr('Wing', 'വിംഗ്')}
+                trailingText={(wings || []).find((w) => w.id === selectedProgram.wingId)?.name || 'Union'}
+                showChevron={false}
+              />
+              {selectedProgram.date && (
+                <ListRow title={tr('Date', 'തീയതി')} trailingText={selectedProgram.date} showChevron={false} />
+              )}
+              {selectedProgram.venue && (
+                <ListRow title={tr('Venue', 'വേദി')} trailingText={selectedProgram.venue} showChevron={false} />
+              )}
+            </Card>
+          </div>
+        )}
+      </Sheet>
     </div>
   );
 };
 
+export default ProgramsScreen;

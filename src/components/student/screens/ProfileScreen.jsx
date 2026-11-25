@@ -1,29 +1,32 @@
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useState, useMemo } from 'react';
 import {
-  User,
-  Shield,
-  Layers,
-  BookOpen,
-  Calendar,
   Globe,
   Moon,
   Sun,
+  SlidersHorizontal,
   LogOut,
-  Sparkles,
-  ZapOff,
-  CheckCircle2,
-  ChevronRight,
-  ExternalLink,
-  FileText
+  Receipt,
+  Eye,
+  FileText,
+  Medal,
+  ArrowRightLeft,
+  Check
 } from 'lucide-react';
-import { Hero } from '../ui/Hero';
-import { Card } from '../ui/Card';
-import { Tag } from '../ui/Tag';
-import { SectionHeader } from '../ui/SectionHeader';
+import {
+  Hero,
+  Card,
+  ListRow,
+  Tag,
+  SectionHeader,
+  Sheet,
+  EmptyState
+} from '@/components/ui';
+import { toTitleCase } from '@/utils/format';
+import { useReducedMotionPreference } from '@/utils/motion';
+import { computeStudentAchievements } from '../achievementsConfig';
+import { ConfirmDialog } from '../../common/ConfirmDialog';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAuth } from '../../../context/AuthContext';
-import { isReducedMotion, setReducedMotionPreference, SPRING_POP } from '../motion';
 
 export const ProfileScreen = ({
   student,
@@ -32,18 +35,30 @@ export const ProfileScreen = ({
   team,
   myRegisteredWingPrograms = [],
   myProgramsList = [],
-  onBack,
-  onNavigate
+  myUnionWins = [],
+  myCertificates = [],
+  myReceipts = [],
+  totalPaid = 0,
+  balanceDue = 1000,
+  isDark,
+  setIsDark,
+  onViewReceipt,
+  onOpenActivityReport,
+  onBack
 }) => {
   const { tr, lang, toggleLanguage } = useLanguage();
-  const { logout } = useAuth();
-  const [reduced, setReducedState] = useState(isReducedMotion());
-  const [isDark, setIsDark] = useState(() => document.documentElement.classList.contains('dark'));
+  const { currentUser, logout, switchRole } = useAuth();
+  const { reduceMotion, toggleReduceMotion } = useReducedMotionPreference();
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
+  const [achievementsOpen, setAchievementsOpen] = useState(false);
+
+  const localDark = isDark !== undefined ? isDark : document.documentElement.classList.contains('dark');
 
   const handleToggleDark = () => {
-    const next = !isDark;
-    setIsDark(next);
-    if (next) {
+    const next = !localDark;
+    if (typeof setIsDark === 'function') {
+      setIsDark(next);
+    } else if (next) {
       document.documentElement.classList.add('dark');
       localStorage.setItem('musf_theme', 'dark');
     } else {
@@ -52,59 +67,53 @@ export const ProfileScreen = ({
     }
   };
 
-  const handleToggleReducedMotion = () => {
-    const next = !reduced;
-    setReducedState(next);
-    setReducedMotionPreference(next);
-  };
+  const earnedAchievements = useMemo(() => {
+    return computeStudentAchievements({
+      student,
+      myRegisteredWingPrograms,
+      myUnionWins,
+      myCertificates,
+      mySummitEntries: myProgramsList,
+      team
+    }).filter((a) => a.earned);
+  }, [student, myRegisteredWingPrograms, myUnionWins, myCertificates, myProgramsList, team]);
 
-  const toTitleCase = (str) => {
-    if (!str) return '';
-    return str
-      .toLowerCase()
-      .split(' ')
-      .filter(Boolean)
-      .map(w => w.charAt(0).toUpperCase() + w.slice(1))
-      .join(' ');
-  };
+  const canSwitchConsole = Array.isArray(currentUser?.availableRoles) && currentUser.availableRoles.length > 1;
 
   return (
-    <div className="space-y-6 pb-12 select-none">
+    <div className="space-y-6 pb-8 select-none">
       <Hero
         variant="inner"
-        title={tr('Student Profile', 'വിദ്യാർത്ഥി പ്രൊഫൈൽ')}
-        subtitle={tr('Academic identity and personalized union settings', 'വിദ്യാർത്ഥി വിവരങ്ങളും ക്രമീകരണങ്ങളും')}
+        hasOverlap={false}
+        title={tr('Me & Settings', 'ഞാനും ക്രമീകരണങ്ങളും')}
+        subtitle={`${toTitleCase(student?.name || currentUser?.name || 'Student')} • CIC ${student?.cicNo || '—'}`}
         onBack={onBack}
       />
 
       <div className="px-4 sm:px-6 space-y-6">
-        {/* Academic Identity Card */}
-        <Card className="p-5 sm:p-6 space-y-5">
-          <div className="flex items-center gap-4">
-            {/* Avatar */}
-            <div className="relative shrink-0">
-              {student?.photoUrl ? (
-                <img
-                  src={student.photoUrl}
-                  alt={student.name}
-                  className="w-16 h-16 rounded-full object-cover ring-2 ring-[#0E7C86] dark:ring-teal-400"
-                />
-              ) : (
-                <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#0E7C86] to-[#0A575E] text-white font-extrabold text-xl flex items-center justify-center shadow-xs">
-                  {student?.name?.charAt(0).toUpperCase() || 'S'}
-                </div>
-              )}
-            </div>
+        {/* 1. Academic Identity */}
+        <Card className="space-y-4">
+          <div className="flex items-center gap-3.5">
+            {student?.photoUrl ? (
+              <img
+                src={student.photoUrl}
+                alt={student.name}
+                className="w-14 h-14 rounded-full object-cover border border-[#E2E8F0] dark:border-white/[0.1] shrink-0"
+              />
+            ) : (
+              <div className="w-14 h-14 rounded-full bg-[#0E7C86] text-white font-medium text-lg flex items-center justify-center shrink-0">
+                {(student?.name || 'S').charAt(0).toUpperCase()}
+              </div>
+            )}
 
-            {/* Basic Info */}
             <div className="min-w-0 space-y-1">
-              <h3 className="text-lg font-bold text-slate-900 dark:text-white leading-tight truncate">
-                {toTitleCase(student?.name || 'Student Name')}
-              </h3>
-              <p className="text-xs text-[#0E7C86] dark:text-teal-400 font-semibold font-mono tracking-wide">
-                CIC: {student?.cicNo || 'Unassigned'}
+              <h2 className="text-base font-medium text-[#0F2A4A] dark:text-slate-100 truncate">
+                {toTitleCase(student?.name || 'Student')}
+              </h2>
+              <p className="text-[13px] text-[#0E7C86] dark:text-teal-300 tabular-nums">
+                CIC {student?.cicNo || 'Unassigned'}
               </p>
-              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
+              <div className="flex items-center gap-1.5 flex-wrap">
                 <Tag variant="grey">{cl?.name || student?.className || 'Class'}</Tag>
                 {sec?.name && <Tag variant="grey">Sec {sec.name}</Tag>}
                 {team?.name && <Tag variant="teal">{team.name}</Tag>}
@@ -112,223 +121,270 @@ export const ProfileScreen = ({
             </div>
           </div>
 
-          {/* Academic Details Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-4 border-t border-slate-100 dark:border-slate-800 text-xs">
-            <div className="bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Class</span>
-              <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{cl?.name || '—'}</p>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-3 border-t border-[#E2E8F0] dark:border-white/[0.08] text-[13px]">
+            <div className="p-2.5 rounded-[10px] bg-slate-50 dark:bg-white/[0.04]">
+              <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                {tr('Class', 'ക്ലാസ്')}
+              </span>
+              <span className="font-medium text-[#0F2A4A] dark:text-slate-100 truncate block mt-0.5">
+                {cl?.name || '—'}
+              </span>
             </div>
-            <div className="bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Section</span>
-              <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{sec?.name || 'A'}</p>
+            <div className="p-2.5 rounded-[10px] bg-slate-50 dark:bg-white/[0.04]">
+              <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                {tr('Section', 'വിഭാഗം')}
+              </span>
+              <span className="font-medium text-[#0F2A4A] dark:text-slate-100 truncate block mt-0.5">
+                {sec?.name || 'A'}
+              </span>
             </div>
-            <div className="bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">House Team</span>
-              <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{team?.name || '—'}</p>
+            <div className="p-2.5 rounded-[10px] bg-slate-50 dark:bg-white/[0.04]">
+              <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                {tr('House', 'ഹൗസ്')}
+              </span>
+              <span className="font-medium text-[#0F2A4A] dark:text-slate-100 truncate block mt-0.5">
+                {team?.name || '—'}
+              </span>
             </div>
-            <div className="bg-slate-50 dark:bg-slate-900/60 p-3 rounded-xl space-y-1">
-              <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Roll No</span>
-              <p className="font-bold text-slate-800 dark:text-slate-200 truncate">{student?.rollNo || '—'}</p>
+            <div className="p-2.5 rounded-[10px] bg-slate-50 dark:bg-white/[0.04]">
+              <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                {tr('Roll no', 'റോൾ നം.')}
+              </span>
+              <span className="font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums block mt-0.5">
+                {student?.rollNo || '—'}
+              </span>
             </div>
           </div>
         </Card>
 
-        {/* Activity & Participation Summary */}
-        <div className="space-y-3">
+        {/* 2. Union Subscription & Verified Receipts (Canonical Home) */}
+        <div className="space-y-2.5">
           <SectionHeader
-            title={tr('Activity Engagement', 'പ്രവർത്തനങ്ങൾ')}
-            subtitle={tr('Co-curricular enrollment across wings and summits', 'വിവിധ വിംഗുകളിലെ പങ്കാളിത്തം')}
+            title={tr('Union subscription', 'യൂണിയൻ വരിസംഖ്യ')}
+            subtitle={tr('Annual ₹1,000 subscription & verified receipts', 'വാർഷിക വരിസംഖ്യയും രസീതുകളും')}
+            count={myReceipts.length}
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Card className="p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-400 flex items-center justify-center">
-                  <Calendar className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {tr('Wing Programs', 'വിംഗ് പരിപാടികൾ')}
-                  </h4>
-                  <p className="text-xs text-slate-400">
-                    {myRegisteredWingPrograms.length} registered activities
-                  </p>
-                </div>
+            <Card className="flex items-center justify-between gap-3">
+              <div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                  {tr('Total paid', 'അടച്ച തുക')}
+                </span>
+                <span className="text-xl font-semibold text-[#16A34A] dark:text-emerald-300 tabular-nums mt-0.5 block">
+                  ₹{Number(totalPaid).toLocaleString('en-IN')}
+                </span>
               </div>
-              <span className="text-lg font-black text-slate-900 dark:text-white">
-                {myRegisteredWingPrograms.length}
-              </span>
+              <Tag variant="success" icon={Check}>
+                {myReceipts.length} {tr('receipts', 'രസീത്')}
+              </Tag>
             </Card>
 
-            <Card className="p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/40 text-amber-500 flex items-center justify-center">
-                  <BookOpen className="w-5 h-5" />
-                </div>
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900 dark:text-white">
-                    {tr('Summit Events', 'സമ്മിറ്റ് മത്സരങ്ങൾ')}
-                  </h4>
-                  <p className="text-xs text-slate-400">
-                    {myProgramsList.length} enrolled competitions
-                  </p>
-                </div>
+            <Card className="flex items-center justify-between gap-3">
+              <div>
+                <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                  {tr('Remaining due', 'ബാക്കി തുക')}
+                </span>
+                <span className="text-xl font-semibold text-[#0F2A4A] dark:text-slate-100 tabular-nums mt-0.5 block">
+                  ₹{Number(balanceDue).toLocaleString('en-IN')}
+                </span>
               </div>
-              <span className="text-lg font-black text-slate-900 dark:text-white">
-                {myProgramsList.length}
-              </span>
+              <Tag variant={balanceDue === 0 ? 'success' : 'warning'}>
+                {balanceDue === 0 ? tr('Cleared', 'പൂർത്തിയായി') : tr('Pending', 'ബാക്കി')}
+              </Tag>
             </Card>
           </div>
 
-          {/* Monthly Participation & Personal Activity Report Card */}
-          <Card className="p-4 bg-gradient-to-r from-teal-50 to-indigo-50 dark:from-slate-900 dark:to-[#0F2A4A] border-teal-200 dark:border-teal-900 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-xl bg-[#0E7C86] text-white flex items-center justify-center shrink-0 shadow-xs">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <h4 className="text-sm font-bold text-[#0F2A4A] dark:text-white truncate">
-                  {tr('Monthly Participation Report', 'പ്രതിമാസ പ്രവർത്തന റിപ്പോർട്ട്')}
-                </h4>
-                <p className="text-xs text-slate-500 dark:text-slate-300 truncate">
-                  {tr('Generate & print your participation records for selected months', 'തിരഞ്ഞെടുത്ത മാസങ്ങളിലെ പങ്കാളിത്ത രേഖകൾ')}
-                </p>
-              </div>
-            </div>
+          {myReceipts.length === 0 ? (
+            <EmptyState
+              icon={Receipt}
+              title={tr('No verified receipts unlocked yet', 'ഇതുവരെ രസീതുകൾ ലഭ്യമായിട്ടില്ല')}
+            />
+          ) : (
+            <Card noPadding divided>
+              {myReceipts.map((rec, idx) => (
+                <ListRow
+                  key={rec.id || idx}
+                  icon={Receipt}
+                  iconTone="teal"
+                  title={
+                    Array.isArray(rec.months)
+                      ? rec.months.join(', ')
+                      : rec.month || 'Subscription Receipt'
+                  }
+                  subtitle={`#${rec.receiptNo || rec.id} • ${rec.date || ''} • ${rec.paymentMethod || 'Cash'}`}
+                  trailingText={`₹${Number(rec.amount).toLocaleString('en-IN')}`}
+                  showChevron={false}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => onViewReceipt && onViewReceipt(rec)}
+                      className="px-2.5 py-1.5 rounded-[8px] bg-[#E6F4F5] dark:bg-[#0E7C86]/20 text-[#0E7C86] dark:text-teal-300 text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
+                    >
+                      <Eye className="w-3.5 h-3.5" />
+                      <span>{tr('Voucher', 'രസീത്')}</span>
+                    </button>
+                  }
+                  index={idx}
+                />
+              ))}
+            </Card>
+          )}
+        </div>
 
-            <button
-              type="button"
-              onClick={() => onNavigate && onNavigate('activity_report')}
-              className="px-3.5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0c6b74] text-white font-bold text-xs shrink-0 flex items-center gap-1.5 shadow-xs transition cursor-pointer"
-            >
-              <span>{tr('View Report', 'റിപ്പോർട്ട്')}</span>
-              <ChevronRight className="w-3.5 h-3.5" />
-            </button>
+        {/* 3. Engagement & Activity Report */}
+        <div className="space-y-2.5">
+          <SectionHeader title={tr('Records & achievements', 'പ്രവർത്തന രേഖകൾ')} />
+          <Card noPadding divided>
+            <ListRow
+              icon={FileText}
+              iconTone="teal"
+              title={tr('Monthly participation report', 'പ്രതിമാസ പ്രവർത്തന റിപ്പോർട്ട്')}
+              subtitle={tr('Download or print your verified participation records', 'പങ്കാളിത്ത രേഖകൾ പ്രിന്റ് ചെയ്യുക')}
+              onClick={onOpenActivityReport}
+            />
+            {earnedAchievements.length > 0 && (
+              <ListRow
+                icon={Medal}
+                iconTone="amber"
+                title={tr('Earned badges', 'ലഭിച്ച ബാഡ്ജുകൾ')}
+                subtitle={earnedAchievements.map((b) => b.title).slice(0, 2).join(', ')}
+                trailingText={`${earnedAchievements.length}`}
+                onClick={() => setAchievementsOpen(true)}
+              />
+            )}
           </Card>
         </div>
 
-        {/* App Settings */}
-        <div className="space-y-3">
-          <SectionHeader
-            title={tr('Preferences', 'ക്രമീകരണങ്ങൾ')}
-            subtitle={tr('Language, display, and animation preferences', 'ഭാഷ, തീം, ആനിമേഷൻ ക്രമീകരണങ്ങൾ')}
-          />
+        {/* 4. Role Switcher (if student also holds an official position) */}
+        {canSwitchConsole && (
+          <div className="space-y-2.5">
+            <SectionHeader title={tr('Official role console', 'ഭാരവാഹി കൺസോൾ')} />
+            <Card noPadding divided>
+              <ListRow
+                icon={ArrowRightLeft}
+                iconTone="teal"
+                title={currentUser.unionOfficial?.designation || tr('Switch to official console', 'ഭാരവാഹി പേജിലേക്ക് മാറുക')}
+                subtitle={tr('Switch out of student mode to manage union duties', 'യൂണിയൻ ചുമതലകൾ നിർവഹിക്കാൻ മാറുക')}
+                onClick={() => switchRole && switchRole(currentUser.unionRole || 'convener')}
+              />
+            </Card>
+          </div>
+        )}
 
-          <Card className="divide-y divide-slate-100 dark:divide-slate-800 p-0 overflow-hidden">
-            {/* Language Toggle */}
-            <div className="p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
-                  <Globe className="w-4 h-4" />
-                </div>
-                <div>
-                  <h5 className="text-xs font-bold text-slate-900 dark:text-white">
-                    {tr('Language', 'ഭാഷ')}
-                  </h5>
-                  <p className="text-[11px] text-slate-400">
-                    {lang === 'ml' ? 'മലയാളം' : 'English'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={toggleLanguage}
-                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition cursor-pointer"
-              >
-                {lang === 'ml' ? 'Switch to English' : 'മലയാളത്തിലേക്ക് മാറ്റുക'}
-              </button>
-            </div>
+        {/* 5. Preferences (Matching Settings Design System) */}
+        <div className="space-y-2.5">
+          <SectionHeader title={tr('Preferences', 'ക്രമീകരണങ്ങൾ')} />
+          <Card noPadding divided>
+            <ListRow
+              icon={Globe}
+              iconTone="teal"
+              title={tr('Language', 'ഭാഷ')}
+              subtitle={lang === 'ml' ? 'മലയാളം' : 'English'}
+              showChevron={false}
+              action={
+                <button
+                  type="button"
+                  onClick={toggleLanguage}
+                  className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.06] text-xs font-medium text-[#0F2A4A] dark:text-slate-200 cursor-pointer"
+                >
+                  {lang === 'ml' ? 'English' : 'മലയാളം'}
+                </button>
+              }
+            />
 
-            {/* Dark Mode Toggle */}
-            <div className="p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
-                  {isDark ? <Moon className="w-4 h-4 text-amber-400" /> : <Sun className="w-4 h-4 text-amber-500" />}
-                </div>
-                <div>
-                  <h5 className="text-xs font-bold text-slate-900 dark:text-white">
-                    {tr('Dark Appearance', 'ഡാർക്ക് മോഡ്')}
-                  </h5>
-                  <p className="text-[11px] text-slate-400">
-                    {isDark ? 'Dark theme enabled' : 'Light theme active'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleToggleDark}
-                className={`relative w-11 h-6 rounded-full transition-colors duration-200 cursor-pointer ${
-                  isDark ? 'bg-[#0E7C86]' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform duration-200 ${
-                    isDark ? 'transform translate-x-5' : ''
+            <ListRow
+              icon={localDark ? Sun : Moon}
+              iconTone="amber"
+              title={tr('Appearance', 'തീം')}
+              subtitle={localDark ? tr('Dark mode is active', 'ഡാർക്ക് മോഡ്') : tr('Light mode is active', 'ലൈറ്റ് മോഡ്')}
+              showChevron={false}
+              action={
+                <button
+                  type="button"
+                  onClick={handleToggleDark}
+                  className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.06] text-xs font-medium text-[#0F2A4A] dark:text-slate-200 cursor-pointer"
+                >
+                  {localDark ? tr('Switch to light', 'ലൈറ്റ് ആക്കുക') : tr('Switch to dark', 'ഡാർക്ക് ആക്കുക')}
+                </button>
+              }
+            />
+
+            <ListRow
+              icon={SlidersHorizontal}
+              iconTone="teal"
+              title={tr('Reduce animations', 'ആനിമേഷനുകൾ കുറയ്ക്കുക')}
+              subtitle={tr('Disables motion transforms and transitions app-wide', 'ചലനങ്ങൾ കുറയ്ക്കുന്നു')}
+              showChevron={false}
+              action={
+                <button
+                  type="button"
+                  onClick={toggleReduceMotion}
+                  className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer ${
+                    reduceMotion
+                      ? 'bg-[#FEF3E2] text-[#D97706] dark:bg-amber-500/15 dark:text-amber-300'
+                      : 'bg-slate-100 text-[#0F2A4A] dark:bg-white/[0.06] dark:text-slate-200'
                   }`}
-                />
-              </button>
-            </div>
+                >
+                  {reduceMotion ? tr('On', 'ഓൺ') : tr('Off', 'ഓഫ്')}
+                </button>
+              }
+            />
 
-            {/* Reduce Animations Toggle */}
-            <div className="p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-600 dark:text-slate-300">
-                  <ZapOff className="w-4 h-4 text-slate-500" />
-                </div>
-                <div>
-                  <h5 className="text-xs font-bold text-slate-900 dark:text-white">
-                    {tr('Reduce Animations', 'ആനിമേഷനുകൾ കുറയ്ക്കുക')}
-                  </h5>
-                  <p className="text-[11px] text-slate-400">
-                    {reduced ? 'Minimal motion active' : 'Full motion enabled'}
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={handleToggleReducedMotion}
-                className={`relative w-11 h-6 rounded-full transition-colors duration-200 cursor-pointer ${
-                  reduced ? 'bg-[#0E7C86]' : 'bg-slate-300'
-                }`}
-              >
-                <span
-                  className={`absolute top-1 left-1 bg-white w-4 h-4 rounded-full transition-transform duration-200 ${
-                    reduced ? 'transform translate-x-5' : ''
-                  }`}
-                />
-              </button>
-            </div>
-
-            {/* Sign Out */}
-            <div className="p-4 flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/40 flex items-center justify-center text-rose-500">
-                  <LogOut className="w-4 h-4" />
-                </div>
-                <div>
-                  <h5 className="text-xs font-bold text-rose-600 dark:text-rose-400">
-                    {tr('Sign Out', 'ലോഗൗട്ട്')}
-                  </h5>
-                  <p className="text-[11px] text-slate-400">
-                    End current student session
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  if (window.confirm('Are you sure you want to log out?')) {
-                    logout();
-                  }
-                }}
-                className="px-3.5 py-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 font-bold text-xs hover:bg-rose-100 transition cursor-pointer"
-              >
-                Sign out
-              </button>
-            </div>
+            <ListRow
+              icon={LogOut}
+              iconTone="red"
+              title={tr('Sign out', 'ലോഗൗട്ട്')}
+              subtitle={tr('End current student session', 'സെഷൻ അവസാനിപ്പിക്കുക')}
+              showChevron={false}
+              action={
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogoutOpen(true)}
+                  className="px-3 py-1.5 rounded-[8px] bg-[#FDECEC] text-[#DC2626] dark:bg-rose-500/15 dark:text-rose-300 text-xs font-medium cursor-pointer"
+                >
+                  {tr('Sign out', 'പുറത്തിറങ്ങുക')}
+                </button>
+              }
+            />
           </Card>
         </div>
       </div>
+
+      {/* Earned Badges Sheet */}
+      <Sheet
+        isOpen={achievementsOpen}
+        onClose={() => setAchievementsOpen(false)}
+        title={tr('Earned badges', 'ലഭിച്ച ബാഡ്ജുകൾ')}
+        subtitle={`${earnedAchievements.length} unlocked`}
+      >
+        <Card noPadding divided>
+          {earnedAchievements.map((badge, idx) => (
+            <ListRow
+              key={badge.id || idx}
+              icon={Medal}
+              iconTone="amber"
+              title={badge.title}
+              subtitle={badge.description}
+              statusBadge={<Tag variant="success">Unlocked</Tag>}
+              showChevron={false}
+              index={idx}
+            />
+          ))}
+        </Card>
+      </Sheet>
+
+      <ConfirmDialog
+        isOpen={confirmLogoutOpen}
+        onClose={() => setConfirmLogoutOpen(false)}
+        onConfirm={() => logout && logout()}
+        title={tr('Sign out', 'ലോഗൗട്ട്')}
+        message={tr('Are you sure you want to end this student session?', 'ലോഗൗട്ട് ചെയ്യണോ?')}
+        confirmLabel={tr('Sign out', 'ലോഗൗട്ട്')}
+        isDestructive
+      />
     </div>
   );
 };
+
+export default ProfileScreen;

@@ -8,8 +8,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 // https://vite.dev/config/
 export default defineConfig({
-  base: './',
+  base: '/',
   resolve: {
+    alias: {
+      '@': path.resolve(__dirname, './src'),
+    },
     dedupe: ['react', 'react-dom'],
   },
   plugins: [

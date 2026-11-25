@@ -1,51 +1,92 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Folder,
   Calendar,
-  Trophy,
-  Award,
-  Users,
-  Bell,
-  Palette,
-  User,
-  Clock,
-  MapPin,
   Check,
-  Sparkles,
-  ArrowRight,
-  Medal,
-  Shield,
-  Layers,
   CheckCircle2,
-  ChevronRight,
-  Crown,
-  ArrowRightLeft,
-  Receipt,
-  DollarSign,
-  Printer,
-  Download,
-  Eye,
-  ShieldCheck,
-  FileText
+  Loader2,
+  Phone,
+  MessageCircle,
+  ExternalLink
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
-import { Modal } from '../../common/Modal';
-
-import { Hero } from '../ui/Hero';
-import { OverlapCard } from '../ui/OverlapCard';
-import { Card } from '../ui/Card';
-import { Tag } from '../ui/Tag';
-import { IconTile } from '../ui/IconTile';
-import { AvatarRing } from '../ui/AvatarRing';
-import { SectionHeader } from '../ui/SectionHeader';
-import { ProfileBottomSheet } from '../ui/ProfileBottomSheet';
-import { BannerCarousel } from '../ui/BannerCarousel';
-import { BannerSlideManagerModal } from '../../common/BannerSlideManagerModal';
-import { triggerStudentConfetti } from '../ui/ConfettiHelper';
-import { computeStudentAchievements } from '../achievementsConfig';
-import { EASING, SPRING_POP, isReducedMotion } from '../motion';
 import { useLanguage } from '../../../context/LanguageContext';
+import {
+  Hero,
+  OverlapCard,
+  PosterSlider,
+  Card,
+  ListRow,
+  Tag,
+  IconTile,
+  AvatarRing,
+  SectionHeader,
+  Sheet,
+  EmptyState
+} from '@/components/ui';
+import { BannerSlideManagerModal } from '../../common/BannerSlideManagerModal';
+import {
+  toastVariants,
+  pressCard,
+  triggerPrizeConfetti,
+  useReducedMotionPreference
+} from '@/utils/motion';
+import { getTimeGreeting, toTitleCase } from '@/utils/format';
+
+const FALLBACK_POSTERS = [
+  {
+    id: 'poster-campus-official',
+    title: 'Majlis Umariyya Wafy College Campus',
+    subtitle: 'Academic year 2026–2027 • Affiliated to CIC',
+    wingLabel: 'MUSF Union',
+    imageUrl: '/amu-wafy-poster.jpg',
+    actionLabel: 'Explore wings',
+    actionTab: 'wings'
+  },
+  {
+    id: 'poster-campus-building',
+    title: 'Union Co-Curricular Wings & Summit',
+    subtitle: 'Registrations open across active student wings',
+    wingLabel: 'Student Life',
+    imageUrl: '/college-campus.jpg',
+    actionLabel: 'View programs',
+    actionTab: 'programs'
+  }
+];
+
+function formatDateBadge(dateStr) {
+  const dateObj = dateStr ? new Date(dateStr) : null;
+  if (!dateObj || Number.isNaN(dateObj.getTime())) {
+    return { day: '—', month: 'Event' };
+  }
+  return {
+    day: String(dateObj.getDate()).padStart(2, '0'),
+    month: dateObj.toLocaleDateString('en-GB', { month: 'short' })
+  };
+}
+
+function formatProgramMeta(prog) {
+  const parts = [];
+  if (prog?.date) {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const tomorrowStr = tomorrow.toISOString().split('T')[0];
+    if (prog.date === todayStr) parts.push('Today');
+    else if (prog.date === tomorrowStr) parts.push('Tomorrow');
+    else {
+      const d = new Date(prog.date);
+      parts.push(
+        Number.isNaN(d.getTime())
+          ? prog.date
+          : d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+      );
+    }
+  }
+  if (prog?.time) parts.push(prog.time);
+  if (prog?.venue) parts.push(prog.venue);
+  return parts.join(' • ') || 'Campus union activity';
+}
 
 export const StudentHomeScreen = ({
   student,
@@ -55,673 +96,603 @@ export const StudentHomeScreen = ({
   wingPrograms = [],
   unionOfficials = [],
   students = [],
-  myRegisteredWingPrograms = [],
-  myUnionWins = [],
-  myCertificates = [],
-  mySummitEntries = [],
-  notifications = [],
   unreadCount = 0,
   team,
   banners = [],
+  instagramPosts = [],
   addBanner,
   deleteBanner,
   currentUser: propCurrentUser,
-  subscriptions = [],
   onNavigate,
-  onOpenDrawer,
   onOpenNotifications,
   registerForWingProgram,
   cancelWingProgramRegistration
 }) => {
-  const { currentUser: authUser, switchRole } = useAuth();
+  const { currentUser: authUser } = useAuth();
   const currentUser = authUser || propCurrentUser;
-  const { tr } = useLanguage();
-  const reduced = isReducedMotion();
+  const { lang, tr } = useLanguage();
+  const { reduceMotion } = useReducedMotionPreference();
 
-  // State for selected leader bottom sheet & subscription receipt modals
+  const [nowTs] = useState(() => Date.now());
+  const [todayStr] = useState(() => new Date().toISOString().split('T')[0]);
   const [selectedLeader, setSelectedLeader] = useState(null);
+  const [selectedPoster, setSelectedPoster] = useState(null);
+  const [selectedProgram, setSelectedProgram] = useState(null);
   const [isBannerModalOpen, setIsBannerModalOpen] = useState(false);
-  const [isReceiptListOpen, setIsReceiptListOpen] = useState(false);
-  const [viewingReceipt, setViewingReceipt] = useState(null);
+  const [registeringProgId, setRegisteringProgId] = useState(null);
+  const [justRegisteredIds, setJustRegisteredIds] = useState(() => new Set());
+  const [toastMsg, setToastMsg] = useState('');
 
-  // Calculate Monthly Subscription stats (Requirement: ₹1,000/month)
-  const studentCic = student?.cicNo || currentUser?.cicNo || '';
-  const studentId = student?.id || currentUser?.studentId || '';
-
-  const myReceipts = useMemo(() => {
-    return (subscriptions || []).filter(sub => {
-      const matchCic = studentCic && (sub.studentCicNo === studentCic || sub.studentCic === studentCic);
-      const matchId = studentId && (sub.studentId === studentId);
-      const matchName = student?.name && sub.studentName && sub.studentName.toLowerCase().trim() === student.name.toLowerCase().trim();
-      return matchCic || matchId || matchName;
-    });
-  }, [subscriptions, studentCic, studentId, student?.name]);
-
-  const totalPaid = useMemo(() => {
-    return myReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
-  }, [myReceipts]);
-
-  // Standard requirement: Annual ₹1,000 Subscription target
-  const totalTarget = 1000;
-  const balanceDue = Math.max(0, totalTarget - totalPaid);
-
-  // Only Admin, Executive, and Wing Convener roles can manage poster slides (students cannot)
-  const canManageBanners = currentUser?.role === 'admin' ||
+  const canManageBanners =
+    currentUser?.role === 'admin' ||
     currentUser?.role === 'executive' ||
     currentUser?.role === 'convener';
 
-  // State for registering programs (button morphing animation)
-  const [registeringProgId, setRegisteringProgId] = useState(null);
-  const [justRegisteredIds, setJustRegisteredIds] = useState(new Set());
-
-  // Only Central Union Executives displayed on Dashboard
-  const executiveOfficials = useMemo(() => {
-    return (unionOfficials || []).filter(o =>
-      o.category === 'executive' || o.role === 'executive' || o.assignedWingId === 'all' || !o.assignedWingId
-    );
-  }, [unionOfficials]);
-
-  // Transient Toast notification
-  const [toastMsg, setToastMsg] = useState('');
-
   const showToast = (msg) => {
     setToastMsg(msg);
-    setTimeout(() => setToastMsg(''), 3500);
+    setTimeout(() => setToastMsg(''), 3200);
   };
 
-  // Compute Achievements
-  const achievements = useMemo(() => {
-    return computeStudentAchievements({
-      student,
-      myRegisteredWingPrograms,
-      myUnionWins,
-      myCertificates,
-      mySummitEntries,
-      team
-    });
-  }, [student, myRegisteredWingPrograms, myUnionWins, myCertificates, mySummitEntries, team]);
+  // Localized greeting matching time of day
+  const greetingText = useMemo(() => {
+    const enGreeting = getTimeGreeting();
+    if (lang !== 'ml') return enGreeting;
+    if (enGreeting.includes('morning')) return 'സുപ്രഭാതം,';
+    if (enGreeting.includes('afternoon')) return 'ശുഭ മധ്യാഹ്നം,';
+    return 'ശുഭ സായാഹ്നം,';
+  }, [lang]);
 
-  const earnedAchievements = useMemo(() => achievements.filter(a => a.earned), [achievements]);
+  // Build plain-text student identity line (no chips/levels)
+  const studentSubtitleLine = useMemo(() => {
+    const parts = [];
+    if (student?.cicNo) parts.push(`CIC ${student.cicNo}`);
+    if (cl?.name || student?.className) parts.push(cl?.name || student?.className);
+    if (sec?.name) parts.push(sec.name);
+    else if (team?.name) parts.push(team.name);
+    return parts.join(' • ');
+  }, [student, cl, sec, team]);
 
-  // Filter Programs for "This week"
-  const thisWeekPrograms = useMemo(() => {
-    const today = new Date();
-    const in7Days = new Date();
-    in7Days.setDate(today.getDate() + 7);
-    const todayStr = today.toISOString().split('T')[0];
-    const nextWeekStr = in7Days.toISOString().split('T')[0];
+  // All upcoming non-meeting programs sorted by date
+  const allUpcomingPrograms = useMemo(() => {
+    return [...(wingPrograms || [])]
+      .filter((p) => p.type !== 'meeting' && (p.status === 'upcoming' || !p.date || p.date >= todayStr))
+      .sort((a, b) => String(a.date || '9999-12-31').localeCompare(String(b.date || '9999-12-31')));
+  }, [wingPrograms, todayStr]);
 
-    return (wingPrograms || [])
-      .filter(p => p.type !== 'meeting' && p.date >= todayStr && p.date <= nextWeekStr)
-      .slice(0, 3);
-  }, [wingPrograms]);
+  const nextProgram = allUpcomingPrograms[0] || null;
+  const comingUpPreview = useMemo(() => {
+    if (allUpcomingPrograms.length <= 1) return allUpcomingPrograms.slice(0, 3);
+    return allUpcomingPrograms.slice(1, 4);
+  }, [allUpcomingPrograms]);
 
-  // If none strictly in next 7 days, take closest upcoming
-  const upcomingProgramsList = useMemo(() => {
-    if (thisWeekPrograms.length > 0) return thisWeekPrograms;
-    const todayStr = new Date().toISOString().split('T')[0];
-    return (wingPrograms || [])
-      .filter(p => p.type !== 'meeting' && (p.status === 'upcoming' || p.date >= todayStr))
-      .slice(0, 3);
-  }, [thisWeekPrograms, wingPrograms]);
+  const isStudentRegistered = (prog) => {
+    if (!prog) return false;
+    return (
+      justRegisteredIds.has(prog.id) ||
+      (prog.registeredStudents || []).some(
+        (r) =>
+          (student?.id && r.studentId === student.id) ||
+          (student?.cicNo && r.cicNo === student.cicNo)
+      )
+    );
+  };
 
-  // Filter 2 wings to "Discover wings" that student is not yet active in
-  const discoverWings = useMemo(() => {
-    return (wings || []).slice(0, 2);
-  }, [wings]);
-
-  // Celebrating winners (recent winners from competition results)
-  const recentWinnersList = useMemo(() => {
-    const list = [];
-    (wingPrograms || []).forEach(p => {
-      if (p.winners?.firstPlace?.name) {
-        list.push({
-          program: p,
-          winnerName: p.winners.firstPlace.name,
-          cicNo: p.winners.firstPlace.cicNo,
-          points: p.winners.firstPlace.points || 10,
-          place: '1st',
-          teamName: p.winners.firstPlace.teamName
-        });
-      }
-      if (p.winners?.secondPlace?.name) {
-        list.push({
-          program: p,
-          winnerName: p.winners.secondPlace.name,
-          cicNo: p.winners.secondPlace.cicNo,
-          points: p.winners.secondPlace.points || 6,
-          place: '2nd',
-          teamName: p.winners.secondPlace.teamName
-        });
-      }
-    });
-    return list.slice(0, 3);
-  }, [wingPrograms]);
-
-  // Handle program registration with morphing animation
-  const handleRegisterProgram = async (prog) => {
-    if (registeringProgId) return;
+  const handleToggleProgramRegistration = async (prog) => {
+    if (!prog || registeringProgId) return;
+    const registered = isStudentRegistered(prog);
     setRegisteringProgId(prog.id);
-
     try {
-      if (typeof registerForWingProgram === 'function') {
-        await registerForWingProgram(prog.id, student);
+      if (registered) {
+        if (typeof cancelWingProgramRegistration === 'function') {
+          await cancelWingProgramRegistration(prog.id, student?.id || student?.cicNo);
+        }
+        setJustRegisteredIds((prev) => {
+          const next = new Set(prev);
+          next.delete(prog.id);
+          return next;
+        });
+        showToast(tr(`Registration cancelled for "${prog.title}"`, `"${prog.title}" രജിസ്ട്രേഷൻ റദ്ദാക്കി`));
+      } else {
+        if (typeof registerForWingProgram === 'function') {
+          await registerForWingProgram(prog.id, student);
+        }
+        setJustRegisteredIds((prev) => new Set([...prev, prog.id]));
+        triggerPrizeConfetti();
+        showToast(tr(`Registered for "${prog.title}"`, `"${prog.title}" രജിസ്റ്റർ ചെയ്തു`));
       }
-      setJustRegisteredIds(prev => new Set([...prev, prog.id]));
-      showToast(`Successfully registered for "${prog.title}"!`);
-      triggerStudentConfetti();
     } catch (err) {
       console.error(err);
-      showToast('Registration failed. Please try again.');
+      showToast(tr('Could not update registration. Please try again.', 'രജിസ്ട്രേഷൻ പരാജയപ്പെട്ടു. വീണ്ടും ശ്രമിക്കുക.'));
     } finally {
-      setTimeout(() => setRegisteringProgId(null), 700);
+      setRegisteringProgId(null);
     }
   };
 
-  // Handle reminder toast
-  const handleSetReminder = (prog) => {
-    showToast(`Reminder set for "${prog.title}" on ${prog.date || 'scheduled date'}.`);
+  // PosterSlider items built from Firestore banners + Instagram image posts
+  const posterSlides = useMemo(() => {
+    const slides = [];
+    const seenIds = new Set();
+
+    (banners || []).forEach((b, idx) => {
+      if (!b || !b.title) return;
+      const slideId = b.id || `banner_${idx}`;
+      if (seenIds.has(slideId)) return;
+      seenIds.add(slideId);
+      const wing = (wings || []).find((w) => w.id === b.wingId);
+      slides.push({
+        id: slideId,
+        title: b.title,
+        subtitle: b.subtitle || '',
+        wingLabel: wing?.shortName || b.tag || 'MUSF Union',
+        imageUrl: b.imageUrl || '/amu-wafy-poster.jpg',
+        actionLabel: b.actionText || (b.actionTab ? tr('View details', 'വിവരങ്ങൾ') : ''),
+        actionTab: b.actionTab || '',
+        linkUrl: b.linkUrl || ''
+      });
+    });
+
+    (instagramPosts || []).forEach((post, idx) => {
+      if (!post || !post.imageUrl) return;
+      const slideId = post.id || `ig_${idx}`;
+      if (seenIds.has(slideId)) return;
+      seenIds.add(slideId);
+      slides.push({
+        id: slideId,
+        title: post.title || post.categoryLabel || 'Campus Highlight',
+        subtitle: post.caption || '',
+        wingLabel: post.handle ? `@${post.handle}` : 'MUSF Campus',
+        imageUrl: post.imageUrl,
+        actionLabel: post.permalink ? tr('Open post', 'പോസ്റ്റ് കാണുക') : '',
+        linkUrl: post.permalink || ''
+      });
+    });
+
+    return slides.length > 0 ? slides : FALLBACK_POSTERS;
+  }, [banners, instagramPosts, wings, tr]);
+
+  const handlePosterAction = (slide) => {
+    if (!slide) return;
+    if (slide.linkUrl) {
+      window.open(slide.linkUrl, '_blank', 'noopener,noreferrer');
+      return;
+    }
+    if (slide.actionTab && typeof onNavigate === 'function') {
+      onNavigate(slide.actionTab);
+      return;
+    }
+    setSelectedPoster(slide);
   };
 
-  return (
-    <div className="space-y-4 pb-20 select-none">
-      {/* 1. COLORED HERO */}
-      <Hero
-        variant="home"
-        student={student}
-        className={cl?.name || student?.className}
-        sectionName={sec?.name}
-        wings={wings}
-        unreadCount={unreadCount}
-        onOpenDrawer={onOpenDrawer}
-        onOpenNotifications={onOpenNotifications}
-        dualRoleInfo={
-          currentUser?.availableRoles?.length > 1
-            ? {
-                roleTitle: currentUser.unionOfficial?.designation || 'Union Leader',
-                shortLabel: currentUser.unionRole === 'executive' ? 'Executive' : 'Wing Console'
-              }
-            : null
-        }
-        onSwitchRole={
-          currentUser?.availableRoles?.length > 1
-            ? () => switchRole(currentUser.unionRole || 'convener')
-            : undefined
-        }
-      />
+  // Executive Council preview row
+  const executiveOfficials = useMemo(() => {
+    return (unionOfficials || []).filter(
+      (o) =>
+        o.category === 'executive' ||
+        o.role === 'executive' ||
+        o.assignedWingId === 'all' ||
+        !o.assignedWingId
+    );
+  }, [unionOfficials]);
 
-      {/* TOAST NOTIFICATION SLIDING FROM TOP */}
+  const nextWing = nextProgram ? (wings || []).find((w) => w.id === nextProgram.wingId) : null;
+  const nextIsRegistered = isStudentRegistered(nextProgram);
+  const nextIsLoading = nextProgram && registeringProgId === nextProgram.id;
+
+  const leaderStudentObj = selectedLeader
+    ? (students || []).find((s) => s.id === selectedLeader.studentId || s.cicNo === selectedLeader.cicNo)
+    : null;
+  const rawLeaderPhone = selectedLeader?.phone || selectedLeader?.contact || leaderStudentObj?.phone || '';
+  const cleanLeaderPhone = String(rawLeaderPhone).replace(/[^0-9+]/g, '');
+
+  return (
+    <div className="space-y-6 pb-8 select-none">
+      {/* Floating feedback toast */}
       <AnimatePresence>
         {toastMsg && (
           <motion.div
-            initial={reduced ? { opacity: 0 } : { opacity: 0, y: -20, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -10, scale: 0.95 }}
-            transition={SPRING_POP}
-            className="fixed top-5 left-1/2 -translate-x-1/2 z-[150] px-4 py-2.5 rounded-[12px] bg-slate-900 text-white text-xs font-bold shadow-xl border border-white/20 flex items-center gap-2 max-w-[90vw]"
+            variants={reduceMotion ? undefined : toastVariants}
+            initial={reduceMotion ? false : 'initial'}
+            animate="animate"
+            exit="exit"
+            className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-[12px] bg-[#0F2A4A] text-white text-[13px] font-medium border border-white/15 flex items-center gap-2 max-w-[92vw]"
           >
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
             <span className="truncate">{toastMsg}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
-      {/* 2. COMPACT COHESIVE BENTO STATUS RIBBON (NO DUPLICATE ICONS) */}
-      <div className="px-4 sm:px-6 -mt-6 relative z-10">
-        <div className="p-3 sm:p-3.5 rounded-2xl bg-white/95 dark:bg-[#0C1929]/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-md flex items-center justify-between gap-3">
-          {/* Annual ₹1,000 Fee Status Summary Chip (One clear tap to Me & Receipts) */}
-          <button
-            type="button"
-            onClick={() => onNavigate('subscriptions')}
-            className="flex items-center gap-2.5 text-left group cursor-pointer min-w-0 flex-1"
-            title="View Annual ₹1,000 Subscription & Receipts"
-          >
-            <div className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
-              balanceDue === 0 ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400' : 'bg-amber-500/15 text-amber-600 dark:text-amber-400'
-            }`}>
-              <Receipt className="w-4.5 h-4.5" />
-            </div>
-            <div className="min-w-0 flex-1">
-              <span className="text-[10px] uppercase font-black tracking-wider text-slate-400 dark:text-slate-500 block">
-                {tr('Union Fund (₹1,000/yr)', 'യൂണിയൻ ഫണ്ട്')}
-              </span>
-              <div className="flex items-center gap-1.5 text-xs font-black text-[#07244C] dark:text-white truncate">
-                <span className="text-emerald-600 dark:text-emerald-400">₹{totalPaid.toLocaleString('en-IN')}</span>
-                <span className="text-slate-300 dark:text-slate-600">/</span>
-                <span className={balanceDue === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}>
-                  {balanceDue === 0 ? tr('Cleared', 'പൂർത്തിയായി') : `₹${balanceDue.toLocaleString('en-IN')} ${tr('Due', 'ബാക്കി')}`}
-                </span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:translate-x-0.5 transition-transform shrink-0" />
-              </div>
-            </div>
-          </button>
-
-          {/* Quick Pillars Counters */}
-          <div className="flex items-center gap-1.5 shrink-0 border-l border-slate-100 dark:border-slate-800 pl-2.5">
-            <button
-              type="button"
-              onClick={() => onNavigate('wings')}
-              className="px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 text-[11px] font-bold flex items-center gap-1 hover:bg-teal-100 dark:hover:bg-teal-900/40 transition cursor-pointer"
-            >
-              <Folder className="w-3.5 h-3.5" />
-              <span>{wings.length} {tr('Wings', 'വിംഗുകൾ')}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('programs')}
-              className="px-2.5 py-1.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold flex items-center gap-1 hover:bg-indigo-100 dark:hover:bg-indigo-900/40 transition cursor-pointer"
-            >
-              <Calendar className="w-3.5 h-3.5" />
-              <span>{upcomingProgramsList.length} {tr('Events', 'ഇവന്റ്സ്')}</span>
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* ANIMATED POSTER SLIDES CAROUSEL */}
-      <BannerCarousel
-        banners={banners}
-        wings={wings}
-        onNavigate={onNavigate}
-        canManage={canManageBanners}
-        onOpenManageModal={() => setIsBannerModalOpen(true)}
-      />
-
-      {/* 3. UNION LEADERS SECTION (ONLY EXECUTIVES ON DASHBOARD) */}
-      <div className="px-4 sm:px-6 space-y-2">
-        <SectionHeader
-          title={tr('Union executives', 'യൂണിയൻ എക്സിക്യൂട്ടീവ്സ്')}
-          subtitle={tr('Apex Central Executive Council', 'കേന്ദ്ര ഭരണസമിതി')}
-          actionLabel={tr('Explore more', 'കൂടുതൽ കാണുക')}
-          onAction={() => onNavigate('leaders')}
-          icon={Users}
+      {/* 1. TEAL HERO + 26px OVERLAP CARD */}
+      <div>
+        <Hero
+          variant="home"
+          appTitle="MUSF Union"
+          greeting={greetingText}
+          name={student?.name || currentUser?.name || 'Student'}
+          subtitleLine={studentSubtitleLine}
+          photoUrl={student?.photoUrl}
+          unreadCount={unreadCount}
+          onOpenNotifications={onOpenNotifications}
         />
 
-        {/* Horizontal Scrollable Avatars with Conic Ring (Shows only Union Executives on Dashboard) */}
-        <div className="flex items-center gap-3 overflow-x-auto pb-2 pt-1 no-scrollbar scroll-smooth">
-          {executiveOfficials.map((official, idx) => {
-            const studentObj = (students || []).find(s => s.id === official.studentId || s.cicNo === official.cicNo);
-            const isChairman = official.designation?.toLowerCase().includes('chairman');
-            const hasRecentPost = official.lastActive ? (Date.now() - new Date(official.lastActive).getTime() < 86400000) : (idx < 2);
-
-            return (
-              <AvatarRing
-                key={official.id || idx}
-                official={official}
-                studentObj={studentObj}
-                isChairman={isChairman}
-                hasRecentPost={hasRecentPost}
-                onClick={(off) => setSelectedLeader(off)}
-                index={idx}
-              />
-            );
-          })}
-        </div>
-      </div>
-
-      {/* 4. THIS WEEK SECTION */}
-      <div className="px-4 sm:px-6 space-y-3">
-        <SectionHeader
-          title={tr('This week', 'ഈ ആഴ്ചയിലെ പരിപാടികൾ')}
-          subtitle={tr('Campus programs and activities', 'കോളേജ് പരിപാടികൾ')}
-          actionLabel={tr('All programs', 'എല്ലാ പരിപാടികളും')}
-          onAction={() => onNavigate('programs')}
-          icon={Calendar}
-        />
-
-        {upcomingProgramsList.length === 0 ? (
-          <Card className="text-center py-6 text-slate-400 text-xs">
-            {tr('No programs scheduled for this week.', 'ഈ ആഴ്ച പുതിയ പരിപാടികൾ ഇല്ല.')}
-          </Card>
-        ) : (
-          <div className="space-y-2.5">
-            {upcomingProgramsList.map((prog, idx) => {
-              const wing = wings.find(w => w.id === prog.wingId);
-              const isRegistered = (prog.registeredStudents || []).some(r => r.studentId === student?.id || r.cicNo === student?.cicNo) || justRegisteredIds.has(prog.id);
-              const isRegistering = registeringProgId === prog.id;
-
-              const dateObj = prog.date ? new Date(prog.date) : new Date();
-              const dayStr = !isNaN(dateObj.getTime()) ? dateObj.getDate() : '—';
-              const monthStr = !isNaN(dateObj.getTime()) ? dateObj.toLocaleDateString('en-GB', { month: 'short' }) : 'Event';
-
-              return (
-                <Card key={prog.id || idx} className="space-y-3">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      {/* Date Block with rotateX flip-in */}
-                      <motion.div
-                        initial={reduced ? { opacity: 1 } : { rotateX: 90, opacity: 0 }}
-                        whileInView={{ rotateX: 0, opacity: 1 }}
-                        viewport={{ once: true }}
-                        transition={{ duration: 0.35, delay: idx * 0.05 }}
-                        className="w-12 h-13 rounded-[10px] bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex flex-col items-center justify-center shrink-0 text-center leading-none select-none"
-                      >
-                        <span className="text-[10px] font-bold text-slate-500 uppercase">
-                          {monthStr}
-                        </span>
-                        <span className="text-base font-black text-[#0F2A4A] dark:text-white mt-0.5">
-                          {dayStr}
-                        </span>
-                      </motion.div>
-
-                      {/* Program Title & Details */}
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h4 className="text-xs sm:text-sm font-extrabold text-[#0F2A4A] dark:text-white leading-tight">
-                            {prog.title}
-                          </h4>
-                          {/* Exactly ONE grey wing tag as specified */}
-                          <Tag variant="grey" size="sm">
-                            {wing?.shortName || wing?.name || 'Union'}
-                          </Tag>
-                        </div>
-
-                        <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
-                          {prog.time && (
-                            <span className="flex items-center gap-1">
-                              <Clock className="w-3 h-3 text-slate-400" />
-                              <span>{prog.time}</span>
-                            </span>
-                          )}
-                          {prog.venue && (
-                            <span className="flex items-center gap-1">
-                              <MapPin className="w-3 h-3 text-slate-400" />
-                              <span className="truncate">{prog.venue}</span>
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Register or Remind Action Button with morphing animation */}
-                    <div className="shrink-0 flex items-center gap-1.5">
-                      {isRegistered ? (
-                        <div className="flex items-center gap-1 px-3 py-1.5 rounded-[10px] bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 text-xs font-bold">
-                          <Check className="w-3.5 h-3.5 stroke-[2.5]" />
-                          <span>Registered</span>
-                        </div>
-                      ) : prog.isRegistrationOpen ? (
-                        <motion.button
-                          type="button"
-                          disabled={isRegistering}
-                          whileTap={reduced ? undefined : { scale: 0.94 }}
-                          onClick={() => handleRegisterProgram(prog)}
-                          className="px-3 py-1.5 rounded-[10px] bg-[#0E7C86] hover:bg-teal-700 active:bg-teal-800 text-white text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
-                        >
-                          {isRegistering ? (
-                            <span className="inline-block w-3.5 h-3.5 rounded-full border-2 border-white border-t-transparent animate-spin" />
-                          ) : (
-                            <span>Register</span>
-                          )}
-                        </motion.button>
-                      ) : (
-                        <motion.button
-                          type="button"
-                          whileTap={reduced ? undefined : { scale: 0.94 }}
-                          onClick={() => handleSetReminder(prog)}
-                          className="px-2.5 py-1.5 rounded-[10px] bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-semibold transition cursor-pointer flex items-center gap-1"
-                        >
-                          <Bell className="w-3 h-3 text-slate-500" />
-                          <span>Remind</span>
-                        </motion.button>
-                      )}
-                    </div>
+        <OverlapCard>
+          {nextProgram ? (
+            <div className="flex items-center justify-between gap-3">
+              <div
+                onClick={() => setSelectedProgram(nextProgram)}
+                className="flex items-center gap-3 min-w-0 flex-1 cursor-pointer"
+              >
+                <IconTile icon={Calendar} tone="teal" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-medium text-[#0E7C86] dark:text-teal-300">
+                      {tr('Next up', 'അടുത്ത പരിപാടി')}
+                    </span>
+                    <Tag variant="grey">
+                      {nextWing?.shortName || nextWing?.name || 'Union'}
+                    </Tag>
                   </div>
-                </Card>
-              );
-            })}
+                  <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate mt-0.5">
+                    {nextProgram.title}
+                  </h3>
+                  <p className="text-[13px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                    {formatProgramMeta(nextProgram)}
+                  </p>
+                </div>
+              </div>
+
+              {nextIsRegistered ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedProgram(nextProgram)}
+                  className="px-3.5 py-2 rounded-[10px] bg-[#E8F6EE] text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-300 text-[13px] font-medium shrink-0 cursor-pointer flex items-center gap-1.5"
+                >
+                  <Check className="w-4 h-4" />
+                  <span>{tr('Registered', 'രജിസ്റ്റർ ചെയ്തു')}</span>
+                </button>
+              ) : nextProgram.isRegistrationOpen ? (
+                <motion.button
+                  type="button"
+                  disabled={nextIsLoading}
+                  onClick={() => handleToggleProgramRegistration(nextProgram)}
+                  whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+                  className="px-3.5 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium shrink-0 cursor-pointer flex items-center gap-1.5 transition-colors disabled:opacity-60"
+                >
+                  {nextIsLoading && <Loader2 className="w-4 h-4 animate-spin" />}
+                  <span>{nextIsLoading ? tr('Saving', 'സേവ് ചെയ്യുന്നു') : tr('Register', 'രജിസ്റ്റർ')}</span>
+                </motion.button>
+              ) : (
+                <motion.button
+                  type="button"
+                  onClick={() => setSelectedProgram(nextProgram)}
+                  whileTap={reduceMotion ? undefined : pressCard}
+                  className="px-3.5 py-2 rounded-[10px] bg-slate-100 dark:bg-white/[0.06] text-[#0F2A4A] dark:text-slate-200 text-[13px] font-medium shrink-0 cursor-pointer"
+                >
+                  {tr('Details', 'വിവരങ്ങൾ')}
+                </motion.button>
+              )}
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <IconTile icon={Calendar} tone="teal" />
+                <div className="min-w-0">
+                  <span className="text-xs font-medium text-[#0E7C86] dark:text-teal-300">
+                    {tr('MUSF Union', 'എം.യു.എസ്.എഫ്')}
+                  </span>
+                  <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate mt-0.5">
+                    {tr('Explore wings and campus events', 'വിംഗുകളും പരിപാടികളും കാണുക')}
+                  </h3>
+                  <p className="text-[13px] text-slate-500 dark:text-slate-400 truncate">
+                    {tr('Join activities across student directorates', 'വിദ്യാർത്ഥി വിംഗുകളിൽ പങ്കാളിയാകൂ')}
+                  </p>
+                </div>
+              </div>
+              <motion.button
+                type="button"
+                whileTap={reduceMotion ? undefined : pressCard}
+                onClick={() => onNavigate('wings')}
+                className="px-3.5 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium shrink-0 cursor-pointer"
+              >
+                {tr('Explore', 'കാണുക')}
+              </motion.button>
+            </div>
+          )}
+        </OverlapCard>
+      </div>
+
+      {/* Main Content Stack */}
+      <div className="px-4 sm:px-6 space-y-6">
+        {/* 2. POSTERS SLIDE (Clean Card Carousel right below Next up) */}
+        <div className="space-y-2.5">
+          <SectionHeader
+            title={tr('Posters', 'പോസ്റ്ററുകൾ')}
+            subtitle={tr('Campus posters and announcements', 'ക്യാമ്പസ് പോസ്റ്ററുകളും അറിയിപ്പുകളും')}
+            actionLabel={canManageBanners ? tr('Manage', 'മാനേജ്') : tr('Settings', 'സെറ്റിംഗ്സ്')}
+            onAction={() => (canManageBanners ? setIsBannerModalOpen(true) : onNavigate('me'))}
+          />
+          <PosterSlider
+            slides={posterSlides}
+            onOpenPoster={(slide) => setSelectedPoster(slide)}
+            onSlideAction={handlePosterAction}
+          />
+        </div>
+
+        {/* 3. COMING UP (1px-bordered Card with hairline-divided DateBlock rows) */}
+        <div className="space-y-2.5">
+          <SectionHeader
+            title={tr('Coming up', 'വരാനിരിക്കുന്നവ')}
+            count={allUpcomingPrograms.length}
+            actionLabel={tr('View all', 'എല്ലാം കാണുക')}
+            onAction={() => onNavigate('programs')}
+          />
+
+          {comingUpPreview.length === 0 ? (
+            <EmptyState
+              icon={Calendar}
+              title={tr('No upcoming programs scheduled yet', 'വരാനിരിക്കുന്ന പരിപാടികൾ ഒന്നും ചേർത്തിട്ടില്ല')}
+              actionLabel={tr('Browse programs', 'പരിപാടികൾ')}
+              onAction={() => onNavigate('programs')}
+            />
+          ) : (
+            <Card noPadding divided>
+              {comingUpPreview.map((prog, idx) => {
+                const wing = (wings || []).find((w) => w.id === prog.wingId);
+                const dateBlock = formatDateBadge(prog.date);
+                const registered = isStudentRegistered(prog);
+                return (
+                  <ListRow
+                    key={prog.id || idx}
+                    dateBlock={dateBlock}
+                    title={prog.title}
+                    subtitle={formatProgramMeta(prog)}
+                    tags={[
+                      <Tag key="w" variant="grey">
+                        {wing?.shortName || wing?.name || 'Union'}
+                      </Tag>
+                    ]}
+                    statusBadge={
+                      registered ? (
+                        <Tag variant="success">{tr('Registered', 'രജിസ്റ്റർഡ്')}</Tag>
+                      ) : null
+                    }
+                    index={idx}
+                    onClick={() => setSelectedProgram(prog)}
+                  />
+                );
+              })}
+            </Card>
+          )}
+        </div>
+
+        {/* 4. UNION LEADERS PREVIEW ROW (AvatarRing) */}
+        {executiveOfficials.length > 0 && (
+          <div className="space-y-2.5">
+            <SectionHeader
+              title={tr('Union leaders', 'യൂണിയൻ ഭാരവാഹികൾ')}
+              subtitle={tr('Executive council leading student affairs', 'കേന്ദ്ര എക്സിക്യൂട്ടീവ് കൗൺസിൽ')}
+              actionLabel={tr('View all', 'എല്ലാവരും')}
+              onAction={() => onNavigate('wings', { segment: 'leaders' })}
+            />
+            <Card>
+              <div className="flex items-start gap-3 overflow-x-auto pb-1 no-scrollbar">
+                {executiveOfficials.map((official, idx) => {
+                  const sObj = (students || []).find(
+                    (s) => s.id === official.studentId || s.cicNo === official.cicNo
+                  );
+                  const photo = official.photoUrl || official.photo || sObj?.photoUrl || sObj?.photo || '';
+                  const hasRecent = official.lastActive
+                    ? nowTs - new Date(official.lastActive).getTime() < 86400000
+                    : idx < 2;
+
+                  return (
+                    <AvatarRing
+                      key={official.id || idx}
+                      name={official.name}
+                      subtitle={official.designation || 'Union Official'}
+                      photoUrl={photo}
+                      hasRecentPost={hasRecent}
+                      index={idx}
+                      onClick={() => setSelectedLeader(official)}
+                    />
+                  );
+                })}
+              </div>
+            </Card>
           </div>
         )}
       </div>
 
-      {/* 5. ACHIEVEMENTS SECTION (SHOW ONLY EARNED ACHIEVEMENTS; HIDDEN IF 0) */}
-      {earnedAchievements.length > 0 && (
-        <div className="px-4 sm:px-6 space-y-3">
-          <SectionHeader
-            title={tr('Achievements', 'നേട്ടങ്ങൾ & ബാഡ്ജുകൾ')}
-            icon={Medal}
-          />
-
-          {/* Grid of Badges (Earned Only) */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-            {earnedAchievements.map((badge, idx) => (
-              <motion.div
-                key={badge.id}
-                initial={reduced ? { opacity: 1 } : { opacity: 0, scale: 0.88 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true }}
-                transition={{ ...SPRING_POP, delay: idx * 0.04 }}
-                whileTap={reduced ? undefined : { scale: 0.96 }}
-                onClick={() => showToast(`${badge.title}: ${badge.description}`)}
-                className="relative p-3 rounded-[12px] border text-center select-none cursor-pointer flex flex-col items-center justify-between min-h-[105px] transition-colors bg-white dark:bg-[#0F1B2B] border-slate-200 dark:border-slate-800 hover:border-teal-500/50"
-              >
-                <div className="flex flex-col items-center gap-1.5 w-full">
-                  {/* Badge Icon */}
-                  <div
-                    className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-transform"
-                    style={{
-                      backgroundColor: `${badge.color}15`,
-                      color: badge.color
-                    }}
-                  >
-                    <Medal className="w-5 h-5" />
-                  </div>
-
-                  <h4 className="text-xs font-bold truncate max-w-full leading-tight text-[#0F2A4A] dark:text-white">
-                    {badge.title}
-                  </h4>
-                </div>
-
-                <span className="text-[10px] font-semibold mt-1 text-teal-600 dark:text-teal-400">
-                  Unlocked ✓
-                </span>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* EXPANDABLE LEADER PROFILE BOTTOM SHEET */}
-      <ProfileBottomSheet
+      {/* Leader Profile Sheet */}
+      <Sheet
         isOpen={Boolean(selectedLeader)}
         onClose={() => setSelectedLeader(null)}
-        official={selectedLeader}
-        studentObj={(students || []).find(s => s.id === selectedLeader?.studentId || s.cicNo === selectedLeader?.cicNo)}
-      />
+        title={selectedLeader ? toTitleCase(selectedLeader.name) : ''}
+        subtitle={selectedLeader?.designation || 'Union Official'}
+        footer={
+          cleanLeaderPhone ? (
+            <div className="flex gap-2">
+              <a
+                href={`tel:${cleanLeaderPhone}`}
+                className="flex-1 py-2.5 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-100 text-[13px] font-medium flex items-center justify-center gap-1.5"
+              >
+                <Phone className="w-4 h-4 text-[#0E7C86]" />
+                <span>{tr('Call', 'വിളിക്കുക')}</span>
+              </a>
+              <a
+                href={`https://wa.me/${cleanLeaderPhone.replace('+', '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-2.5 rounded-[10px] bg-[#0E7C86] text-white text-[13px] font-medium flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>WhatsApp</span>
+              </a>
+            </div>
+          ) : null
+        }
+      >
+        {selectedLeader && (
+          <div className="space-y-3 text-[13px] text-slate-600 dark:text-slate-300">
+            <Card noPadding divided>
+              <ListRow
+                title={tr('Role', 'പദവി')}
+                trailingText={selectedLeader.designation || 'Union Official'}
+                showChevron={false}
+              />
+              {(selectedLeader.cicNo || leaderStudentObj?.cicNo) && (
+                <ListRow
+                  title="CIC"
+                  trailingText={selectedLeader.cicNo || leaderStudentObj?.cicNo}
+                  showChevron={false}
+                />
+              )}
+              {cleanLeaderPhone && (
+                <ListRow
+                  title={tr('Phone', 'ഫോൺ')}
+                  trailingText={cleanLeaderPhone}
+                  showChevron={false}
+                />
+              )}
+            </Card>
+          </div>
+        )}
+      </Sheet>
 
-      {/* BANNER SLIDE MANAGER MODAL (Admin, Executives, Wing Members) */}
-      <BannerSlideManagerModal
-        isOpen={isBannerModalOpen}
-        onClose={() => setIsBannerModalOpen(false)}
-        banners={banners}
-        onAddBanner={addBanner}
-        onDeleteBanner={deleteBanner}
-        wings={wings}
-        currentUser={currentUser || { name: student?.name, role: isOfficial ? 'executive' : 'student' }}
-      />
-
-      {/* UNLOCKED SUBSCRIPTION RECEIPTS LIST MODAL */}
-      {isReceiptListOpen && (
-        <Modal
-          isOpen={isReceiptListOpen}
-          onClose={() => setIsReceiptListOpen(false)}
-          title={tr('My Unlocked Subscription Receipts', 'എന്റെ വരിസംഖ്യാ രസീതുകൾ')}
-        >
-          <div className="space-y-4">
-            <div className="p-3.5 rounded-2xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800 text-teal-950 dark:text-teal-200 text-xs flex items-center justify-between">
-              <div>
-                <span className="font-extrabold block text-sm">
-                  {tr('Total Paid:', 'ആകെ അടച്ചത്:')} ₹{totalPaid.toLocaleString('en-IN')}
-                </span>
-                <span className="text-[11px] text-teal-800 dark:text-teal-300">
-                  {myReceipts.length} {tr('official verified vouchers', 'അംഗീകൃത രസീതുകൾ')}
-                </span>
+      {/* Poster Lightbox Sheet */}
+      <Sheet
+        isOpen={Boolean(selectedPoster)}
+        onClose={() => setSelectedPoster(null)}
+        title={selectedPoster?.title || 'Poster'}
+        subtitle={selectedPoster?.wingLabel || 'MUSF Union'}
+        footer={
+          selectedPoster && (selectedPoster.linkUrl || selectedPoster.actionTab) ? (
+            <button
+              type="button"
+              onClick={() => {
+                const target = selectedPoster;
+                setSelectedPoster(null);
+                handlePosterAction(target);
+              }}
+              className="w-full py-2.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium flex items-center justify-center gap-1.5 cursor-pointer"
+            >
+              <span>{selectedPoster.actionLabel || tr('Open', 'തുറക്കുക')}</span>
+              {selectedPoster.linkUrl && <ExternalLink className="w-3.5 h-3.5" />}
+            </button>
+          ) : null
+        }
+      >
+        {selectedPoster && (
+          <div className="space-y-3">
+            {selectedPoster.imageUrl && (
+              <div className="rounded-[12px] overflow-hidden border border-[#E2E8F0] dark:border-white/[0.08] bg-slate-100 dark:bg-[#0B1320]">
+                <img
+                  src={selectedPoster.imageUrl}
+                  alt={selectedPoster.title}
+                  className="w-full max-h-[55vh] object-contain"
+                />
               </div>
-              <span className="px-2.5 py-1 rounded-full bg-teal-600 text-white font-bold text-[10px] uppercase">
-                {tr('Verified by Treasurer', 'ട്രഷറർ വെരിഫൈഡ്')}
-              </span>
-            </div>
+            )}
+            {selectedPoster.subtitle && (
+              <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                {selectedPoster.subtitle}
+              </p>
+            )}
+          </div>
+        )}
+      </Sheet>
 
-            <div className="space-y-2 max-h-80 overflow-y-auto no-scrollbar pr-1">
-              {myReceipts.map((rec) => (
-                <div
-                  key={rec.id}
-                  className="p-3.5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xs hover:shadow-xs transition flex items-center justify-between gap-3"
-                >
-                  <div className="space-y-0.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono font-bold text-xs text-[#0E7C86]">
-                        #{rec.receiptNo || rec.id}
-                      </span>
-                      <span className="text-[11px] text-slate-400 font-mono">
-                        {rec.date}
-                      </span>
-                    </div>
-                    <p className="text-xs font-semibold text-slate-800 dark:text-slate-200">
-                      Months: <strong className="text-slate-900 dark:text-white">{Array.isArray(rec.months) ? rec.months.join(', ') : rec.month}</strong>
-                    </p>
-                    <p className="text-[10px] text-slate-400">
-                      Issued by: {rec.issuedBy || 'Treasurer'} &bull; Mode: {rec.paymentMethod || 'Cash'}
-                    </p>
-                  </div>
-
-                  <div className="text-right space-y-1.5 shrink-0">
-                    <span className="block font-mono font-black text-sm text-emerald-600 dark:text-emerald-400">
-                      ₹{Number(rec.amount).toLocaleString('en-IN')}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => setViewingReceipt(rec)}
-                      className="px-2.5 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/60 hover:bg-teal-100 dark:hover:bg-teal-900 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px] transition flex items-center gap-1 cursor-pointer"
-                    >
-                      <Eye className="w-3 h-3" />
-                      <span>{tr('View Voucher', 'രസീത് കാണുക')}</span>
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="pt-2 flex justify-end border-t border-slate-100 dark:border-slate-800">
+      {/* Program Details & Registration Sheet */}
+      <Sheet
+        isOpen={Boolean(selectedProgram)}
+        onClose={() => setSelectedProgram(null)}
+        title={selectedProgram?.title || ''}
+        subtitle={formatProgramMeta(selectedProgram)}
+        footer={
+          selectedProgram && (
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setIsReceiptListOpen(false)}
-                className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 dark:text-slate-300"
+                onClick={() => setSelectedProgram(null)}
+                className="flex-1 py-2.5 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-200 text-[13px] font-medium cursor-pointer"
               >
                 {tr('Close', 'അടയ്ക്കുക')}
               </button>
+              {(selectedProgram.isRegistrationOpen || isStudentRegistered(selectedProgram)) && (
+                <button
+                  type="button"
+                  disabled={registeringProgId === selectedProgram.id}
+                  onClick={async () => {
+                    await handleToggleProgramRegistration(selectedProgram);
+                    setSelectedProgram(null);
+                  }}
+                  className={`flex-1 py-2.5 rounded-[10px] text-[13px] font-medium cursor-pointer flex items-center justify-center gap-1.5 ${
+                    isStudentRegistered(selectedProgram)
+                      ? 'bg-[#E8F6EE] text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-300'
+                      : 'bg-[#0E7C86] hover:bg-[#0B666E] text-white'
+                  }`}
+                >
+                  {registeringProgId === selectedProgram.id && (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  )}
+                  <span>
+                    {isStudentRegistered(selectedProgram)
+                      ? tr('Unregister', 'ഒഴിവാക്കുക')
+                      : tr('Register now', 'രജിസ്റ്റർ ചെയ്യുക')}
+                  </span>
+                </button>
+              )}
             </div>
+          )
+        }
+      >
+        {selectedProgram && (
+          <div className="space-y-3 text-[13px]">
+            <div className="flex flex-wrap gap-2">
+              <Tag variant="teal">
+                {(wings || []).find((w) => w.id === selectedProgram.wingId)?.name || 'MUSF Union'}
+              </Tag>
+              {selectedProgram.type === 'competition' && (
+                <Tag variant="warning">{tr('Competition', 'മത്സരം')}</Tag>
+              )}
+              {isStudentRegistered(selectedProgram) && (
+                <Tag variant="success">{tr('Registered', 'രജിസ്റ്റർഡ്')}</Tag>
+              )}
+            </div>
+            {selectedProgram.description && (
+              <p className="text-slate-600 dark:text-slate-300 leading-relaxed">
+                {selectedProgram.description}
+              </p>
+            )}
+            <Card noPadding divided>
+              {selectedProgram.date && (
+                <ListRow title={tr('Date', 'തീയതി')} trailingText={selectedProgram.date} showChevron={false} />
+              )}
+              {selectedProgram.time && (
+                <ListRow title={tr('Time', 'സമയം')} trailingText={selectedProgram.time} showChevron={false} />
+              )}
+              {selectedProgram.venue && (
+                <ListRow title={tr('Venue', 'വേദി')} trailingText={selectedProgram.venue} showChevron={false} />
+              )}
+            </Card>
           </div>
-        </Modal>
-      )}
+        )}
+      </Sheet>
 
-      {/* OFFICIAL PRINTABLE VOUCHER MODAL */}
-      {viewingReceipt && (
-        <Modal
-          isOpen={Boolean(viewingReceipt)}
-          onClose={() => setViewingReceipt(null)}
-          title="Official MUSF Subscription Receipt"
-        >
-          <div className="space-y-4 print:p-0">
-            <div className="p-5 sm:p-6 rounded-3xl bg-gradient-to-b from-[#F7FAFD] to-white border-2 border-[#0E7C86]/30 text-slate-800 space-y-4 shadow-xs">
-              <div className="text-center pb-3 border-b border-slate-200 space-y-1">
-                <span className="text-[10px] font-mono tracking-widest text-[#0E7C86] font-extrabold uppercase">
-                  MAJLIS UMARIYYA STUDENTS' FEDERATION (MUSF)
-                </span>
-                <h3 className="text-base font-black text-[#07244C] tracking-tight">
-                  OFFICIAL UNION SUBSCRIPTION RECEIPT
-                </h3>
-                <p className="text-[11px] text-slate-500 font-medium">
-                  Majlis Umariyya Wafy College &bull; Puramannur
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between text-xs pt-1">
-                <div>
-                  <span className="text-slate-400 block text-[10px]">Receipt No.</span>
-                  <span className="font-mono font-black text-slate-900 text-sm">
-                    #{viewingReceipt.receiptNo || viewingReceipt.id}
-                  </span>
-                </div>
-                <div className="text-right">
-                  <span className="text-slate-400 block text-[10px]">Date of Issue</span>
-                  <span className="font-mono font-semibold text-slate-800">
-                    {viewingReceipt.date}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200/80 space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Student Name:</span>
-                  <span className="font-bold text-slate-900">{viewingReceipt.studentName || student?.name}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">CIC Number:</span>
-                  <span className="font-mono font-bold text-slate-900">{viewingReceipt.studentCic || student?.cicNo}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Months Credited:</span>
-                  <span className="font-bold text-[#0E7C86]">
-                    {Array.isArray(viewingReceipt.months) ? viewingReceipt.months.join(', ') : viewingReceipt.month}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] text-emerald-800 font-bold block uppercase tracking-wider">
-                    Amount Received
-                  </span>
-                  <span className="text-xs text-emerald-700 italic">
-                    Rupees {Number(viewingReceipt.amount).toLocaleString('en-IN')} Only
-                  </span>
-                </div>
-                <span className="text-2xl font-black text-emerald-900 font-mono">
-                  ₹{Number(viewingReceipt.amount).toLocaleString('en-IN')}
-                </span>
-              </div>
-
-              <div className="pt-4 flex items-end justify-between text-xs border-t border-slate-200">
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-teal-50 border border-teal-200 text-[#0E7C86] text-[10px] font-bold">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Unlocked &amp; Verified</span>
-                  </div>
-                  <p className="text-[10px] text-slate-400">Payment: {viewingReceipt.paymentMethod || 'Cash'}</p>
-                </div>
-
-                <div className="text-right space-y-1">
-                  <span className="text-xs font-bold text-slate-900 block">
-                    {viewingReceipt.issuedBy || 'Union Treasurer'}
-                  </span>
-                  <span className="text-[10px] text-slate-500 font-semibold uppercase tracking-wider block">
-                    Union Treasurer &bull; MUSF
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setViewingReceipt(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-slate-700 text-xs font-semibold hover:bg-slate-50"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#14919D] active:scale-95 text-white text-xs font-bold transition shadow-xs flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Voucher</span>
-              </button>
-            </div>
-          </div>
-        </Modal>
+      {/* Banner Slide Manager Modal (for dual-role executives/conveners) */}
+      {canManageBanners && (
+        <BannerSlideManagerModal
+          isOpen={isBannerModalOpen}
+          onClose={() => setIsBannerModalOpen(false)}
+          banners={banners}
+          onAddBanner={addBanner}
+          onDeleteBanner={deleteBanner}
+          wings={wings}
+          currentUser={currentUser}
+        />
       )}
     </div>
   );
 };
+
+export default StudentHomeScreen;

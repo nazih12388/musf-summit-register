@@ -1,566 +1,620 @@
 import React, { useState } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import {
-  StatusBadge,
-  RoleBadge,
-  MedalBadge,
-  CountBadge,
-  CategoryTag,
-  TrendChip,
-  NewDot
-} from '../common/Badge';
+  Calendar,
+  Folder,
+  Trophy,
+  Bell,
+  Users,
+  Check,
+  Loader2,
+  Moon,
+  Sun,
+  Sparkles,
+  CheckCircle2,
+  AlertCircle,
+  Layers,
+  Award,
+  ArrowLeft,
+  SlidersHorizontal
+} from 'lucide-react';
 import {
-  StatCard,
-  ProfileCard,
-  ProgramCard,
-  ResultCard,
-  WingCard,
-  LeaderCard,
-  NoticeCard,
-  AttendanceCard,
-  ReportCard,
-  ListRow,
+  Hero,
+  OverlapCard,
+  Card,
   CardSkeleton,
-  EmptyState
-} from '../cards';
+  ListRow,
+  Tag,
+  MedalIcon,
+  CountBadge,
+  IconTile,
+  AvatarRing,
+  SectionHeader,
+  SegmentedControl,
+  PosterSlider,
+  Sheet,
+  EmptyState,
+  GetStartedCard,
+  AppShell
+} from '@/components/ui';
 import {
+  ROLES,
+  ROLE_LABELS,
+  ROLE_NAV_CONFIG,
+  getDefaultTabForRole,
+  validateNavigationConfig
+} from '@/config/navigation';
+import {
+  toastVariants,
+  errorShakeVariants,
   triggerPrizeConfetti,
   useReducedMotionPreference,
   CountUp
-} from '../../utils/motion';
-import {
-  Sparkles,
-  Users,
-  Award,
-  Layers,
-  Calendar,
-  Moon,
-  Sun
-} from 'lucide-react';
+} from '@/utils/motion';
+
+const SAMPLE_LEADERS = [
+  { id: 'l1', name: 'Ahmed Nihal', subtitle: 'Chairman', cicNo: '21201', hasRecentPost: true },
+  { id: 'l2', name: 'Salmanul Farisi', subtitle: 'Gen. Secretary', cicNo: '21208', hasRecentPost: true },
+  { id: 'l3', name: 'Muhammed Sinan', subtitle: 'Treasurer', cicNo: '22114', hasRecentPost: false },
+  { id: 'l4', name: 'Fayas Rahman', subtitle: 'Fine Arts', cicNo: '22140', hasRecentPost: false }
+];
+
+const SAMPLE_COMING_UP = [
+  { id: 'p1', day: '28', month: 'Nov', title: 'Arabic Elocution Finals', subtitle: 'Auditorium • 10:00 AM', wing: 'Literary' },
+  { id: 'p2', day: '02', month: 'Dec', title: 'Calligraphy Workshop', subtitle: 'Hall 2 • 2:30 PM', wing: 'Fine Arts' },
+  { id: 'p3', day: '06', month: 'Dec', title: 'Inter-Class Football', subtitle: 'College Ground • 4:00 PM', wing: 'Sports' }
+];
+
+const SAMPLE_POSTERS = [
+  {
+    id: 'ps1',
+    title: 'Majlis Umariyya Wafy College Campus',
+    subtitle: 'Academic year 2026–2027 • Affiliated to CIC',
+    wingLabel: 'MUSF Union',
+    imageUrl: '/amu-wafy-poster.jpg',
+    actionLabel: 'Explore wings'
+  },
+  {
+    id: 'ps2',
+    title: 'Fine Arts Wing Summit 2026',
+    subtitle: 'Registrations open across all academic wings',
+    wingLabel: 'Fine Arts',
+    imageUrl: '/college-campus.jpg',
+    actionLabel: 'View programs'
+  },
+  {
+    id: 'ps3',
+    title: 'Union Annual Cultural Assembly',
+    subtitle: 'Keynote address at College Auditorium',
+    wingLabel: 'Literary Wing',
+    actionLabel: 'See details'
+  }
+];
 
 export const DesignSystemPage = ({ isDark, setIsDark }) => {
   const { reduceMotion, toggleReduceMotion } = useReducedMotionPreference();
-  const [activeSection, setActiveSection] = useState('all'); // 'all', 'badges', 'cards', 'tokens', 'motion'
+  const [previewRole, setPreviewRole] = useState(ROLES.STUDENT);
+  const [activeTab, setActiveTab] = useState(() => getDefaultTabForRole(ROLES.STUDENT));
+  const [segment, setSegment] = useState('overview');
+  const [registerState, setRegisterState] = useState('idle');
+  const [sheetContent, setSheetContent] = useState(null); // null | { type: 'notifications' | 'leader' | 'poster', data?: any }
+  const [toastMsg, setToastMsg] = useState('');
+  const [errorShake, setErrorShake] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(3);
+  const [isSkeletonDemo, setIsSkeletonDemo] = useState(false);
 
-  return (
-    <div className="space-y-8 pb-16">
-      {/* Page Header */}
-      <div className="p-6 rounded-2xl bg-gradient-to-r from-[#0F2A4A] via-[#1E3A5F] to-[#0E7C86] text-white shadow-md flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-400/20 text-teal-200 border border-teal-300/30 text-[11px] font-bold uppercase tracking-wider">
-            <Sparkles className="w-3.5 h-3.5 text-teal-300" />
-            <span>Design Tokens, Badges, Cards &amp; Motion</span>
-          </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-            Institutional Design System
-          </h1>
-          <p className="text-xs text-slate-200 max-w-2xl leading-relaxed">
-            Standardized, accessible, high-contrast design specifications covering Badges, Cards, Elevation, Typography, and Motion tokens.
-          </p>
-        </div>
+  const navCheck = validateNavigationConfig();
 
-        {/* Action Controls */}
-        <div className="flex flex-wrap items-center gap-2">
-          {setIsDark && (
-            <button
-              type="button"
-              onClick={() => setIsDark(!isDark)}
-              className="py-2 px-3 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition active:scale-95"
-            >
-              {isDark ? <Sun className="w-4 h-4 text-amber-300" /> : <Moon className="w-4 h-4 text-slate-200" />}
-              <span>{isDark ? 'Light Mode' : 'Dark Mode'}</span>
-            </button>
-          )}
+  const handleSelectRole = (roleKey) => {
+    setPreviewRole(roleKey);
+    setActiveTab(getDefaultTabForRole(roleKey));
+  };
 
+  const handleRegisterDemo = () => {
+    if (registerState !== 'idle') return;
+    setRegisterState('loading');
+    setTimeout(() => {
+      setRegisterState('done');
+      setToastMsg('Registered for Story Writing');
+      setTimeout(() => setToastMsg(''), 2800);
+    }, 650);
+  };
+
+  const handleTriggerError = () => {
+    setErrorShake(true);
+    setTimeout(() => setErrorShake(false), 500);
+  };
+
+  const roleBadges = {
+    pendingJoinRequests: 2,
+    unpublishedWingResults: 1,
+    unpublishedResults: 4,
+    pendingEvaluations: 3
+  };
+
+  const isSettingsTab = activeTab === 'me' || activeTab === 'more';
+
+  const renderSettingsPanel = () => (
+    <div className="space-y-6 pb-8">
+      <Hero
+        variant="inner"
+        title="Settings & design preview"
+        subtitle="Theme, motion, role shell switcher & primitives"
+        hasOverlap={false}
+        onBack={() => setActiveTab(getDefaultTabForRole(previewRole))}
+        action={
           <button
             type="button"
-            onClick={() => toggleReduceMotion()}
-            className={`py-2 px-3 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition active:scale-95 ${
-              reduceMotion
-                ? 'bg-amber-500/20 text-amber-200 border-amber-300/40'
-                : 'bg-white/10 text-white border-white/20 hover:bg-white/20'
-            }`}
+            onClick={() => {
+              window.location.href = '/';
+            }}
+            className="px-3 py-1.5 rounded-[8px] bg-white/15 hover:bg-white/25 text-white text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
           >
-            <span>Reduce Animations: {reduceMotion ? 'ON' : 'OFF'}</span>
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Exit</span>
           </button>
-        </div>
-      </div>
+        }
+      />
 
-      {/* Navigation Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-xs font-medium">
-        {[
-          { id: 'all', label: 'All Components' },
-          { id: 'tokens', label: '0. Tokens & Typography' },
-          { id: 'badges', label: '1. Badge Family' },
-          { id: 'cards', label: '2. Card Suite' },
-          { id: 'motion', label: '3. Motion Playground' }
-        ].map(tab => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveSection(tab.id)}
-            className={`px-3 py-1.5 rounded-lg transition ${
-              activeSection === tab.id
-                ? 'bg-white dark:bg-[#111B2B] text-slate-900 dark:text-white font-semibold shadow-xs'
-                : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* =========================================================================
-         SECTION 0: DESIGN TOKENS
-         ========================================================================= */}
-      {(activeSection === 'all' || activeSection === 'tokens') && (
-        <section className="space-y-4">
-          <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              0. Design Tokens, Typography &amp; Elevation
-            </h2>
-            <p className="text-xs text-slate-500">
-              Navy, Slate, Teal, and Semantic color palettes with 4.5:1 contrast, 4/8 grid spacing, and strict elevation layers.
-            </p>
-          </div>
-
-          {/* Color Palettes Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3">
-            {[
-              { name: 'Navy 900', hex: '#0F2A4A', bg: '#0F2A4A', text: '#FFFFFF' },
-              { name: 'Navy 700', hex: '#1E3A5F', bg: '#1E3A5F', text: '#FFFFFF' },
-              { name: 'Teal 600', hex: '#0E7C86', bg: '#0E7C86', text: '#FFFFFF' },
-              { name: 'Indigo 600', hex: '#4F46E5', bg: '#4F46E5', text: '#FFFFFF' },
-              { name: 'Emerald 500', hex: '#10B981', bg: '#10B981', text: '#FFFFFF' },
-              { name: 'Purple 600', hex: '#9333EA', bg: '#9333EA', text: '#FFFFFF' },
-              { name: 'Amber 500', hex: '#F59E0B', bg: '#F59E0B', text: '#FFFFFF' },
-              { name: 'Rose 500', hex: '#F43F5E', bg: '#F43F5E', text: '#FFFFFF' },
-              { name: 'Gold (1st)', hex: '#C9A227', bg: '#C9A227', text: '#FFFFFF' },
-              { name: 'Silver (2nd)', hex: '#94A3B8', bg: '#94A3B8', text: '#FFFFFF' },
-              { name: 'Bronze (3rd)', hex: '#B7791F', bg: '#B7791F', text: '#FFFFFF' },
-              { name: 'Background', hex: '#F6F8FB', bg: '#F6F8FB', text: '#0F2A4A', border: true }
-            ].map(col => (
-              <div
-                key={col.name}
-                className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111B2B] shadow-xs space-y-2"
-              >
-                <div
-                  className="h-10 rounded-lg flex items-center justify-center font-mono text-[11px] font-bold shadow-xs"
-                  style={{ backgroundColor: col.bg, color: col.text, border: col.border ? '1px solid #E2E8F0' : 'none' }}
-                >
-                  {col.hex}
-                </div>
-                <div className="text-[12px] font-semibold text-slate-800 dark:text-slate-200 truncate">
-                  {col.name}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Elevation Scale */}
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 pt-2">
-            <div className="p-4 rounded-xl bg-white dark:bg-[#111B2B] elevation-e0 text-center">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">Elevation e0</div>
-              <div className="text-[11px] text-slate-400">Border 1px only</div>
-            </div>
-            <div className="p-4 rounded-xl bg-white dark:bg-[#111B2B] elevation-e1 text-center">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">Elevation e1</div>
-              <div className="text-[11px] text-slate-400">Card Base Shadow</div>
-            </div>
-            <div className="p-4 rounded-xl bg-white dark:bg-[#111B2B] elevation-e2 text-center">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">Elevation e2</div>
-              <div className="text-[11px] text-slate-400">Card Hover Shadow</div>
-            </div>
-            <div className="p-4 rounded-xl bg-white dark:bg-[#111B2B] elevation-e3 text-center">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">Elevation e3</div>
-              <div className="text-[11px] text-slate-400">Modal / Bottom Sheet</div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* =========================================================================
-         SECTION 1: PROFESSIONAL BADGE SYSTEM
-         ========================================================================= */}
-      {(activeSection === 'all' || activeSection === 'badges') && (
-        <section className="space-y-4">
-          <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              1. Professional Badge System (Strictly Encodes Data)
-            </h2>
-            <p className="text-xs text-slate-500">
-              Only 7 distinct badge types across the app. Zero decorative noise. At most one status badge per card.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {/* Status Badges */}
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111B2B] shadow-xs space-y-3">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                1. Status Badges (24px, Soft Tint Pill)
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <StatusBadge status="published" label="Published" />
-                <StatusBadge status="pending" label="Pending" />
-                <StatusBadge status="rejected" label="Rejected" />
-                <StatusBadge status="info" label="Open" />
-                <StatusBadge status="archived" label="Archived" />
-              </div>
-            </div>
-
-            {/* Role Badges */}
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111B2B] shadow-xs space-y-3">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                2. Role &amp; Position Badges (Profile Surfaces Only)
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <RoleBadge role="chairman" label="Chairman" />
-                <RoleBadge role="secretary" label="Secretary" />
-                <RoleBadge role="convener" label="Wing Convener" />
-                <RoleBadge role="judge" label="Judge" />
-                <RoleBadge role="leader" label="Team Leader" />
-              </div>
-            </div>
-
-            {/* Medal Badges */}
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111B2B] shadow-xs space-y-3">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                3. Rank &amp; Medal Badges (28px with Shine Sweep)
-              </div>
-              <div className="flex items-center gap-3">
-                <MedalBadge rank={1} size={30} />
-                <MedalBadge rank={2} size={30} />
-                <MedalBadge rank={3} size={30} />
-                <MedalBadge rank={4} size={30} />
-                <MedalBadge rank={10} size={30} />
-              </div>
-            </div>
-
-            {/* Count Badge, Category Tag, Trend, New Dot */}
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111B2B] shadow-xs space-y-3">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                4. Count Badge &amp; New Dot
-              </div>
-              <div className="flex items-center gap-3">
-                <CountBadge count={3} />
-                <CountBadge count={18} />
-                <CountBadge count={120} />
-                <span className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <NewDot isNew={true} /> New item dot
-                </span>
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111B2B] shadow-xs space-y-3">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                5. Category Tags (Max 2 Per Card, Neutral Grey)
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <CategoryTag label="Fine Arts" icon={Layers} />
-                <CategoryTag label="Literary" icon={Users} />
-                <CategoryTag label="Aliya Division" />
-              </div>
-            </div>
-
-            <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111B2B] shadow-xs space-y-3">
-              <div className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                6. Trend / Delta Chips (Stat Cards Only)
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <TrendChip value={12.4} direction="up" label="vs last week" />
-                <TrendChip value={-4.2} direction="down" label="vs last week" />
-                <TrendChip value={0} direction="neutral" label="unchanged" />
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* =========================================================================
-         SECTION 2: REUSABLE CARD SYSTEM
-         ========================================================================= */}
-      {(activeSection === 'all' || activeSection === 'cards') && (
-        <section className="space-y-4">
-          <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              2. Reusable Card Suite
-            </h2>
-            <p className="text-xs text-slate-500">
-              Clean 12px rounded cards, 1px border + e1 shadow, hover lift 2px, press scale .98, count-up numbers.
-            </p>
-          </div>
-
-          {/* Stat Cards Row */}
-          <div>
-            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-              1. Stat Cards (Icon Tile, Count-Up, Sparkline, Delta Chip)
-            </h3>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              <StatCard
-                icon={Users}
-                colorTheme="indigo"
-                label="Registered Students"
-                value={384}
-                delta={8.5}
-                deltaDirection="up"
-                deltaLabel="vs last month"
-                sparklineData={[280, 310, 320, 345, 360, 375, 384]}
+      <div className="px-4 sm:px-6 space-y-6">
+        {/* Preferences */}
+        <div className="space-y-2.5">
+          <SectionHeader title="Preferences" />
+          <Card noPadding divided>
+            {setIsDark && (
+              <ListRow
+                icon={isDark ? Sun : Moon}
+                iconTone="amber"
+                title="Appearance"
+                subtitle={isDark ? 'Dark mode is active' : 'Light mode is active'}
+                action={
+                  <button
+                    type="button"
+                    onClick={() => setIsDark(!isDark)}
+                    className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.06] text-xs font-medium text-[#0F2A4A] dark:text-slate-200 cursor-pointer"
+                  >
+                    {isDark ? 'Switch to light' : 'Switch to dark'}
+                  </button>
+                }
               />
-              <StatCard
-                icon={Award}
-                colorTheme="amber"
-                label="Active Programs"
-                value={48}
-                delta={3.2}
-                deltaDirection="up"
-                sparklineData={[30, 35, 38, 40, 42, 45, 48]}
-              />
-              <StatCard
-                icon={Calendar}
-                colorTheme="emerald"
-                label="Summit Attendance"
-                value={96}
-                suffix="%"
-                delta={-1.2}
-                deltaDirection="down"
-                sparklineData={[98, 97, 96, 98, 95, 97, 96]}
-              />
-              <StatCard
-                icon={Layers}
-                colorTheme="purple"
-                label="Total Submissions"
-                value={1240}
-                delta={14.8}
-                deltaDirection="up"
-                sparklineData={[800, 920, 1010, 1080, 1150, 1200, 1240]}
-              />
-            </div>
-          </div>
-
-          {/* Profile Card & Result Card */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                2. Profile Card (Avatar Ring, 3 Circular Rings, Role)
-              </h3>
-              <ProfileCard
-                name="Ahmad Faris"
-                cicNo="CIC-24018"
-                className="Class 3"
-                sectionName="Thamheediyya"
-                role="leader"
-                marksPct={94}
-                attendancePct={98}
-                rank={1}
-                onViewProfile={() => {}}
-              />
-            </div>
-
-            <div>
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                3. Result Card / Winner Card (Medal, Accent Strip, Confetti)
-              </h3>
-              <ResultCard
-                rank={1}
-                studentName="Muhammed Sinan"
-                cicNo="CIC-22934"
-                programName="Elocution (English)"
-                wingName="Literary"
-                className="Class 4"
-                teamName="Team B"
-                points={10}
-                date="2026-11-20"
-                onShare={() => {}}
-              />
-            </div>
-          </div>
-
-          {/* Program Card & Wing Card */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                4. Program Card (Date Block, Wing Tag, Status, Avatars)
-              </h3>
-              <ProgramCard
-                title="Master Arts Presentation &amp; Exhibition"
-                date="2026-11-28"
-                time="10:00 AM"
-                venue="Main Auditorium"
-                wingName="Fine Arts"
-                status="published"
-                participantsCount={32}
-                participantAvatars={['', '', '']}
-                actionLabel="Register"
-                onAction={() => {}}
-              />
-            </div>
-
-            <div>
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-                5. Wing Card (4px Accent Strip, Member &amp; Event Counts)
-              </h3>
-              <WingCard
-                name="Fine Arts Wing"
-                code="FA"
-                color="#0E7C86"
-                description="Visual arts, stage design, calligraphic expressions"
-                memberCount={18}
-                programsCount={6}
-                conveners={[{ name: 'Sinan' }, { name: 'Ammar' }]}
-                onOpen={() => {}}
-              />
-            </div>
-          </div>
-
-          {/* Leader Card, Notice Card, Attendance Card, Report Card */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2">
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                6. Leader Card
-              </h3>
-              <div className="flex gap-2 overflow-x-auto pb-1">
-                <LeaderCard name="Rashid Hashmi" position="Chairman" />
-                <LeaderCard name="Ammar" position="Secretary" />
-              </div>
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                7. Notice Card
-              </h3>
-              <NoticeCard
-                title="Annual Summit Schedule"
-                content="Official notice regarding the upcoming schedule of summit programs..."
-                wingName="Executive"
-                timeAgo="3h ago"
-                isPinned={true}
-                isUnread={true}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                8. Attendance Card
-              </h3>
-              <AttendanceCard
-                summitName="Nov Summit"
-                attendancePct={85}
-                marksObtained={45}
-                marksMax={50}
-              />
-            </div>
-
-            <div className="space-y-2">
-              <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300">
-                9. Report Card
-              </h3>
-              <ReportCard
-                title="Monthly Academic Report"
-                period="Nov 2026"
-                formats={['pdf', 'excel']}
-                onGenerate={() => {}}
-              />
-            </div>
-          </div>
-
-          {/* Card States: Skeleton & Empty */}
-          <div className="pt-2">
-            <h3 className="text-sm font-semibold text-slate-700 dark:text-slate-300 mb-2.5">
-              10. Card States (Loading Skeleton, Empty State, List Row)
-            </h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <CardSkeleton />
-              <EmptyState
-                title="No programs scheduled"
-                description="Select another wing or click below to schedule a new program."
-                actionLabel="Create Program"
-                onAction={() => {}}
-              />
-              <div className="space-y-2">
-                <ListRow
-                  primaryText="Ahmad Faris"
-                  secondaryText="CIC-24018 • Class 1"
-                  metaText="95% Score"
-                  status="completed"
-                  onClick={() => {}}
-                />
-                <ListRow
-                  primaryText="Muhammed Sinan"
-                  secondaryText="CIC-22934 • Class 2"
-                  metaText="88% Score"
-                  status="pending"
-                  onClick={() => {}}
-                />
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* =========================================================================
-         SECTION 3: MOTION PLAYGROUND
-         ========================================================================= */}
-      {(activeSection === 'all' || activeSection === 'motion') && (
-        <section className="space-y-4">
-          <div className="border-b border-slate-200 dark:border-slate-800 pb-2">
-            <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-              3. Motion System &amp; Accessibility
-            </h2>
-            <p className="text-xs text-slate-500">
-              Spring dynamics, smooth count-up counters, canvas-confetti bursts, and prefers-reduced-motion compliance.
-            </p>
-          </div>
-
-          <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111B2B] shadow-xs space-y-4">
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-              {/* Confetti Trigger */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-2 text-center">
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Prize / Winner Confetti Burst
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  Fires 40 canvas particles for 1.2s on prize unboxing or publishing results.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => triggerPrizeConfetti()}
-                  className="py-2 px-4 rounded-xl bg-[#C9A227] hover:bg-amber-600 text-slate-900 font-bold text-xs shadow-xs transition active:scale-95"
-                >
-                  🎉 Fire Confetti Burst
-                </button>
-              </div>
-
-              {/* CountUp Interactive */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-2 text-center">
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Count-Up Numbers (600ms Ease-Out)
-                </div>
-                <div className="text-3xl font-extrabold text-[#0E7C86] dark:text-teal-400 py-1 font-mono">
-                  <CountUp to={2540} prefix="" suffix=" pts" />
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  Smooth animation with automatic reduced-motion bypass.
-                </p>
-              </div>
-
-              {/* Reduced Motion Toggle */}
-              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700 space-y-2 text-center">
-                <div className="text-xs font-bold text-slate-800 dark:text-slate-200">
-                  Accessibility Compliance
-                </div>
-                <p className="text-[11px] text-slate-500">
-                  Status: <strong>{reduceMotion ? 'Reduced Motion (Active)' : 'Standard Motion (Active)'}</strong>
-                </p>
+            )}
+            <ListRow
+              icon={SlidersHorizontal}
+              iconTone="teal"
+              title="Reduce animations"
+              subtitle="Disables motion transforms and transitions app-wide"
+              action={
                 <button
                   type="button"
                   onClick={() => toggleReduceMotion()}
-                  className="py-2 px-4 rounded-xl bg-slate-200 dark:bg-slate-700 hover:bg-slate-300 dark:hover:bg-slate-600 text-slate-800 dark:text-white font-semibold text-xs shadow-xs transition active:scale-95"
+                  className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer ${
+                    reduceMotion
+                      ? 'bg-[#FEF3E2] text-[#D97706] dark:bg-amber-500/15 dark:text-amber-300'
+                      : 'bg-slate-100 text-[#0F2A4A] dark:bg-white/[0.06] dark:text-slate-200'
+                  }`}
                 >
-                  Toggle Reduced Motion
+                  {reduceMotion ? 'On' : 'Off'}
                 </button>
+              }
+            />
+          </Card>
+        </div>
+
+        {/* Shell Role Switcher (inside Settings / Me) */}
+        <div className="space-y-2.5">
+          <SectionHeader
+            title="Switch role preview"
+            subtitle={`Current: ${ROLE_LABELS[previewRole]?.en} • ${navCheck.valid ? '0 duplicate features' : navCheck.issues[0]}`}
+          />
+          <Card className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {Object.values(ROLES).map((roleKey) => {
+                const selected = previewRole === roleKey;
+                return (
+                  <button
+                    key={roleKey}
+                    type="button"
+                    onClick={() => handleSelectRole(roleKey)}
+                    className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-[#0E7C86] text-white'
+                        : 'bg-slate-100 dark:bg-white/[0.06] text-[#0F2A4A] dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-white/[0.1]'
+                    }`}
+                  >
+                    {ROLE_LABELS[roleKey].en}
+                  </button>
+                );
+              })}
+            </div>
+          </Card>
+        </div>
+
+        {/* Navigation Config Map */}
+        <div className="space-y-2.5">
+          <SectionHeader
+            title="Role navigation map"
+            count={Object.keys(ROLE_NAV_CONFIG).length}
+          />
+          <Card noPadding divided>
+            {Object.entries(ROLE_NAV_CONFIG).map(([roleKey, cfg]) => (
+              <ListRow
+                key={roleKey}
+                icon={roleKey === 'admin' ? Layers : roleKey === 'student' ? Award : Users}
+                iconTone="teal"
+                title={`${ROLE_LABELS[roleKey].en} (${cfg.tabs.length} tabs)`}
+                subtitle={cfg.tabs.map((t) => t.label).join(' • ')}
+                onClick={() => handleSelectRole(roleKey)}
+              />
+            ))}
+          </Card>
+        </div>
+
+        {/* Interactive Component Controls */}
+        <div className="space-y-2.5">
+          <SectionHeader title="Component states & motion tools" />
+          <Card className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                onClick={() => triggerPrizeConfetti()}
+                className="px-3 py-1.5 rounded-[8px] bg-[#0E7C86] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Confetti</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setIsSkeletonDemo((s) => !s)}
+                className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-xs font-medium text-[#0F2A4A] dark:text-slate-200 cursor-pointer"
+              >
+                {isSkeletonDemo ? 'Hide skeleton' : 'Toggle skeleton'}
+              </button>
+              <motion.button
+                type="button"
+                variants={reduceMotion ? undefined : errorShakeVariants}
+                animate={errorShake && !reduceMotion ? 'shake' : 'idle'}
+                onClick={handleTriggerError}
+                className="px-3 py-1.5 rounded-[8px] bg-[#FDECEC] text-[#DC2626] dark:bg-rose-500/15 dark:text-rose-300 text-xs font-medium flex items-center gap-1 cursor-pointer"
+              >
+                <AlertCircle className="w-3.5 h-3.5" />
+                <span>Error shake</span>
+              </motion.button>
+              <button
+                type="button"
+                onClick={() => setUnreadCount((c) => (c > 0 ? 0 : 104))}
+                className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-xs font-medium text-[#0F2A4A] dark:text-slate-200 cursor-pointer"
+              >
+                Toggle badge (99+)
+              </button>
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <AppShell
+      role={previewRole}
+      activeTab={activeTab}
+      onTabChange={setActiveTab}
+      badges={roleBadges}
+      appTitle="MUSF Union"
+    >
+      {/* Top Floating Toast */}
+      <AnimatePresence>
+        {toastMsg && (
+          <motion.div
+            variants={reduceMotion ? undefined : toastVariants}
+            initial={reduceMotion ? false : 'initial'}
+            animate="animate"
+            exit="exit"
+            className="fixed top-4 left-1/2 -translate-x-1/2 z-[120] px-4 py-2.5 rounded-[12px] bg-[#0F2A4A] text-white text-[13px] font-medium border border-white/15 flex items-center gap-2 max-w-[92vw]"
+          >
+            <CheckCircle2 className="w-4 h-4 text-[#16A34A] shrink-0" />
+            <span className="truncate">{toastMsg}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {isSettingsTab ? (
+        renderSettingsPanel()
+      ) : (
+        <div className="space-y-6 pb-8">
+          {/* 1. HERO + OVERLAP CARD (Mockup-Accurate Reference Frame) */}
+          <div>
+            <Hero
+              variant="home"
+              appTitle="MUSF Union"
+              greeting="Good morning,"
+              name="Ahmed Nihal"
+              subtitleLine="CIC 21229 • Class 4 • Aliya"
+              unreadCount={unreadCount}
+              onOpenNotifications={() => setSheetContent({ type: 'notifications' })}
+            />
+
+            <OverlapCard>
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <IconTile icon={Calendar} tone="teal" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-medium text-[#0E7C86] dark:text-teal-300">
+                        Next up
+                      </span>
+                      <Tag variant="grey">Fine Arts</Tag>
+                    </div>
+                    <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate mt-0.5">
+                      Story Writing Competition
+                    </h3>
+                    <p className="text-[13px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                      Tomorrow • 10:30 AM • Auditorium
+                    </p>
+                  </div>
+                </div>
+
+                <motion.button
+                  type="button"
+                  onClick={handleRegisterDemo}
+                  whileTap={reduceMotion ? undefined : { scale: 0.97 }}
+                  className={`px-3.5 py-2 rounded-[10px] text-[13px] font-medium shrink-0 cursor-pointer flex items-center gap-1.5 transition-colors ${
+                    registerState === 'done'
+                      ? 'bg-[#E8F6EE] text-[#16A34A] dark:bg-emerald-500/15 dark:text-emerald-300'
+                      : 'bg-[#0E7C86] hover:bg-[#0B666E] text-white'
+                  }`}
+                >
+                  {registerState === 'loading' && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {registerState === 'done' && <Check className="w-4 h-4" />}
+                  <span>
+                    {registerState === 'loading'
+                      ? 'Saving'
+                      : registerState === 'done'
+                        ? 'Registered'
+                        : 'Register'}
+                  </span>
+                </motion.button>
+              </div>
+            </OverlapCard>
+          </div>
+
+          <div className="px-4 sm:px-6 space-y-6">
+            {/* 2. POSTERS SLIDE (Clean Card Slider directly below Next up) */}
+            <div className="space-y-2.5">
+              <SectionHeader
+                title="Posters"
+                subtitle="Campus posters and announcements"
+                actionLabel="Settings"
+                onAction={() => setActiveTab(previewRole === ROLES.ADMIN ? 'more' : 'me')}
+              />
+              <PosterSlider
+                slides={SAMPLE_POSTERS}
+                onOpenPoster={(slide) => setSheetContent({ type: 'poster', data: slide })}
+                onSlideAction={(slide) => setToastMsg(`Opened ${slide.title}`)}
+              />
+            </div>
+
+            {/* 3. COMING UP (Grouped Card with 1px dividers + DateBlock) */}
+            <div className="space-y-2.5">
+              <SectionHeader
+                title="Coming up"
+                count={SAMPLE_COMING_UP.length}
+                onAction={() => setToastMsg('Navigates to Programs tab')}
+              />
+              {isSkeletonDemo ? (
+                <CardSkeleton rows={3} />
+              ) : (
+                <Card noPadding divided>
+                  {SAMPLE_COMING_UP.map((item, idx) => (
+                    <ListRow
+                      key={item.id}
+                      dateBlock={{ day: item.day, month: item.month }}
+                      title={item.title}
+                      subtitle={item.subtitle}
+                      tags={[<Tag key="w" variant="grey">{item.wing}</Tag>]}
+                      index={idx}
+                      onClick={() => setToastMsg(`Opened ${item.title}`)}
+                    />
+                  ))}
+                </Card>
+              )}
+            </div>
+
+            {/* 4. UNION LEADERS PREVIEW ROW (AvatarRing) */}
+            <div className="space-y-2.5">
+              <SectionHeader
+                title="Union leaders"
+                subtitle="Rotating ring marks activity within 24 hours"
+                onAction={() => setToastMsg('Navigates to Wings > Leaders')}
+              />
+              <Card>
+                <div className="flex items-start gap-3 overflow-x-auto pb-1">
+                  {SAMPLE_LEADERS.map((leader, idx) => (
+                    <AvatarRing
+                      key={leader.id}
+                      name={leader.name}
+                      subtitle={leader.subtitle}
+                      hasRecentPost={leader.hasRecentPost}
+                      index={idx}
+                      onClick={() => setSheetContent({ type: 'leader', data: leader })}
+                    />
+                  ))}
+                </div>
+              </Card>
+            </div>
+
+            {/* 5. SEGMENTED CONTROL, TAGS & MEDALS SHOWCASE */}
+            <div className="space-y-3">
+              <SectionHeader title="Prizes & primitives" />
+              <SegmentedControl
+                layoutIdPrefix="dsDemoSeg"
+                value={segment}
+                onChange={setSegment}
+                options={[
+                  { id: 'overview', label: 'Primitives' },
+                  { id: 'inner_hero', label: 'Inner hero' }
+                ]}
+              />
+
+              {segment === 'overview' ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <Card noPadding divided>
+                    <ListRow
+                      leading={<MedalIcon rank={1} />}
+                      title="Essay Writing Arabic"
+                      subtitle="1st place • Literary Wing"
+                      trailingText="10 pts"
+                    />
+                    <ListRow
+                      leading={<MedalIcon rank={2} />}
+                      title="Elocution English"
+                      subtitle="2nd place • Academic Wing"
+                      trailingText="6 pts"
+                    />
+                    <ListRow
+                      leading={<MedalIcon rank={3} />}
+                      title="Watercolour Painting"
+                      subtitle="3rd place • Fine Arts Wing"
+                      trailingText="3 pts"
+                    />
+                  </Card>
+
+                  <Card className="space-y-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Tag variant="teal" showDot>Published</Tag>
+                      <Tag variant="success" showDot>Approved</Tag>
+                      <Tag variant="warning" showDot>Pending</Tag>
+                      <Tag variant="danger" showDot>Rejected</Tag>
+                      <Tag variant="grey" icon={Folder}>Fine Arts</Tag>
+                      <CountBadge count={unreadCount} />
+                    </div>
+
+                    <div className="pt-2 border-t border-[#E2E8F0] dark:border-white/[0.08] flex items-center justify-between">
+                      <div>
+                        <span className="text-[13px] text-slate-500 dark:text-slate-400 block">
+                          Tabular points counter
+                        </span>
+                        <span className="text-[22px] font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums">
+                          <CountUp to={1240} suffix=" pts" />
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => triggerPrizeConfetti()}
+                        className="px-3 py-1.5 rounded-[8px] bg-[#0E7C86] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <Sparkles className="w-3.5 h-3.5" />
+                        <span>Confetti</span>
+                      </button>
+                    </div>
+                  </Card>
+                </div>
+              ) : (
+                <Card noPadding>
+                  <Hero
+                    variant="inner"
+                    title="Fine Arts Wing"
+                    subtitle="18 members • 6 active programs"
+                    hasOverlap={false}
+                    onBack={() => setSegment('overview')}
+                    action={
+                      <button
+                        type="button"
+                        onClick={() => setToastMsg('Single primary hero action')}
+                        className="px-3 py-1.5 rounded-[8px] bg-white/15 hover:bg-white/25 text-white text-xs font-medium cursor-pointer"
+                      >
+                        Join wing
+                      </button>
+                    }
+                  />
+                </Card>
+              )}
+            </div>
+
+            {/* 6. EMPTY STATE & GET STARTED */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-2.5">
+                <SectionHeader title="Compact empty state" />
+                <EmptyState
+                  icon={Bell}
+                  title="No new notices right now"
+                  actionLabel="View archive"
+                  onAction={() => setToastMsg('Archive opened')}
+                />
+              </div>
+
+              <div className="space-y-2.5">
+                <SectionHeader title="New student onboarding" />
+                <GetStartedCard
+                  steps={[
+                    { id: 's1', label: 'Complete profile', done: true },
+                    { id: 's2', label: 'Join a union wing', done: false, onClick: () => setToastMsg('Opens Wings tab') },
+                    { id: 's3', label: 'Register for a program', done: false, onClick: () => setToastMsg('Opens Programs tab') }
+                  ]}
+                />
               </div>
             </div>
           </div>
-        </section>
+        </div>
       )}
-    </div>
+
+      {/* Draggable Bottom Sheet (Notifications / Leader / Full Poster) */}
+      <Sheet
+        isOpen={Boolean(sheetContent)}
+        onClose={() => setSheetContent(null)}
+        title={
+          sheetContent?.type === 'leader'
+            ? sheetContent.data?.name
+            : sheetContent?.type === 'poster'
+              ? sheetContent.data?.title
+              : 'Notifications'
+        }
+        subtitle={
+          sheetContent?.type === 'leader'
+            ? `${sheetContent.data?.subtitle} • CIC ${sheetContent.data?.cicNo}`
+            : sheetContent?.type === 'poster'
+              ? sheetContent.data?.subtitle
+              : 'All union notices & alerts live in one place'
+        }
+      >
+        {sheetContent?.type === 'poster' ? (
+          <div className="space-y-3">
+            {sheetContent.data?.imageUrl && (
+              <div className="rounded-[12px] overflow-hidden border border-[#E2E8F0] dark:border-white/[0.08] bg-slate-100 dark:bg-[#0B1320]">
+                <img
+                  src={sheetContent.data.imageUrl}
+                  alt={sheetContent.data.title}
+                  className="w-full max-h-[60dvh] object-contain mx-auto"
+                />
+              </div>
+            )}
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {sheetContent.data?.subtitle}
+            </p>
+          </div>
+        ) : sheetContent?.type === 'leader' ? (
+          <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+            Swipe down or tap outside to close this draggable sheet.
+          </p>
+        ) : (
+          <Card noPadding divided>
+            <ListRow
+              icon={Bell}
+              iconTone="teal"
+              title="Fine Arts Summit schedule published"
+              subtitle="Fine Arts Wing • 10 mins ago"
+            />
+            <ListRow
+              icon={Trophy}
+              iconTone="amber"
+              title="Arabic Elocution results ready"
+              subtitle="Literary Wing • 2 hours ago"
+            />
+          </Card>
+        )}
+      </Sheet>
+    </AppShell>
   );
 };
+
+export default DesignSystemPage;

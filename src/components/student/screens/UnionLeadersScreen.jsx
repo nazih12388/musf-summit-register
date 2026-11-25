@@ -1,219 +1,211 @@
 import React, { useState, useMemo } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { Users, Phone, MessageCircle } from 'lucide-react';
 import {
-  Crown,
-  Users,
-  Shield,
-  Phone,
-  MessageCircle,
-  ExternalLink,
-  ChevronRight,
-  Sparkles,
-  Layers
-} from 'lucide-react';
-import { Hero } from '../ui/Hero';
-import { Card } from '../ui/Card';
-import { Tag } from '../ui/Tag';
-import { SectionHeader } from '../ui/SectionHeader';
-import { ProfileBottomSheet } from '../ui/ProfileBottomSheet';
+  Hero,
+  Card,
+  ListRow,
+  Tag,
+  SectionHeader,
+  SegmentedControl,
+  Sheet,
+  EmptyState
+} from '@/components/ui';
+import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../../context/LanguageContext';
-import { isReducedMotion, SPRING_POP } from '../motion';
 
 export const UnionLeadersScreen = ({
   unionOfficials = [],
   wings = [],
+  students = [],
+  embedded = false,
   onBack
 }) => {
   const { tr } = useLanguage();
-  const reduced = isReducedMotion();
-  const [activeTab, setActiveTab] = useState('executives'); // 'executives' | 'conveners'
+  const [activeTab, setActiveTab] = useState('executives');
   const [selectedLeader, setSelectedLeader] = useState(null);
 
-  const wingsMap = useMemo(() => {
-    return Object.fromEntries((wings || []).map(w => [w.id, w]));
-  }, [wings]);
+  const wingsMap = useMemo(
+    () => Object.fromEntries((wings || []).map((w) => [w.id, w])),
+    [wings]
+  );
 
-  const executives = useMemo(() => {
-    return (unionOfficials || []).filter(o =>
-      o.category === 'executive' || o.role === 'executive' || o.assignedWingId === 'all' || !o.assignedWingId
-    );
-  }, [unionOfficials]);
+  const executives = useMemo(
+    () =>
+      (unionOfficials || []).filter(
+        (o) =>
+          o.category === 'executive' ||
+          o.role === 'executive' ||
+          o.assignedWingId === 'all' ||
+          !o.assignedWingId
+      ),
+    [unionOfficials]
+  );
 
-  const conveners = useMemo(() => {
-    return (unionOfficials || []).filter(o =>
-      !executives.some(e => e.id === o.id)
-    );
-  }, [unionOfficials, executives]);
+  const conveners = useMemo(
+    () => (unionOfficials || []).filter((o) => !executives.some((e) => e.id === o.id)),
+    [unionOfficials, executives]
+  );
 
   const displayedList = activeTab === 'executives' ? executives : conveners;
 
+  const leaderStudentObj = selectedLeader
+    ? (students || []).find(
+        (s) => s.id === selectedLeader.studentId || s.cicNo === selectedLeader.cicNo
+      )
+    : null;
+  const rawSelectedPhone =
+    selectedLeader?.phone || selectedLeader?.contact || leaderStudentObj?.phone || '';
+  const cleanSelectedPhone = String(rawSelectedPhone).replace(/[^0-9+]/g, '');
+
+  const content = (
+    <div className="space-y-5">
+      <SegmentedControl
+        layoutIdPrefix="leadersRoleSeg"
+        value={activeTab}
+        onChange={setActiveTab}
+        options={[
+          { id: 'executives', label: tr('Executive Council', 'എക്സിക്യൂട്ടീവ്'), count: executives.length },
+          { id: 'conveners', label: tr('Wing Conveners', 'കൺവീനർമാർ'), count: conveners.length }
+        ]}
+      />
+
+      <SectionHeader
+        title={
+          activeTab === 'executives'
+            ? tr('Central executive council', 'കേന്ദ്ര എക്സിക്യൂട്ടീവ് കൗൺസിൽ')
+            : tr('Wing conveners & joint conveners', 'വിംഗ് കൺവീനർമാർ')
+        }
+        count={displayedList.length}
+      />
+
+      {displayedList.length === 0 ? (
+        <EmptyState
+          icon={Users}
+          title={tr('No leaders listed in this group', 'ഭാരവാഹികളെ ചേർത്തിട്ടില്ല')}
+        />
+      ) : (
+        <Card noPadding divided>
+          {displayedList.map((leader, idx) => {
+            const wing = wingsMap[leader.assignedWingId];
+            const cleanPhone = String(leader.contact || leader.phone || '').replace(/[^0-9+]/g, '');
+            const sObj = (students || []).find(
+              (s) => s.id === leader.studentId || s.cicNo === leader.cicNo
+            );
+            const photo = leader?.photoUrl || leader?.photo || sObj?.photoUrl || sObj?.photo || '';
+
+            return (
+              <ListRow
+                key={leader.id || idx}
+                avatarName={leader.name}
+                avatarPhoto={photo}
+                title={toTitleCase(leader.name)}
+                subtitle={leader.designation || 'Union Official'}
+                tags={
+                  wing ? [<Tag key="w" variant="grey">{wing.shortName || wing.name}</Tag>] : []
+                }
+                showChevron={false}
+                action={
+                  cleanPhone ? (
+                    <div
+                      className="flex items-center gap-1.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <a
+                        href={`tel:${cleanPhone}`}
+                        className="w-8 h-8 rounded-[8px] bg-slate-100 dark:bg-white/[0.06] text-[#0E7C86] dark:text-teal-300 flex items-center justify-center"
+                        title="Call Leader"
+                      >
+                        <Phone className="w-4 h-4" />
+                      </a>
+                      <a
+                        href={`https://wa.me/${cleanPhone.replace('+', '')}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-8 h-8 rounded-[8px] bg-[#E8F6EE] dark:bg-emerald-500/15 text-[#16A34A] dark:text-emerald-300 flex items-center justify-center"
+                        title="WhatsApp"
+                      >
+                        <MessageCircle className="w-4 h-4" />
+                      </a>
+                    </div>
+                  ) : null
+                }
+                index={idx}
+                onClick={() => setSelectedLeader(leader)}
+              />
+            );
+          })}
+        </Card>
+      )}
+
+      <Sheet
+        isOpen={Boolean(selectedLeader)}
+        onClose={() => setSelectedLeader(null)}
+        title={selectedLeader ? toTitleCase(selectedLeader.name) : ''}
+        subtitle={selectedLeader?.designation || 'Union Official'}
+        footer={
+          cleanSelectedPhone ? (
+            <div className="flex gap-2">
+              <a
+                href={`tel:${cleanSelectedPhone}`}
+                className="flex-1 py-2.5 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-100 text-[13px] font-medium flex items-center justify-center gap-1.5"
+              >
+                <Phone className="w-4 h-4 text-[#0E7C86]" />
+                <span>{tr('Call', 'വിളിക്കുക')}</span>
+              </a>
+              <a
+                href={`https://wa.me/${cleanSelectedPhone.replace('+', '')}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex-1 py-2.5 rounded-[10px] bg-[#0E7C86] text-white text-[13px] font-medium flex items-center justify-center gap-1.5"
+              >
+                <MessageCircle className="w-4 h-4" />
+                <span>WhatsApp</span>
+              </a>
+            </div>
+          ) : null
+        }
+      >
+        {selectedLeader && (
+          <Card noPadding divided>
+            <ListRow
+              title={tr('Designation', 'പദവി')}
+              trailingText={selectedLeader.designation || 'Union Official'}
+              showChevron={false}
+            />
+            {wingsMap[selectedLeader.assignedWingId] && (
+              <ListRow
+                title={tr('Wing', 'വിംഗ്')}
+                trailingText={wingsMap[selectedLeader.assignedWingId].name}
+                showChevron={false}
+              />
+            )}
+            {(selectedLeader.cicNo || leaderStudentObj?.cicNo) && (
+              <ListRow
+                title="CIC"
+                trailingText={selectedLeader.cicNo || leaderStudentObj?.cicNo}
+                showChevron={false}
+              />
+            )}
+          </Card>
+        )}
+      </Sheet>
+    </div>
+  );
+
+  if (embedded) return content;
+
   return (
-    <div className="space-y-6 pb-12 select-none">
+    <div className="space-y-6 pb-8 select-none">
       <Hero
         variant="inner"
+        hasOverlap={false}
         title={tr('Union Leaders', 'യൂണിയൻ ഭാരവാഹികൾ')}
-        subtitle={tr('Executive council and wing conveners for the academic tenure', 'യൂണിയൻ എക്സിക്യൂട്ടീവ് കൗൺസിലും വിംഗ് കൺവീനർമാരും')}
+        subtitle={tr('Executive council and wing conveners', 'യൂണിയൻ ഭരണസമിതിയും വിംഗ് കൺവീനർമാരും')}
         onBack={onBack}
       />
-
-      <div className="px-4 sm:px-6 space-y-6">
-        {/* Segmented Control */}
-        <div className="flex bg-slate-100 dark:bg-[#0B1522] p-1 rounded-xl border border-slate-200 dark:border-slate-800">
-          <button
-            type="button"
-            onClick={() => setActiveTab('executives')}
-            className={`flex-1 py-2 rounded-[10px] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeTab === 'executives'
-                ? 'bg-white dark:bg-[#0F2A4A] text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Crown className="w-3.5 h-3.5 text-amber-500" />
-            <span>{tr('Executive Council', 'എക്സിക്യൂട്ടീവ് കൗൺസിൽ')}</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-300">
-              {executives.length}
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('conveners')}
-            className={`flex-1 py-2 rounded-[10px] text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
-              activeTab === 'conveners'
-                ? 'bg-white dark:bg-[#0F2A4A] text-slate-900 dark:text-white shadow-xs'
-                : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-            }`}
-          >
-            <Layers className="w-3.5 h-3.5 text-teal-500" />
-            <span>{tr('Wing Conveners', 'വിംഗ് കൺവീനർമാർ')}</span>
-            <span className="text-[10px] px-1.5 py-0.2 rounded-full bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-300">
-              {conveners.length}
-            </span>
-          </button>
-        </div>
-
-        {/* Section Header */}
-        <SectionHeader
-          title={
-            activeTab === 'executives'
-              ? tr('Central Executive Council', 'കേന്ദ്ര എക്സിക്യൂട്ടീവ് കൗൺസിൽ')
-              : tr('Wing Conveners & Joint Conveners', 'വിംഗ് കൺവീനർമാർ')
-          }
-          subtitle={
-            activeTab === 'executives'
-              ? tr('Apex governing body of the Students Union', 'യൂണിയൻ ഭരണസമിതി')
-              : tr('Operational heads driving autonomous co-curricular wings', 'വിംഗ് നേതൃത്വം')
-          }
-        />
-
-        {/* Leaders Grid */}
-        {displayedList.length === 0 ? (
-          <Card className="text-center py-10 px-4 space-y-2">
-            <Users className="w-8 h-8 text-slate-400 mx-auto" />
-            <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
-              {tr('No leaders listed in this roster', 'ഭാരവാഹികളെ ചേർത്തിട്ടില്ല')}
-            </p>
-          </Card>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            {displayedList.map((leader, idx) => {
-              const isChairman = leader.designation?.toLowerCase().includes('chair');
-              const isGenSec = leader.designation?.toLowerCase().includes('secretary');
-              const wing = wingsMap[leader.assignedWingId];
-
-              const cleanPhone = (leader.contact || leader.phone || '').replace(/[^0-9+]/g, '');
-              const student = (students || []).find(s => s.id === leader.studentId || s.cicNo === leader.cicNo);
-              const photo = leader?.photoUrl || leader?.photo || student?.photoUrl || student?.photo;
-
-              return (
-                <motion.div
-                  key={leader.id || idx}
-                  initial={reduced ? {} : { opacity: 0, y: 12 }}
-                  animate={reduced ? {} : { opacity: 1, y: 0 }}
-                  transition={{ delay: idx * 0.04, ...SPRING_POP }}
-                >
-                  <Card
-                    onClick={() => setSelectedLeader(leader)}
-                    className="p-4 flex items-center justify-between gap-3 cursor-pointer hover:border-[#0E7C86]/50 transition"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      {/* Avatar */}
-                      <div className="relative shrink-0">
-                        {photo ? (
-                          <img
-                            src={photo}
-                            alt={leader.name}
-                            className="w-12 h-12 rounded-full object-cover border border-slate-200 dark:border-slate-700"
-                          />
-                        ) : (
-                          <div className="w-12 h-12 rounded-full bg-slate-100 dark:bg-slate-800 text-[#0E7C86] dark:text-teal-400 font-bold text-sm flex items-center justify-center border border-slate-200 dark:border-slate-700">
-                            {leader.name?.slice(0, 2).toUpperCase() || 'UL'}
-                          </div>
-                        )}
-
-                        {isChairman && (
-                          <span className="absolute -top-1.5 -right-1 w-5 h-5 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center text-[10px] shadow-xs">
-                            👑
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Info */}
-                      <div className="min-w-0 space-y-0.5">
-                        <div className="flex items-center gap-1.5">
-                          <h4 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                            {leader.name}
-                          </h4>
-                        </div>
-                        <p className="text-xs text-[#0E7C86] dark:text-teal-400 font-semibold truncate">
-                          {leader.designation || 'Union Official'}
-                        </p>
-                        {wing && (
-                          <p className="text-[11px] text-slate-400 truncate">
-                            {wing.name}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* Quick Contacts */}
-                    <div className="flex items-center gap-1.5 shrink-0" onClick={(e) => e.stopPropagation()}>
-                      {cleanPhone && (
-                        <>
-                          <a
-                            href={`tel:${cleanPhone}`}
-                            className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-teal-50 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 flex items-center justify-center transition"
-                            title="Call Leader"
-                          >
-                            <Phone className="w-3.5 h-3.5 text-[#0E7C86] dark:text-teal-400" />
-                          </a>
-                          <a
-                            href={`https://wa.me/${cleanPhone.replace('+', '')}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-600 dark:text-emerald-400 flex items-center justify-center transition"
-                            title="WhatsApp Chat"
-                          >
-                            <MessageCircle className="w-3.5 h-3.5" />
-                          </a>
-                        </>
-                      )}
-                    </div>
-                  </Card>
-                </motion.div>
-              );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Profile Bottom Sheet */}
-      <ProfileBottomSheet
-        isOpen={Boolean(selectedLeader)}
-        official={selectedLeader}
-        leader={selectedLeader}
-        onClose={() => setSelectedLeader(null)}
-      />
+      <div className="px-4 sm:px-6">{content}</div>
     </div>
   );
 };
+
+export default UnionLeadersScreen;
