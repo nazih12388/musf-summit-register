@@ -281,6 +281,7 @@ function runSpotRegistrationAndAccountTests() {
   assert.ok(fundAccountCode.includes('handleQuickCollect') && fundAccountCode.includes('handleBulkCollect'), 'UnionFundAccountBook includes 1-tap quick collect and bulk class subscription collection');
   assert.ok(fundAccountCode.includes('subDeskTab') && fundAccountCode.includes('subscriptionStats'), 'UnionFundAccountBook wires official subscription desk tabs and target statistics');
   assert.ok(fundAccountCode.includes('handleShareReceiptWhatsApp'), 'UnionFundAccountBook includes WhatsApp receipt sharing');
+  assert.ok(fundAccountCode.includes("currentUser.role === 'admin'") && fundAccountCode.includes('pending_expenses'), 'UnionFundAccountBook restricts ledger editing to Treasurer only, defaulting Admin to balance & pending expenses');
 
   const adminPeopleCode = readFileSync(new URL('../src/components/admin/AdminPeopleScreen.jsx', import.meta.url), 'utf8');
   assert.ok(adminPeopleCode.includes('BulkClassChangeModal'), 'AdminPeopleScreen wires up BulkClassChangeModal');

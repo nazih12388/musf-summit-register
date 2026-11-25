@@ -102,13 +102,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   const treasurerName = designatedTreasurerOfficial?.name || settings.treasurerName || 'MUHAMMED FARIS CA';
 
   // Allow Admin to toggle to Treasurer ownership mode for testing or direct intervention
-  const [adminOwnershipOverride, setAdminOwnershipOverride] = useState(false);
-
   // Check if current user is the Designated Executive Treasurer
-  // By default, Admin has overview mode, while Treasurer has full ownership
+  // Ledger editing is EXCLUSIVELY reserved for the designated Treasurer.
+  // Admin is strictly read-only for ledger transactions (balance overview & pending expenses only).
   const isTreasurer = useMemo(() => {
     if (!currentUser) return false;
-    if (currentUser.role === 'admin') return adminOwnershipOverride;
+    if (currentUser.role === 'admin') return false; // Strictly false for Admin!
+
     const isPosTreasurer =
       currentUser.positionId === 'treasurer' ||
       currentUser.unionOfficial?.positionId === 'treasurer';
@@ -140,7 +140,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       return true;
     }
     return false;
-  }, [currentUser, designatedTreasurerOfficial, unionOfficials, adminOwnershipOverride]);
+  }, [currentUser, designatedTreasurerOfficial, unionOfficials]);
 
   // Configurable Opening Balance: Editable by Treasurer and Admin
   const canEditOpeningBalance =
@@ -158,8 +158,10 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   const cleanAccountBook = useMemo(() => {
     return (accountBook || []).filter(item => {
       if (!item) return false;
-      if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7'].includes(item.id)) return false;
-      if (item.id?.startsWith('demo_') || item.isDemo) return false;
+      if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'demo_1', 'demo_2'].includes(item.id)) return false;
+      if (item.id?.startsWith('demo') || item.isDemo) return false;
+      if (/demo|sample|dummy|test transaction/i.test(item.purpose || '')) return false;
+      if (/demo|sample|dummy|test/i.test(item.remarks || '')) return false;
       return true;
     });
   }, [accountBook]);
@@ -169,25 +171,34 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     return (subscriptions || []).filter(sub => {
       if (!sub) return false;
       if (['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(sub.id)) return false;
-      if (sub.id?.startsWith('demo_') || sub.isDemo) return false;
+      if (sub.id?.startsWith('demo') || sub.isDemo) return false;
+      if (/demo|sample|test/i.test(sub.remarks || '')) return false;
       return true;
     });
   }, [subscriptions]);
 
   // Automatic one-time background purge of any legacy demo transactions or subscriptions from Firestore
   React.useEffect(() => {
-    const demoTxnIds = ['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7'];
-    const demoSubIds = ['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'];
-
-    demoTxnIds.forEach((id) => {
-      if ((accountBook || []).some((t) => t.id === id)) {
-        try { deleteAccountBookTransaction(id, 'purge_demo'); } catch (_) {}
+    (accountBook || []).forEach((t) => {
+      if (
+        ['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'demo_1', 'demo_2'].includes(t.id) ||
+        t.isDemo ||
+        t.id?.startsWith('demo') ||
+        /demo|sample|dummy|test transaction/i.test(t.purpose || '') ||
+        /demo|sample|dummy|test/i.test(t.remarks || '')
+      ) {
+        try { deleteAccountBookTransaction(t.id, 'purge_demo'); } catch (_) {}
       }
     });
 
-    demoSubIds.forEach((id) => {
-      if ((subscriptions || []).some((s) => s.id === id)) {
-        try { deleteSubscriptionReceipt(id, 'purge_demo'); } catch (_) {}
+    (subscriptions || []).forEach((s) => {
+      if (
+        ['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(s.id) ||
+        s.isDemo ||
+        s.id?.startsWith('demo') ||
+        /demo|sample|test/i.test(s.remarks || '')
+      ) {
+        try { deleteSubscriptionReceipt(s.id, 'purge_demo'); } catch (_) {}
       }
     });
   }, [accountBook, subscriptions, deleteAccountBookTransaction, deleteSubscriptionReceipt]);
@@ -201,7 +212,9 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     unionOfficials: acctOfficials = []
   } = useApp();
 
-  const [activeSection, setActiveSection] = useState('ledger'); // 'ledger' | 'student_dues' | 'receipts'
+  const [activeSection, setActiveSection] = useState(() => {
+    return currentUser?.role === 'admin' ? 'pending_expenses' : 'ledger';
+  }); // 'pending_expenses' | 'ledger' | 'student_dues' | 'receipts'
   const [studentAcctFilter, setStudentAcctFilter] = useState('all'); // 'all' | 'pending' | 'settled'
 
   // Backwards compatibility mappings for existing handlers & tests
@@ -402,6 +415,38 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     });
     return list;
   }, [acctClasses, students]);
+
+  const allExpenses = useMemo(() => {
+    return (cleanAccountBook || []).filter(t => t.type === 'EXPENSE' || Number(t.expenseAmount) > 0);
+  }, [cleanAccountBook]);
+
+  const classBreakdownList = useMemo(() => {
+    return (availableClassesList || []).map(cls => {
+      const clsStudents = (students || []).filter(s => {
+        const cName = getStudentClassName(s);
+        return s.classId === cls.id || s.className === cls.name || cName === cls.name;
+      });
+      const count = clsStudents.length;
+      const target = count * 1000;
+      let collected = 0;
+      let pendingCount = 0;
+      clsStudents.forEach(s => {
+        const paid = studentSubSummaryMap[s.id]?.totalPaid || 0;
+        collected += paid;
+        if (paid < 1000) pendingCount++;
+      });
+      const pending = Math.max(0, target - collected);
+      return {
+        id: cls.id,
+        name: cls.name,
+        count,
+        target,
+        collected,
+        pending,
+        pendingCount
+      };
+    }).filter(c => c.count > 0);
+  }, [availableClassesList, students, studentSubSummaryMap, getStudentClassName]);
 
   // Students list for roster table
   const rosterStudents = useMemo(() => {
@@ -1044,18 +1089,12 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
             <span>
-              <strong>Admin Read-Only Overview:</strong> Audited totals overview. Sole write, transaction editing, and student receipt issuance authority is held by designated Executive Treasurer (<strong>{treasurerName}</strong>).
+              <strong>Admin Audited Overview:</strong> Balance overview &amp; pending expenses only. Sole write, transaction editing, and student receipt issuance authority is held exclusively by designated Executive Treasurer (<strong>{treasurerName}</strong>).
             </span>
           </div>
-          {currentUser?.role === 'admin' && (
-            <button
-              type="button"
-              onClick={() => setAdminOwnershipOverride(prev => !prev)}
-              className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200 hover:bg-amber-300 dark:hover:bg-amber-800 transition cursor-pointer"
-            >
-              {adminOwnershipOverride ? 'Full Ownership: ON' : 'Enable Txn Actions'}
-            </button>
-          )}
+          <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200">
+            Read-Only Audited Mode
+          </span>
         </div>
       )}
 
@@ -1160,12 +1199,20 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       {/* ========================================================================= */}
       <div className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
         {/* Clean, Non-wrapping Segmented Switcher */}
-        <div className="inline-flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto">
-          {[
-            { id: 'ledger', label: 'Ledger', count: processedTxns.length, icon: FileText },
-            { id: 'student_dues', label: 'Student Dues', count: `${unifiedSummary.balancePendingStudentsCount} due`, icon: Users },
-            { id: 'receipts', label: 'Receipts', count: issuedReceipts.length, icon: Receipt }
-          ].map(tab => {
+        <div className="inline-flex p-1 rounded-2xl bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto overflow-x-auto">
+          {(currentUser?.role === 'admin'
+            ? [
+                { id: 'pending_expenses', label: 'Balance & Expenses', count: allExpenses.length, icon: TrendingDown },
+                { id: 'ledger', label: 'Audited Ledger', count: processedTxns.length, icon: FileText },
+                { id: 'student_dues', label: 'Student Dues', count: `${unifiedSummary.balancePendingStudentsCount} due`, icon: Users },
+                { id: 'receipts', label: 'Receipts', count: issuedReceipts.length, icon: Receipt }
+              ]
+            : [
+                { id: 'ledger', label: 'Ledger', count: processedTxns.length, icon: FileText },
+                { id: 'student_dues', label: 'Student Dues', count: `${unifiedSummary.balancePendingStudentsCount} due`, icon: Users },
+                { id: 'receipts', label: 'Receipts', count: issuedReceipts.length, icon: Receipt }
+              ]
+          ).map(tab => {
             const Icon = tab.icon;
             const isActive = activeSection === tab.id;
             return (
@@ -1269,6 +1316,200 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       </div>
 
       {/* ========================================================================= */}
+      {/* 3.1 ADMIN ONLY: BALANCE & PENDING EXPENSES OVERVIEW                       */}
+      {/* ========================================================================= */}
+      {activeSection === 'pending_expenses' && (
+        <div className="space-y-6">
+          {/* Quick Summary of Balance & Outflows */}
+          <div className="p-5 rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800/80 pb-4">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <ShieldCheck className="w-5 h-5 text-[#0E7C86] dark:text-teal-400" />
+                  <span>Central Treasury Balance &amp; Outflows</span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Audited overview of current liquid balances, verified expenditures, and outstanding student subscription dues.
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-[#0E7C86] dark:text-teal-300 font-bold text-xs font-mono">
+                Closing Reserve: ₹{unifiedSummary.closingBalance.toLocaleString('en-IN')}
+              </span>
+            </div>
+
+            {/* 3 Metric Pills */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Opening Balance</span>
+                <span className="text-lg font-black text-slate-800 dark:text-slate-100 font-mono">
+                  ₹{openingBalance.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-slate-400 block mt-0.5">Audited Balance B/F 2026–2027</span>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-rose-50/60 dark:bg-rose-950/30 border border-rose-200/80 dark:border-rose-900/60">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-rose-700 dark:text-rose-400 block">Total Expenses</span>
+                <span className="text-lg font-black text-rose-600 dark:text-rose-400 font-mono">
+                  -₹{unifiedSummary.totalExpense.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-rose-700/80 dark:text-rose-400/80 block mt-0.5">
+                  {allExpenses.length} verified expenditure transactions
+                </span>
+              </div>
+
+              <div className="p-3.5 rounded-2xl bg-amber-50/60 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/60">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 block">Student Dues Pending</span>
+                <span className="text-lg font-black text-amber-600 dark:text-amber-400 font-mono">
+                  ₹{subscriptionStats.balancePending.toLocaleString('en-IN')}
+                </span>
+                <span className="text-[10px] text-amber-800/80 dark:text-amber-300/80 block mt-0.5">
+                  {unifiedSummary.balancePendingStudentsCount} students pending ₹1,000 fee
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Expenses Table (Audited Outflows) */}
+          <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <TrendingDown className="w-4 h-4 text-rose-600" />
+                  <span>Itemized Expenses &amp; Disbursed Outflows</span>
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  All expenditure transactions verified by Central Treasury.
+                </p>
+              </div>
+              <span className="text-xs font-mono font-bold text-rose-600 bg-rose-50 dark:bg-rose-950/60 px-2.5 py-1 rounded-lg border border-rose-200 dark:border-rose-900">
+                {allExpenses.length} Records
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[700px]">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    <th className="py-3 px-3.5">Date</th>
+                    <th className="py-3 px-3.5">Subcommittee</th>
+                    <th className="py-3 px-4">Purpose / Voucher</th>
+                    <th className="py-3 px-3.5 text-right">Amount (₹)</th>
+                    <th className="py-3 px-3.5">Payment Method</th>
+                    <th className="py-3 px-3.5">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
+                  {allExpenses.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="py-10 text-center text-slate-400">
+                        <Receipt className="w-7 h-7 mx-auto text-slate-300 dark:text-slate-600 mb-1" />
+                        <p className="font-semibold text-xs">No expense transactions recorded yet.</p>
+                      </td>
+                    </tr>
+                  ) : (
+                    allExpenses.map((exp) => (
+                      <tr key={exp.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="py-3 px-3.5 font-mono text-[11px] text-slate-600 dark:text-slate-300">
+                          {exp.date}
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-semibold">
+                            {exp.subcommittee || 'General'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 font-medium text-slate-900 dark:text-white">
+                          <div className="font-semibold">{exp.purpose}</div>
+                          {exp.remarks && <div className="text-[10px] text-slate-400">{exp.remarks}</div>}
+                        </td>
+                        <td className="py-3 px-3.5 text-right font-mono font-bold text-rose-600 dark:text-rose-400 whitespace-nowrap">
+                          -₹{Number(exp.expenseAmount || exp.amount || 0).toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-3 px-3.5 text-slate-600 dark:text-slate-400 text-[11px]">
+                          {exp.paymentMethod || 'Cash'}
+                          {exp.referenceNo && <span className="font-mono text-[10px] text-slate-400 block">{exp.referenceNo}</span>}
+                        </td>
+                        <td className="py-3 px-3.5">
+                          <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 text-[10px] font-bold">
+                            Audited
+                          </span>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Class-wise Pending Student Dues Table */}
+          <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div className="p-4 border-b border-slate-100 dark:border-slate-800/80 flex items-center justify-between">
+              <div>
+                <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                  <Users className="w-4 h-4 text-amber-600" />
+                  <span>Class-Wise Student Dues Summary</span>
+                </h4>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Target collection ₹1,000 per student across enrolled classes.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveSection('student_dues')}
+                className="text-xs font-bold text-[#0E7C86] dark:text-teal-400 hover:underline flex items-center gap-1 cursor-pointer"
+              >
+                <span>View Full Roster</span>
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[650px]">
+                <thead>
+                  <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                    <th className="py-3 px-3.5">Class / Batch</th>
+                    <th className="py-3 px-3.5 text-center">Enrolled</th>
+                    <th className="py-3 px-3.5 text-right">Target (₹)</th>
+                    <th className="py-3 px-3.5 text-right">Collected (₹)</th>
+                    <th className="py-3 px-3.5 text-right">Balance Pending (₹)</th>
+                    <th className="py-3 px-3.5 text-center">Pending Count</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
+                  {classBreakdownList.map((cls) => (
+                    <tr key={cls.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td className="py-3 px-3.5 font-bold text-slate-900 dark:text-white">
+                        {cls.name}
+                      </td>
+                      <td className="py-3 px-3.5 text-center font-mono">
+                        {cls.count}
+                      </td>
+                      <td className="py-3 px-3.5 text-right font-mono text-slate-500">
+                        ₹{cls.target.toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-3.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                        ₹{cls.collected.toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-3.5 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
+                        ₹{cls.pending.toLocaleString('en-IN')}
+                      </td>
+                      <td className="py-3 px-3.5 text-center">
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                          cls.pendingCount > 0 ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                        }`}>
+                          {cls.pendingCount} pending
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================================= */}
       {/* 4. TAB 1: CASHBOOK LEDGER                                                 */}
       {/* ========================================================================= */}
       {activeSection === 'ledger' && (
@@ -1367,7 +1608,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                     <th className="py-3 px-3.5 text-right">Running Balance (₹)</th>
                     <th className="py-3 px-3.5">Method & Ref</th>
                     <th className="py-3 px-3.5">Remarks</th>
-                    {(isTreasurer || canEditOpeningBalance) && <th className="py-3 px-3.5 text-center w-20">Actions</th>}
+                    <th className="py-3 px-3.5 text-center w-20">{isTreasurer ? 'Actions' : 'Status'}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
@@ -1397,8 +1638,8 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                     </td>
                     <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">Bank Transfer &bull; OB-2627</td>
                     <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">Audited carryover</td>
-                    {(isTreasurer || canEditOpeningBalance) && (
-                      <td className="py-2.5 px-3.5 text-center">
+                    <td className="py-2.5 px-3.5 text-center">
+                      {canEditOpeningBalance ? (
                         <button
                           type="button"
                           onClick={() => {
@@ -1410,13 +1651,15 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
-                      </td>
-                    )}
+                      ) : (
+                        <span className="text-[10px] text-slate-400 font-medium">B/F</span>
+                      )}
+                    </td>
                   </tr>
 
                   {processedTxns.length === 0 ? (
                     <tr>
-                      <td colSpan={(isTreasurer || canEditOpeningBalance) ? 11 : 10} className="py-12 text-center text-slate-400">
+                      <td colSpan={11} className="py-12 text-center text-slate-400">
                         <Receipt className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
                         <p className="font-semibold text-sm">No transactions match the selected filters.</p>
                         <p className="text-xs text-slate-500">Record a new transaction or reset filters.</p>
@@ -1517,11 +1760,35 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                               )}
                             </div>
                           </td>
-                        ) : canEditOpeningBalance ? (
+                        ) : (
                           <td className="py-3 px-3.5 text-center">
-                            <span className="text-[10px] text-slate-400 font-medium">Overview</span>
+                            {(item.receiptNo || item.referenceNo) ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const rec =
+                                    (subscriptions || []).find(
+                                      (s) =>
+                                        s.id === item.receiptId ||
+                                        s.receiptNo === item.referenceNo ||
+                                        s.receiptNo === item.receiptId
+                                    ) || item;
+                                  setViewingReceipt(rec);
+                                  setIsReceiptViewOpen(true);
+                                }}
+                                className="px-2 py-0.5 rounded-lg bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px] transition cursor-pointer inline-flex items-center gap-1"
+                                title="View Audited Voucher"
+                              >
+                                <Receipt className="w-3 h-3" />
+                                <span>Voucher</span>
+                              </button>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 text-[10px] font-bold">
+                                Cleared
+                              </span>
+                            )}
                           </td>
-                        ) : null}
+                        )}
                       </tr>
                     ))
                   )}
@@ -1916,7 +2183,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
 
                     <button
                       type="button"
-                      disabled={!isTreasurer && !canEditOpeningBalance}
+                      disabled={!isTreasurer}
                       onClick={async () => {
                         await handleQuickCollect(
                           selectedSubStudent,
@@ -2040,7 +2307,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                     </button>
                     <button
                       type="button"
-                      disabled={isBulkProcessing || (!isTreasurer && !canEditOpeningBalance)}
+                      disabled={isBulkProcessing || !isTreasurer}
                       onClick={() => {
                         const targets = students.filter(s => selectedRosterIds.includes(s.id));
                         handleBulkCollect(targets, 1000);
@@ -2148,7 +2415,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                                 {bal > 0 ? (
                                   <button
                                     type="button"
-                                    disabled={!isTreasurer && !canEditOpeningBalance}
+                                    disabled={!isTreasurer}
                                     onClick={() => handleQuickCollect(st, bal, 'Full Year 2026–2027', 'Cash')}
                                     className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition shadow-2xs flex items-center justify-center gap-1 mx-auto cursor-pointer disabled:opacity-50"
                                     title={`Collect ₹${bal} for ${st.name}`}
@@ -2216,7 +2483,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                     />
                   </div>
 
-                  {(isTreasurer || canEditOpeningBalance) && (
+                  {isTreasurer && (
                     <button
                       type="button"
                       onClick={() => setSubDeskTab('counter')}

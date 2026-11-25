@@ -450,8 +450,10 @@ export const AppProvider = ({ children }) => {
       return (docs || []).filter(item => {
         if (!item) return false;
         // Purge legacy mock demo account entries
-        if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7'].includes(item.id)) return false;
-        if (item.id?.startsWith('demo_') || item.isDemo) return false;
+        if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'demo_1', 'demo_2'].includes(item.id)) return false;
+        if (item.id?.startsWith('demo') || item.isDemo) return false;
+        if (/demo|sample|dummy|test transaction/i.test(item.purpose || '')) return false;
+        if (/demo|sample|dummy|test/i.test(item.remarks || '')) return false;
         return true;
       });
     });
@@ -460,7 +462,8 @@ export const AppProvider = ({ children }) => {
         if (!sub) return false;
         // Purge legacy mock demo subscription receipts
         if (['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(sub.id)) return false;
-        if (sub.id?.startsWith('demo_') || sub.isDemo) return false;
+        if (sub.id?.startsWith('demo') || sub.isDemo) return false;
+        if (/demo|sample|test/i.test(sub.remarks || '')) return false;
         return true;
       });
     });
