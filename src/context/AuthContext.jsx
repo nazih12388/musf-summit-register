@@ -755,6 +755,9 @@ export const AuthProvider = ({ children }) => {
    */
   const changePassword = async (currentPlainPassword, newPlainPassword) => {
     if (!currentUser) throw new Error("No user is currently signed in.");
+    if (currentUser.role === 'convener' || currentUser.role === 'executive') {
+      throw new Error("Only Union Admin can set or change wing member and official passwords.");
+    }
     if (!newPlainPassword || newPlainPassword.length < 6) {
       throw new Error("New password must be at least 6 characters long.");
     }

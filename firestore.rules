@@ -91,7 +91,7 @@ service cloud.firestore {
       allow create, delete: if isAdmin();
       allow update: if isAdmin() || (
         hasWingAccess(wingId) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt', 'description'])
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt', 'description', 'certificateTemplate'])
       );
     }
 
@@ -234,7 +234,15 @@ service cloud.firestore {
     match /entries/{id} { allow read: if isSignedIn(); allow write: if isLeader(); }
     match /marks/{id} { allow read: if isSignedIn(); allow write: if isJudge() || isAdmin(); }
     match /attendance/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isLeader(); }
-    match /certificates/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /certificates/{id} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || isExecutive() || (
+        request.resource.data.wingId is string && hasWingAccess(request.resource.data.wingId)
+      );
+      allow update, delete: if isAdmin() || isExecutive() || (
+        resource.data.wingId is string && hasWingAccess(resource.data.wingId)
+      );
+    }
     match /reportHistory/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isAdmin(); }
     match /sportsGroups/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isConvener(); }
     match /sportsFixtures/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isConvener(); }

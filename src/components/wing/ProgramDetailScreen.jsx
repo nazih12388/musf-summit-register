@@ -24,6 +24,13 @@ import {
   QrScannerSheet
 } from '@/components/ui';
 import { SpotRegistrationSheet } from './SpotRegistrationSheet';
+import { CertificateTemplateEditorSheet } from './CertificateTemplateEditorSheet';
+import {
+  resolveCertificateTemplate,
+  applyCitationTemplate,
+  generateCertificatePDF,
+  bulkGenerateCertificatesPDF
+} from '../../utils/certificate';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -32,9 +39,12 @@ export const ProgramDetailScreen = ({
   wing = null,
   wings = [],
   students = [],
+  classes = [],
+  teams = [],
   classesMap = {},
   sections = [],
   sectionsMap = {},
+  certificates = [],
   initialTab = 'entries',
   canManageProgram = false,
   canToggleSpot = false,
@@ -56,7 +66,8 @@ export const ProgramDetailScreen = ({
   onMarkAttendance,
   onMarkAllPresent,
   onToggleAttendanceLock,
-  onSaveResults
+  onSaveResults,
+  onAddCertificate
 }) => {
   const { tr } = useLanguage();
   const [tab, setTab] = useState(initialTab || 'entries');
@@ -95,6 +106,21 @@ export const ProgramDetailScreen = ({
   const [firstIds, setFirstIds] = useState(() => extractIds(srcResults.firstPlaces, srcResults.firstPlace));
   const [secondIds, setSecondIds] = useState(() => extractIds(srcResults.secondPlaces, srcResults.secondPlace));
   const [thirdIds, setThirdIds] = useState(() => extractIds(srcResults.thirdPlaces, srcResults.thirdPlace));
+  const [juryIds, setJuryIds] = useState(() => extractIds(srcResults.juryPlaces, null));
+  const [pointsCfg, setPointsCfg] = useState(() => ({
+    first: Number(srcResults.prizeConfig?.first ?? srcResults.firstPlaces?.[0]?.points ?? 10),
+    second: Number(srcResults.prizeConfig?.second ?? srcResults.secondPlaces?.[0]?.points ?? 7),
+    third: Number(srcResults.prizeConfig?.third ?? srcResults.thirdPlaces?.[0]?.points ?? 5),
+    jury: Number(srcResults.prizeConfig?.jury ?? srcResults.juryPlaces?.[0]?.points ?? 2)
+  }));
+  const [prizeCfg, setPrizeCfg] = useState(() => ({
+    first: srcResults.prizeConfig?.prizeFirst || srcResults.firstPlaces?.[0]?.prize || '',
+    second: srcResults.prizeConfig?.prizeSecond || srcResults.secondPlaces?.[0]?.prize || '',
+    third: srcResults.prizeConfig?.prizeThird || srcResults.thirdPlaces?.[0]?.prize || '',
+    jury: srcResults.prizeConfig?.prizeJury || srcResults.juryPlaces?.[0]?.prize || ''
+  }));
+  const [autoIssueWinnerCerts, setAutoIssueWinnerCerts] = useState(true);
+  const [templateSheetOpen, setTemplateSheetOpen] = useState(false);
   const [resultRemarks, setResultRemarks] = useState(srcResults.remarks || '');
 
   const registered = useMemo(
@@ -249,7 +275,7 @@ export const ProgramDetailScreen = ({
     setIsEditOpen(false);
   };
 
-  const buildWinnerEntries = (ids, pts) =>
+  const buildWinnerEntries = (ids, pts, prize) =>
     ids
       .map((sId) => {
         const reg = registered.find((r) => r.studentId === sId || r.cicNo === sId);
@@ -261,23 +287,112 @@ export const ProgramDetailScreen = ({
           cicNo: reg?.cicNo || st?.cicNo || '',
           name,
           teamName: reg?.teamId || st?.teamId || '',
-          points: pts
+          points: Number(pts) || 0,
+          prize: prize || ''
         };
       })
       .filter(Boolean);
 
+  const resolvedWingObj = wing || (wings || []).find((w) => w.id === program.wingId) || null;
+  const activeCertTemplate = resolveCertificateTemplate(program, resolvedWingObj);
+  const programCertificates = (certificates || []).filter((c) => c.programId === program.id);
+
   const handleSaveProgramResults = (isDraft) => {
+    const firstEntries = buildWinnerEntries(firstIds, pointsCfg.first, prizeCfg.first);
+    const secondEntries = buildWinnerEntries(secondIds, pointsCfg.second, prizeCfg.second);
+    const thirdEntries = buildWinnerEntries(thirdIds, pointsCfg.third, prizeCfg.third);
+    const juryEntries = buildWinnerEntries(juryIds, pointsCfg.jury, prizeCfg.jury);
+
     onSaveResults?.(
       program.id,
       {
-        firstPlaces: buildWinnerEntries(firstIds, 10),
-        secondPlaces: buildWinnerEntries(secondIds, 7),
-        thirdPlaces: buildWinnerEntries(thirdIds, 5),
+        firstPlaces: firstEntries,
+        secondPlaces: secondEntries,
+        thirdPlaces: thirdEntries,
+        juryPlaces: juryEntries,
+        prizeConfig: {
+          first: Number(pointsCfg.first) || 0,
+          second: Number(pointsCfg.second) || 0,
+          third: Number(pointsCfg.third) || 0,
+          jury: Number(pointsCfg.jury) || 0,
+          prizeFirst: prizeCfg.first,
+          prizeSecond: prizeCfg.second,
+          prizeThird: prizeCfg.third,
+          prizeJury: prizeCfg.jury
+        },
         remarks: resultRemarks
       },
       actorName,
       { isDraft }
     );
+
+    if (!isDraft && autoIssueWinnerCerts && onAddCertificate) {
+      const teamsMap = Object.fromEntries((teams || []).map((t) => [t.id, t]));
+      const classesById = Object.fromEntries((classes || []).map((c) => [c.id, c]));
+      const tiers = [
+        { list: firstEntries, place: '1st', prize: prizeCfg.first },
+        { list: secondEntries, place: '2nd', prize: prizeCfg.second },
+        { list: thirdEntries, place: '3rd', prize: prizeCfg.third },
+        { list: juryEntries, place: 'Special Jury', prize: prizeCfg.jury }
+      ];
+      let issuedCount = 0;
+      tiers.forEach(({ list, place, prize }) => {
+        list.forEach((entry) => {
+          if (programCertificates.some((c) => c.studentId === entry.studentId && c.place === place)) {
+            return;
+          }
+          const st = studentsMap[entry.studentId];
+          const clsName = classesById[st?.classId]?.name || classesMap[st?.classId]?.name || 'Class';
+          const tmName = teamsMap[st?.teamId]?.name || entry.teamName || 'House Team';
+          const issueDate = program.date || todayStr;
+          const awardTitle = `${place} Prize — ${program.title}`;
+          const citation = activeCertTemplate?.citationTemplate
+            ? applyCitationTemplate(activeCertTemplate.citationTemplate, {
+                studentName: entry.name,
+                programTitle: program.title,
+                place,
+                wingName,
+                cicNo: entry.cicNo,
+                className: clsName,
+                teamName: tmName,
+                prizeLabel: prize,
+                issueDate
+              })
+            : '';
+
+          onAddCertificate(
+            {
+              studentId: entry.studentId,
+              studentName: entry.name,
+              cicNo: entry.cicNo,
+              classId: st?.classId || '',
+              className: clsName,
+              teamId: st?.teamId || '',
+              teamName: tmName,
+              wingId: program.wingId,
+              wingName: resolvedWingObj?.name || wingName,
+              wingShortName: resolvedWingObj?.shortName || wingName,
+              programId: program.id,
+              programTitle: program.title,
+              category: 'WING_WINNER',
+              place,
+              prizeLabel: prize || '',
+              awardTitle,
+              citation,
+              template: activeCertTemplate || null,
+              issueDate,
+              isPublished: true
+            },
+            actorName
+          );
+          issuedCount += 1;
+        });
+      });
+      if (issuedCount > 0) {
+        setScanFeedback(`Allocated ${issuedCount} certificate(s) with program template`);
+        setTimeout(() => setScanFeedback(''), 3000);
+      }
+    }
   };
 
   const toggleRankId = (setFn, id) => {
@@ -683,9 +798,57 @@ export const ProgramDetailScreen = ({
           </div>
         )}
 
-        {/* TAB 4: RESULTS (inline editor with ties + draft + publish) */}
+        {/* TAB 4: RESULTS, PRIZE ALLOCATION & PROGRAM CERTIFICATE TEMPLATE */}
         {tab === 'results' && (
           <div className="space-y-4">
+            {/* Program Certificate Template & Quick Download Bar */}
+            <Card className="flex flex-wrap items-center justify-between gap-2.5">
+              <div>
+                <div className="text-[13px] font-medium text-[#0F2A4A] dark:text-slate-100">
+                  {tr('Program certificate template', 'പ്രോഗ്രാം സർട്ടിഫിക്കറ്റ് ടെംപ്ലേറ്റ്')}
+                </div>
+                <div className="text-xs text-slate-500">
+                  {program.certificateTemplate
+                    ? `Custom template (${program.certificateTemplate.style || 'custom'})`
+                    : resolvedWingObj?.certificateTemplate
+                      ? `Inheriting ${wingName} default template`
+                      : 'Standard MUSF template'}
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                {programCertificates.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      programCertificates.length === 1
+                        ? generateCertificatePDF({
+                            ...programCertificates[0],
+                            template: programCertificates[0].template || activeCertTemplate
+                          })
+                        : bulkGenerateCertificatesPDF(
+                            programCertificates.map((c) => ({
+                              ...c,
+                              template: c.template || activeCertTemplate
+                            }))
+                          )
+                    }
+                    className="min-h-[38px] px-3 py-1.5 rounded-[9px] border border-[#E2E8F0] dark:border-white/[0.1] text-xs font-medium text-[#0E7C86] dark:text-teal-300 cursor-pointer"
+                  >
+                    Download PDF ({programCertificates.length})
+                  </button>
+                )}
+                {canManageProgram && (
+                  <button
+                    type="button"
+                    onClick={() => setTemplateSheetOpen(true)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-[9px] bg-[#E6F4F5] dark:bg-[#0E7C86]/20 text-xs font-medium text-[#0E7C86] dark:text-teal-300 cursor-pointer"
+                  >
+                    Customize template
+                  </button>
+                )}
+              </div>
+            </Card>
+
             {program.resultsPublished && (
               <Tag variant="success">Published results</Tag>
             )}
@@ -696,12 +859,34 @@ export const ProgramDetailScreen = ({
             ) : (
               <Card className="space-y-4">
                 {[
-                  { label: '1st place (ties allowed)', rank: 1, list: firstIds, setList: setFirstIds },
-                  { label: '2nd place (ties allowed)', rank: 2, list: secondIds, setList: setSecondIds },
-                  { label: '3rd place (ties allowed)', rank: 3, list: thirdIds, setList: setThirdIds }
+                  { label: '1st place', key: 'first', list: firstIds, setList: setFirstIds },
+                  { label: '2nd place', key: 'second', list: secondIds, setList: setSecondIds },
+                  { label: '3rd place', key: 'third', list: thirdIds, setList: setThirdIds },
+                  { label: 'Special Jury / Consolation', key: 'jury', list: juryIds, setList: setJuryIds }
                 ].map((tier) => (
-                  <div key={tier.rank} className="space-y-1.5">
-                    <SectionHeader title={tier.label} count={tier.list.length} />
+                  <div key={tier.key} className="space-y-2 p-3 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.08]">
+                    <SectionHeader title={`${tier.label} (ties allowed)`} count={tier.list.length} />
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        value={pointsCfg[tier.key]}
+                        onChange={(e) =>
+                          setPointsCfg((prev) => ({ ...prev, [tier.key]: Number(e.target.value) || 0 }))
+                        }
+                        placeholder="Points"
+                        className="px-2.5 py-2 min-h-[38px] rounded-[8px] bg-slate-50 dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={prizeCfg[tier.key]}
+                        onChange={(e) =>
+                          setPrizeCfg((prev) => ({ ...prev, [tier.key]: e.target.value }))
+                        }
+                        placeholder="Prize (e.g. Medal / ₹500)"
+                        className="col-span-2 px-2.5 py-2 min-h-[38px] rounded-[8px] bg-slate-50 dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-xs"
+                      />
+                    </div>
                     {registered.length === 0 ? (
                       <p className="text-xs text-slate-500">Register participants first</p>
                     ) : (
@@ -728,11 +913,22 @@ export const ProgramDetailScreen = ({
                   </div>
                 ))}
 
+                {onAddCertificate && canPublishResults && (
+                  <label className="flex items-center gap-2 p-2.5 rounded-[10px] bg-[#E6F4F5] dark:bg-[#0E7C86]/20 text-xs font-medium text-[#0E7C86] dark:text-teal-200 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={autoIssueWinnerCerts}
+                      onChange={(e) => setAutoIssueWinnerCerts(e.target.checked)}
+                    />
+                    <span>Issue templated certificates for winners when publishing</span>
+                  </label>
+                )}
+
                 <input
                   type="text"
                   value={resultRemarks}
                   onChange={(e) => setResultRemarks(e.target.value)}
-                  placeholder="Remarks (optional)"
+                  placeholder="Remarks / prize allocation note (optional)"
                   className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-slate-50 dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
                 />
 
@@ -903,6 +1099,31 @@ export const ProgramDetailScreen = ({
         onClose={() => setQrMode(null)}
         onDetectedCic={handleQrDetected}
         title={qrMode === 'attendance' ? tr('Scan Attendance QR', 'ഹാജർ QR സ്കാൻ') : tr('Scan for Spot Registration', 'സ്പോട്ട് QR സ്കാൻ')}
+      />
+
+      <CertificateTemplateEditorSheet
+        key={`prog_tpl_${program.id}`}
+        isOpen={templateSheetOpen}
+        onClose={() => setTemplateSheetOpen(false)}
+        title={`Certificate template • ${program.title}`}
+        subtitle="Tailor template frame, citation & signatories for this program"
+        wingName={resolvedWingObj?.name || wingName}
+        programTitle={program.title}
+        initialTemplate={program.certificateTemplate || resolvedWingObj?.certificateTemplate || null}
+        onSave={(tpl) => {
+          onUpdateProgram?.(program.id, { certificateTemplate: tpl }, actorName);
+          setScanFeedback('Saved certificate template for this program');
+          setTimeout(() => setScanFeedback(''), 3000);
+        }}
+        onResetToDefault={
+          program.certificateTemplate
+            ? () => {
+                onUpdateProgram?.(program.id, { certificateTemplate: null }, actorName);
+                setScanFeedback('Reset program template to wing default');
+                setTimeout(() => setScanFeedback(''), 3000);
+              }
+            : null
+        }
       />
     </div>
   );

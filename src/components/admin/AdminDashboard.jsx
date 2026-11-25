@@ -23,6 +23,7 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
     wingPrograms = [],
     wingJoinRequests = [],
     unionOfficials = [],
+    certificates = [],
     notices = [],
     notifications = [],
     banners = [],
@@ -52,6 +53,7 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
     markAllWingProgramAttendance,
     toggleProgramAttendanceLock,
     saveCompetitionResults,
+    addCertificate,
     addBanner,
     deleteBanner,
     markNotificationRead,
@@ -227,9 +229,12 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           wingPrograms={wingPrograms}
           wings={wings}
           students={students}
+          classes={classes}
+          teams={teams}
           sections={sections}
           classesMap={classesMap}
           sectionsMap={sectionsMap}
+          certificates={certificates}
           actorName={actorName}
           onAddProgram={addWingProgram}
           onUpdateProgram={updateWingProgram}
@@ -240,6 +245,7 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           onMarkAllPresent={markAllWingProgramAttendance}
           onToggleAttendanceLock={toggleProgramAttendanceLock}
           onSaveResults={saveCompetitionResults}
+          onAddCertificate={addCertificate}
         />
       );
     }

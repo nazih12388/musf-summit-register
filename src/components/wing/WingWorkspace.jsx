@@ -24,15 +24,19 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     wings = [],
     wingPrograms = [],
     students = [],
+    classes = [],
+    teams = [],
     sections = [],
     classesMap = {},
     sectionsMap = {},
     unionOfficials = [],
+    certificates = [],
     notices = [],
     notifications = [],
     wingJoinRequests = [],
     settings = {},
     addWingProgram,
+    updateWing,
     updateWingProgram,
     toggleSpotRegistration,
     spotRegisterStudent,
@@ -41,6 +45,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     markAllWingProgramAttendance,
     toggleProgramAttendanceLock,
     saveCompetitionResults,
+    addCertificate,
+    updateCertificate,
+    deleteCertificate,
+    togglePublishCertificate,
     approveWingJoinRequest,
     declineWingJoinRequest,
     addWingMember,
@@ -277,9 +285,12 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
           wing={progWing}
           wings={wings}
           students={students}
+          classes={classes}
+          teams={teams}
           classesMap={classesMap}
           sections={sections}
           sectionsMap={sectionsMap}
+          certificates={certificates}
           initialTab={detailInitialTab}
           canManageProgram={hasPermission(currentUser, 'managePrograms', progOpts)}
           canToggleSpot={hasPermission(currentUser, 'spotRegisterToggle', progOpts)}
@@ -300,6 +311,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
           onMarkAllPresent={markAllWingProgramAttendance}
           onToggleAttendanceLock={toggleProgramAttendanceLock}
           onSaveResults={saveCompetitionResults}
+          onAddCertificate={addCertificate}
         />
       );
     }
@@ -352,14 +364,25 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
         return (
           <WingResultsScreen
             wingPrograms={scopedPrograms}
-            wings={wings}
+            wings={availableSwitchWings}
+            allWings={wings}
             students={students}
+            classes={classes}
+            teams={teams}
+            classesMap={classesMap}
+            certificates={certificates}
             selectedWingId={effectiveSelectedWingId}
             canEnterResults={canEnterResults}
             canPublishResults={canPublishResults}
             actorName={actorName}
             wingSwitcher={wingSwitcher}
             onSaveCompetitionResults={saveCompetitionResults}
+            onAddCertificate={addCertificate}
+            onUpdateCertificate={updateCertificate}
+            onDeleteCertificate={deleteCertificate}
+            onTogglePublishCertificate={togglePublishCertificate}
+            onUpdateWing={updateWing}
+            onUpdateProgram={updateWingProgram}
           />
         );
 

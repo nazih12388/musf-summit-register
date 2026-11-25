@@ -3785,12 +3785,16 @@ export const AppProvider = ({ children }) => {
         : winnersData?.thirdPlace
           ? [winnersData.thirdPlace]
           : [];
+      const juryArr = Array.isArray(winnersData?.juryPlaces)
+        ? winnersData.juryPlaces
+        : [];
 
       const normalizedWinners = {
         ...winnersData,
         firstPlaces: firstArr,
         secondPlaces: secondArr,
         thirdPlaces: thirdArr,
+        juryPlaces: juryArr,
         firstPlace: firstArr[0] || null,
         secondPlace: secondArr[0] || null,
         thirdPlace: thirdArr[0] || null

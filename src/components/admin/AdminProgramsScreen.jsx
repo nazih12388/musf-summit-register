@@ -27,9 +27,12 @@ export const AdminProgramsScreen = ({
   wingPrograms = [],
   wings = [],
   students = [],
+  classes = [],
+  teams = [],
   sections = [],
   classesMap = {},
   sectionsMap = {},
+  certificates = [],
   initialProgramId = null,
   initialProgramTab = 'entries',
   actorName = 'admin',
@@ -41,7 +44,8 @@ export const AdminProgramsScreen = ({
   onMarkAttendance,
   onMarkAllPresent,
   onToggleAttendanceLock,
-  onSaveResults
+  onSaveResults,
+  onAddCertificate
 }) => {
   const { tr } = useLanguage();
   const [segment, setSegment] = useState('union'); // 'union' | 'summit'
@@ -94,9 +98,12 @@ export const AdminProgramsScreen = ({
         wing={wingsMap[activeProgram.wingId]}
         wings={wings}
         students={students}
+        classes={classes}
+        teams={teams}
         classesMap={classesMap}
         sections={sections}
         sectionsMap={sectionsMap}
+        certificates={certificates}
         initialTab={detailTab}
         canManageProgram
         canToggleSpot
@@ -117,6 +124,7 @@ export const AdminProgramsScreen = ({
         onMarkAllPresent={onMarkAllPresent}
         onToggleAttendanceLock={onToggleAttendanceLock}
         onSaveResults={onSaveResults}
+        onAddCertificate={onAddCertificate}
       />
     );
   }

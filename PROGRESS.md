@@ -444,6 +444,17 @@ All 14 screenshots (7 roles × 2 viewports: 390px mobile and 1280px desktop) cap
   - Added the `Ledger book` tab inside `src/components/finance/FinanceConsole.jsx` (`initialTab` support) and added a direct `"Treasurer ledger book"` row in `src/components/wing/WingMeScreen.jsx`.
   - Updated `isTreasurer` recognition in `src/components/fund/UnionFundAccountBook.jsx` for `positionId === 'treasurer'` and fixed `printHtmlDocument` object parameter formatting in `handlePrintDateRange`.
 
+### Follow-up Fix 2 — Admin-Only Passwords, Wing Prize Allocation & Per-Program Certificate Templates
+- **Admin-Only Wing Member Passwords**:
+  - Removed self-service `"Change password"` / `<ChangePasswordModal />` from `src/components/wing/WingMeScreen.jsx` and enforced an explicit block for `convener` / `executive` roles inside `changePassword` in `src/context/AuthContext.jsx`.
+  - Added a direct `"Set / reset password"` KeyRound action & Sheet for Admin in `src/components/admin/AdminPeopleScreen.jsx` (`Office bearers` table & mobile rows).
+- **Wing Prize Allocation & Restored Wing Certifications**:
+  - Upgraded `src/components/wing/WingResultsScreen.jsx` (`Results, Prizes & Certificates` with `[Prize alloc | Published | Certificates | Templates]`) and `src/components/wing/ProgramDetailScreen.jsx` with editable rank points (`1st`, `2nd`, `3rd`, `Special Jury / Consolation`), prize/award notes (`Trophy`, `Cash`, `Medal`), tie multi-select, and optional 1-click winner certificate issuance.
+  - Restored wing certificate issuance, publish/unpublish, delete, single PDF, and batch PDF download right inside `WingResultsScreen.jsx`.
+- **Per-Wing & Per-Program Custom Certificate Templates**:
+  - Upgraded `src/utils/certificate.js` with `CERTIFICATE_TEMPLATE_PRESETS`, `compressCertificateTemplateImage`, `resolveCertificateTemplate`, `applyCitationTemplate`, and full support in `drawAcademicCertificatePage` for custom uploaded background frames, colors, headings, citation placeholders, and signatories.
+  - Built reusable `src/components/wing/CertificateTemplateEditorSheet.jsx` (with live A4 mini preview) and wired template customization per Wing and per Program in `WingResultsScreen.jsx`, `ProgramDetailScreen.jsx`, `StudentDashboard.jsx`, and `firestore.rules` (held locally).
+
 ---
 
 ## Redesign Step 1: Design System, Reusable Primitives & Role Shell

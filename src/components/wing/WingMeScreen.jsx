@@ -5,7 +5,6 @@ import {
   Sun,
   SlidersHorizontal,
   LogOut,
-  KeyRound,
   ArrowRightLeft,
   Wallet,
   BookOpen,
@@ -15,7 +14,6 @@ import { Hero, Card, ListRow, Tag, SectionHeader } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
 import { useReducedMotionPreference } from '@/utils/motion';
 import { ConfirmDialog } from '../common/ConfirmDialog';
-import { ChangePasswordModal } from '../auth/ChangePasswordModal';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const WingMeScreen = ({
@@ -34,7 +32,6 @@ export const WingMeScreen = ({
   const { tr, lang, toggleLanguage } = useLanguage();
   const { reduceMotion, toggleReduceMotion } = useReducedMotionPreference();
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
-  const [changePwOpen, setChangePwOpen] = useState(false);
 
   const localDark = isDark !== undefined ? isDark : document.documentElement.classList.contains('dark');
 
@@ -206,14 +203,6 @@ export const WingMeScreen = ({
             />
 
             <ListRow
-              icon={KeyRound}
-              iconTone="grey"
-              title={tr('Change password', 'പാസ്‌വേഡ് മാറ്റുക')}
-              subtitle={tr('Update your portal password', 'പാസ്‌വേഡ് അപ്ഡേറ്റ് ചെയ്യുക')}
-              onClick={() => setChangePwOpen(true)}
-            />
-
-            <ListRow
               icon={LogOut}
               iconTone="red"
               title={tr('Sign out', 'ലോഗൗട്ട്')}
@@ -232,8 +221,6 @@ export const WingMeScreen = ({
           </Card>
         </div>
       </div>
-
-      <ChangePasswordModal isOpen={changePwOpen} onClose={() => setChangePwOpen(false)} />
 
       <ConfirmDialog
         isOpen={confirmLogoutOpen}

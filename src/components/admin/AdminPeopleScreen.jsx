@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { UserPlus, Shield, Trash2, Edit2 } from 'lucide-react';
+import { UserPlus, Shield, Trash2, Edit2, KeyRound } from 'lucide-react';
 import {
   Hero,
   ListRow,
@@ -48,6 +48,8 @@ export const AdminPeopleScreen = ({
 
   const [appointOpen, setAppointOpen] = useState(initialOpenSheet === 'appoint');
   const [editingOfficial, setEditingOfficial] = useState(null);
+  const [passwordTargetOfficial, setPasswordTargetOfficial] = useState(null);
+  const [newOfficialPassword, setNewOfficialPassword] = useState('');
   const [appointForm, setAppointForm] = useState({
     studentId: '',
     name: '',
@@ -270,6 +272,18 @@ export const AdminPeopleScreen = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              setNewOfficialPassword('');
+              setPasswordTargetOfficial(o);
+            }}
+            className="p-2 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0E7C86] cursor-pointer"
+            title="Set / reset password (Admin only)"
+          >
+            <KeyRound className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
               openEditOfficial(o);
             }}
             className="p-2 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-slate-600 cursor-pointer"
@@ -378,16 +392,30 @@ export const AdminPeopleScreen = ({
                 }
                 onClick={() => openEditOfficial(o)}
                 action={
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onRemoveOfficial?.(o.id, actorName);
-                    }}
-                    className="p-2 rounded-[8px] text-[#DC2626] cursor-pointer"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setNewOfficialPassword('');
+                        setPasswordTargetOfficial(o);
+                      }}
+                      className="p-2 rounded-[8px] text-[#0E7C86] cursor-pointer"
+                      title="Set / reset password"
+                    >
+                      <KeyRound className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRemoveOfficial?.(o.id, actorName);
+                      }}
+                      className="p-2 rounded-[8px] text-[#DC2626] cursor-pointer"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 }
               />
             )}
@@ -572,6 +600,55 @@ export const AdminPeopleScreen = ({
             className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
           >
             {editingOfficial ? 'Save office bearer' : 'Appoint official'}
+          </button>
+        </form>
+      </Sheet>
+
+      {/* Admin-Only Official / Wing Member Password Reset Sheet */}
+      <Sheet
+        isOpen={Boolean(passwordTargetOfficial)}
+        onClose={() => {
+          setPasswordTargetOfficial(null);
+          setNewOfficialPassword('');
+        }}
+        title="Set wing member / official password"
+        subtitle={
+          passwordTargetOfficial
+            ? `${toTitleCase(passwordTargetOfficial.name)} • Username: ${passwordTargetOfficial.username || '—'}`
+            : ''
+        }
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!passwordTargetOfficial || newOfficialPassword.trim().length < 4) return;
+            await onUpdateOfficial?.(
+              passwordTargetOfficial.id,
+              { password: newOfficialPassword.trim() },
+              actorName
+            );
+            setPasswordTargetOfficial(null);
+            setNewOfficialPassword('');
+          }}
+          className="space-y-3 text-[13px]"
+        >
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Only Admin can set or change wing member and official passwords.
+          </p>
+          <input
+            type="password"
+            required
+            minLength={4}
+            value={newOfficialPassword}
+            onChange={(e) => setNewOfficialPassword(e.target.value)}
+            placeholder="Enter new portal password (min 4 chars)"
+            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+          />
+          <button
+            type="submit"
+            className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
+          >
+            Update password
           </button>
         </form>
       </Sheet>

@@ -13,6 +13,7 @@ import { NoticesScreen } from './screens/NoticesScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
 import { StudentPaymentsScreen } from './screens/StudentPaymentsScreen';
 import { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
+import { resolveCertificateTemplate } from '../../utils/certificate';
 
 export { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
 
@@ -253,17 +254,23 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         const isPublished = c.isPublished !== false;
         return matchesStudent && isPublished;
       })
-      .map((c) => ({
-        ...c,
-        awardTitle: c.awardTitle || c.title || `${c.wingName || 'Union'} Certificate`,
-        issueDate: c.issueDate || c.issuedDate || c.createdAt || new Date().toISOString().slice(0, 10)
-      }));
+      .map((c) => {
+        const linkedProg = c.programId ? (wingPrograms || []).find((p) => p.id === c.programId) : null;
+        const linkedWing = c.wingId ? (wings || []).find((w) => w.id === c.wingId) : null;
+        return {
+          ...c,
+          template: c.template || resolveCertificateTemplate(linkedProg, linkedWing),
+          awardTitle: c.awardTitle || c.title || `${c.wingName || 'Union'} Certificate`,
+          issueDate: c.issueDate || c.issuedDate || c.createdAt || new Date().toISOString().slice(0, 10)
+        };
+      });
 
     const wingPrizes = [];
     (wingPrograms || []).forEach((p) => {
       const w = (wings || []).find((x) => x.id === p.wingId);
       const wName = w?.name || 'Union Wing';
       const wShort = w?.shortName || w?.name || 'Wing';
+      const tpl = resolveCertificateTemplate(p, w);
       if (p.winners) {
         const checkWinner = (entry, place) => {
           if (!entry) return;
@@ -288,17 +295,26 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
               programTitle: p.title,
               category: 'WING_WINNER',
               place,
+              prizeLabel: entry.prize || '',
               rank: place === '1st' ? 1 : place === '2nd' ? 2 : place === '3rd' ? 3 : null,
               awardTitle: `${place} Prize - ${p.title}`,
               citation: `Conferred with honor for securing ${place} position in "${p.title}" organized by ${wName}.`,
               issueDate: p.date || new Date().toISOString().slice(0, 10),
+              template: tpl,
               isPublished: true
             });
           }
         };
-        checkWinner(p.winners.firstPlace, '1st');
-        checkWinner(p.winners.secondPlace, '2nd');
-        checkWinner(p.winners.thirdPlace, '3rd');
+        (p.winners.firstPlaces || (p.winners.firstPlace ? [p.winners.firstPlace] : [])).forEach((e) =>
+          checkWinner(e, '1st')
+        );
+        (p.winners.secondPlaces || (p.winners.secondPlace ? [p.winners.secondPlace] : [])).forEach((e) =>
+          checkWinner(e, '2nd')
+        );
+        (p.winners.thirdPlaces || (p.winners.thirdPlace ? [p.winners.thirdPlace] : [])).forEach((e) =>
+          checkWinner(e, '3rd')
+        );
+        (p.winners.juryPlaces || []).forEach((e) => checkWinner(e, 'Special Jury'));
       }
     });
 

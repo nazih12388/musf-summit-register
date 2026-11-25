@@ -19,6 +19,11 @@ import {
   getNextReceiptSequence,
   groupPaymentsByMonth
 } from '../src/services/paymentsService.js';
+import {
+  CERTIFICATE_TEMPLATE_PRESETS,
+  resolveCertificateTemplate,
+  applyCitationTemplate
+} from '../src/utils/certificate.js';
 
 function runPermissionsTests() {
   assert.ok(DEFAULT_POSITIONS.some((p) => p.id === 'treasurer' && p.name === 'Treasurer'), 'Default Treasurer exists');
@@ -127,6 +132,41 @@ function runSecurityAndProjectSafetyTests() {
 
   const wingWs = readFileSync('src/components/wing/WingWorkspace.jsx', 'utf8');
   assert.ok(wingWs.includes('OfficialMalayalamReportModal'), 'All-wings Official Report modal wired into WingWorkspace');
+
+  // Admin-only password restriction for wing members/officials
+  const wingMe = readFileSync('src/components/wing/WingMeScreen.jsx', 'utf8');
+  assert.equal(wingMe.includes('ChangePasswordModal'), false, 'Wing members must NOT have self-service ChangePasswordModal');
+  const authCode = readFileSync('src/context/AuthContext.jsx', 'utf8');
+  assert.ok(authCode.includes("Only Union Admin can set or change wing member"), 'AuthContext blocks official password self-change');
+  const adminPeople = readFileSync('src/components/admin/AdminPeopleScreen.jsx', 'utf8');
+  assert.ok(adminPeople.includes('Set wing member / official password'), 'AdminPeopleScreen provides direct Admin password control');
+
+  // Certificate templates & prize allocation checks
+  assert.ok(CERTIFICATE_TEMPLATE_PRESETS.length >= 4, 'Certificate template presets defined');
+  const progTpl = { heading: 'CALLIGRAPHY HONORS', style: 'teal_union' };
+  const wingTpl = { heading: 'WING DEFAULT', style: 'classic_navy' };
+  assert.deepEqual(
+    resolveCertificateTemplate({ certificateTemplate: progTpl }, { certificateTemplate: wingTpl }),
+    progTpl,
+    'Program-specific certificate template overrides wing default'
+  );
+  assert.deepEqual(
+    resolveCertificateTemplate({}, { certificateTemplate: wingTpl }),
+    wingTpl,
+    'Falls back to wing default certificate template when program has none'
+  );
+  const interpolated = applyCitationTemplate('Awarded {place} ({prize}) in {program} by {wing} to {name}.', {
+    studentName: 'Ahmed',
+    programTitle: 'Elocution',
+    place: '1st',
+    prizeLabel: 'Gold Medal',
+    wingName: 'Literary Wing'
+  });
+  assert.equal(
+    interpolated,
+    'Awarded 1st (Gold Medal) in Elocution by Literary Wing to Ahmed.',
+    'Citation placeholder interpolation works cleanly'
+  );
 }
 
 runPermissionsTests();
