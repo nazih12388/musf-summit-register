@@ -13,7 +13,7 @@ import {
   PosterSlider
 } from '@/components/ui';
 import { getTimeGreeting, toTitleCase } from '@/utils/format';
-import { isFineArtsWing } from '../../utils/wingHelper';
+import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
 
 function formatDateBadge(dateStr) {

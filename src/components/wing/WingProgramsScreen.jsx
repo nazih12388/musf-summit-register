@@ -10,7 +10,7 @@ import {
   SegmentedControl
 } from '@/components/ui';
 import { SummitRegisterModule } from '../admin/SummitRegisterModule';
-import { isFineArtsWing } from '../../utils/wingHelper';
+import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
 
 function formatDateBadge(dateStr) {

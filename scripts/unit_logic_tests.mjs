@@ -314,6 +314,25 @@ function runSpotRegistrationAndAccountTests() {
     dues: []
   });
   assert.equal(zeroAcct.summary.openingBalance, 0, 'Zero opening balance correctly preserves 0');
+
+  // 6. Verify wing components importing isFineArtsWingConvener
+  const myWingCode = readFileSync(new URL('../src/components/wing/MyWingScreen.jsx', import.meta.url), 'utf8');
+  assert.ok(
+    myWingCode.includes('isFineArtsWingConvener') && /import\s*\{[^}]*isFineArtsWingConvener[^}]*\}\s*from\s*['"][^'"]*wingHelper['"]/.test(myWingCode),
+    'MyWingScreen imports isFineArtsWingConvener from wingHelper'
+  );
+
+  const wingHomeCode = readFileSync(new URL('../src/components/wing/WingHomeScreen.jsx', import.meta.url), 'utf8');
+  assert.ok(
+    wingHomeCode.includes('isFineArtsWingConvener') && /import\s*\{[^}]*isFineArtsWingConvener[^}]*\}\s*from\s*['"][^'"]*wingHelper['"]/.test(wingHomeCode),
+    'WingHomeScreen imports isFineArtsWingConvener from wingHelper'
+  );
+
+  const wingProgramsCode = readFileSync(new URL('../src/components/wing/WingProgramsScreen.jsx', import.meta.url), 'utf8');
+  assert.ok(
+    wingProgramsCode.includes('isFineArtsWingConvener') && /import\s*\{[^}]*isFineArtsWingConvener[^}]*\}\s*from\s*['"][^'"]*wingHelper['"]/.test(wingProgramsCode),
+    'WingProgramsScreen imports isFineArtsWingConvener from wingHelper'
+  );
 }
 
 runPermissionsTests();
