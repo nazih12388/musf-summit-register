@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
+import { isFineArtsWingConvener } from '../../utils/wingHelper';
 import { SummitManagement } from './SummitManagement';
 import { ProgramLibraryManagement } from './ProgramLibraryManagement';
 import { ProgramManagement } from './ProgramManagement';
@@ -36,30 +37,14 @@ import {
 export const SummitRegisterModule = ({ onBack }) => {
   const { t, tr } = useLanguage();
   const { currentUser } = useAuth();
-  const { summits = [], programs = [], programLibrary = [], students = [], teams = [] } = useApp();
+  const { summits = [], programs = [], programLibrary = [], students = [], wings = [], unionOfficials = [] } = useApp();
   const [subTab, setSubTab] = useState('summits');
 
   // Permission Check: Admin, Fine Arts Wing Members, and Union Executive Council
   const isAdmin = currentUser?.role === 'admin';
-  const isFineArtsMember = (
-    currentUser?.role === 'convener' && (
-      currentUser?.assignedWingId === 'fine_arts' ||
-      (Array.isArray(currentUser?.assignedWingIds) && currentUser.assignedWingIds.includes('fine_arts')) ||
-      currentUser?.username === 'convener_finearts' ||
-      currentUser?.username?.toLowerCase().includes('fine') ||
-      currentUser?.designation?.toLowerCase().includes('fine') ||
-      currentUser?.cicNo === '21724'
-    )
-  ) || (
-    currentUser?.role === 'executive' && (
-      currentUser?.assignedWingId === 'fine_arts' ||
-      currentUser?.assignedWingId === 'all' ||
-      !currentUser?.assignedWingId ||
-      currentUser?.designation?.toLowerCase().includes('fine') ||
-      currentUser?.designation?.toLowerCase().includes('chairman') ||
-      currentUser?.designation?.toLowerCase().includes('secretary')
-    )
-  );
+  const isFineArtsMember =
+    isFineArtsWingConvener(currentUser, wings, unionOfficials) ||
+    currentUser?.role === 'executive';
 
   const canEditSummit = isAdmin || isFineArtsMember;
 

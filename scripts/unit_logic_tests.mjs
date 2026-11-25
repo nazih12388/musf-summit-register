@@ -24,6 +24,7 @@ import {
   resolveCertificateTemplate,
   applyCitationTemplate
 } from '../src/utils/certificate.js';
+import { isFineArtsWingConvener } from '../src/utils/wingHelper.js';
 
 function runPermissionsTests() {
   assert.ok(DEFAULT_POSITIONS.some((p) => p.id === 'treasurer' && p.name === 'Treasurer'), 'Default Treasurer exists');
@@ -166,6 +167,23 @@ function runSecurityAndProjectSafetyTests() {
     interpolated,
     'Awarded 1st (Gold Medal) in Elocution by Literary Wing to Ahmed.',
     'Citation placeholder interpolation works cleanly'
+  );
+
+  // Fine Arts wing ID alias resolution & Summit access
+  const customFineArtsWings = [{ id: 'wing_fa_1', code: 'FAW', name: 'Fine Arts Wing', isSummitModule: true }];
+  assert.deepEqual(
+    getUserWingIds({ role: 'convener', assignedWingId: 'fine-arts' }, [], []),
+    ['fine-arts']
+  );
+  assert.deepEqual(
+    getUserWingIds({ role: 'convener', assignedWingId: 'FAW' }, customFineArtsWings, []),
+    ['wing_fa_1'],
+    'Resolves wing code alias to actual Firestore wing document ID'
+  );
+  assert.equal(
+    isFineArtsWingConvener({ role: 'convener', username: 'convener_finearts' }, customFineArtsWings, []),
+    true,
+    'Recognizes Fine Arts convener cleanly regardless of custom wing doc ID'
   );
 }
 

@@ -241,10 +241,24 @@ export function getUserWingIds(user, wings = [], unionOfficials = []) {
   );
 
   const ids = new Set();
+  const normalizeStr = (s) => String(s || '').toLowerCase().replace(/[-_\s]+/g, '');
   const pushWingId = (val) => {
     if (!val || val === 'all') return;
-    if (Array.isArray(val)) val.forEach(pushWingId);
-    else ids.add(val);
+    if (Array.isArray(val)) {
+      val.forEach(pushWingId);
+      return;
+    }
+    const raw = String(val).trim();
+    const norm = normalizeStr(raw);
+    const matched = (wings || []).find(
+      (w) =>
+        w.id === raw ||
+        normalizeStr(w.id) === norm ||
+        (w.code && normalizeStr(w.code) === norm) ||
+        (w.shortName && normalizeStr(w.shortName) === norm) ||
+        (w.name && normalizeStr(w.name) === norm)
+    );
+    ids.add(matched ? matched.id : raw);
   };
 
   pushWingId(user.assignedWingIds);
@@ -258,6 +272,20 @@ export function getUserWingIds(user, wings = [], unionOfficials = []) {
     pushWingId(m.assignedWingId);
     pushWingId(m.wingId);
   });
+
+  // Fallback keyword match from username/designation when official has no explicit wing ID
+  if (ids.size === 0 && (user.role === 'convener' || matches.some((m) => m.category === 'convener'))) {
+    const hint = `${user.username || ''} ${user.designation || ''} ${matches.map((m) => `${m.username || ''} ${m.designation || ''}`).join(' ')}`.toLowerCase();
+    const fallbackWing = (wings || []).find(
+      (w) =>
+        ((hint.includes('fine') || hint.includes('art') || hint.includes('faw') || hint.includes('summit')) &&
+          (w.isSummitModule || w.id === 'fine_arts' || w.id === 'fine-arts' || String(w.name || '').toLowerCase().includes('fine'))) ||
+        ((hint.includes('sport') || hint.includes('sgw')) &&
+          (w.id === 'sports' || w.id === 'sports-wing' || String(w.name || '').toLowerCase().includes('sport')))
+    );
+    if (fallbackWing) ids.add(fallbackWing.id);
+    else if (hint.includes('fine') || hint.includes('art') || hint.includes('summit')) ids.add('fine_arts');
+  }
 
   // Check wing member arrays stored on wing docs as well
   (wings || []).forEach((w) => {

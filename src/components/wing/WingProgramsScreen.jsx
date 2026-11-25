@@ -22,6 +22,7 @@ function formatDateBadge(dateStr) {
 }
 
 export const WingProgramsScreen = ({
+  initialMode = 'wing',
   wingPrograms = [],
   wings = [],
   sections = [],
@@ -35,7 +36,7 @@ export const WingProgramsScreen = ({
   onAddProgram
 }) => {
   const { tr } = useLanguage();
-  const [programMode, setProgramMode] = useState('wing'); // 'wing' | 'summit'
+  const [programMode, setProgramMode] = useState(initialMode); // 'wing' | 'summit'
   const [filter, setFilter] = useState('all'); // 'all' | 'upcoming' | 'today' | 'completed'
   const [search, setSearch] = useState('');
   const [isFormOpen, setIsFormOpen] = useState(false);

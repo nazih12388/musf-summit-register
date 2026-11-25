@@ -8,6 +8,7 @@ import {
   isChairmanOrSecretary,
   isTreasurerUser
 } from '../../config/permissions';
+import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
 import { WingHomeScreen } from './WingHomeScreen';
 import { MyWingScreen } from './MyWingScreen';
 import { WingProgramsScreen } from './WingProgramsScreen';
@@ -79,6 +80,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     isExecutive ? 'all' : availableSwitchWings[0]?.id || 'all'
   );
   const [internalTab, setInternalTab] = useState('home'); // home | my_wing | programs | results | me | notices | finance
+  const [programsModeInit, setProgramsModeInit] = useState({ mode: 'wing', nonce: 0 });
   const [financeInitialTab, setFinanceInitialTab] = useState('payments');
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [myWingSegment, setMyWingSegment] = useState('members');
@@ -189,14 +191,21 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     hasPermission(currentUser, 'viewPayments', { settings, unionOfficials }) === true ||
     hasPermission(currentUser, 'viewPayments', permOpts);
   const canAccessSummit =
-    isExecutive ||
-    effectiveSelectedWingId === 'fine_arts' ||
-    (effectiveSelectedWingId === 'all' && assignedWingIds.includes('fine_arts'));
+    (isExecutive && (effectiveSelectedWingId === 'all' || scopedWings.some(isFineArtsWing))) ||
+    scopedWings.some(isFineArtsWing) ||
+    (effectiveSelectedWingId === 'all' && availableSwitchWings.some(isFineArtsWing)) ||
+    isFineArtsWingConvener(currentUser, wings, unionOfficials);
 
   const handleOpenTab = (tabId, opts = {}) => {
     setDetailProgramId(null);
     if (opts.segment) setMyWingSegment(opts.segment);
     if (opts.financeTab) setFinanceInitialTab(opts.financeTab);
+    if (tabId === 'programs') {
+      setProgramsModeInit((prev) => ({
+        mode: opts.programMode || 'wing',
+        nonce: prev.nonce + 1
+      }));
+    }
     setInternalTab(tabId);
     if (typeof setActiveTab === 'function') setActiveTab(tabId);
   };
@@ -346,6 +355,8 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
       case 'programs':
         return (
           <WingProgramsScreen
+            key={`wing_progs_${programsModeInit.nonce}`}
+            initialMode={programsModeInit.mode}
             wingPrograms={wingPrograms}
             wings={availableSwitchWings}
             sections={sections}
@@ -422,8 +433,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             wings={wings}
             wingSwitcher={wingSwitcher}
             canAddProgram={canAddProgram}
+            canAccessSummit={canAccessSummit}
             onOpenNotifications={() => handleOpenTab('notices')}
             onOpenAddProgram={() => handleOpenTab('programs')}
+            onOpenSummit={() => handleOpenTab('programs', { programMode: 'summit' })}
             onOpenProgramDetail={handleOpenProgramDetail}
             onNavigateTab={handleOpenTab}
           />

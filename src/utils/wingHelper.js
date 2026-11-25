@@ -16,10 +16,12 @@ export const resolveConvenerWing = (user, wings = [], unionOfficials = []) => {
 
   const rawCandidates = [
     user.assignedWingId,
+    ...(Array.isArray(user.assignedWingIds) ? user.assignedWingIds : []),
     user.wingId,
     user.wing,
     user.wingName,
     matchingOfficial?.assignedWingId,
+    ...(Array.isArray(matchingOfficial?.assignedWingIds) ? matchingOfficial.assignedWingIds : []),
     matchingOfficial?.wingId,
     user.designation,
     matchingOfficial?.designation,
@@ -55,7 +57,7 @@ export const resolveConvenerWing = (user, wings = [], unionOfficials = []) => {
   }
 
   if (matchesKeyword('fine') || matchesKeyword('art') || matchesKeyword('faw') || matchesKeyword('summit')) {
-    return wings.find(w => w.id === 'fine_arts') || {
+    return wings.find(isFineArtsWing) || {
       id: 'fine_arts',
       name: 'Fine Arts Wing',
       shortName: 'Fine Arts',
@@ -149,11 +151,24 @@ export const isSportsWingConvener = (user, wings = [], unionOfficials = []) => {
   return id === 'sports' || id === 'sports-wing' || code === 'sgw' || name.includes('sport');
 };
 
-export const isFineArtsWingConvener = (user, wings = [], unionOfficials = []) => {
-  const wing = resolveConvenerWing(user, wings, unionOfficials);
+export const isFineArtsWing = (wing) => {
   if (!wing) return false;
   const id = String(wing.id || '').toLowerCase().trim();
   const name = String(wing.name || '').toLowerCase().trim();
+  const shortName = String(wing.shortName || '').toLowerCase().trim();
   const code = String(wing.code || '').toLowerCase().trim();
-  return wing.isSummitModule === true || id === 'fine_arts' || id === 'fine-arts' || code === 'faw' || name.includes('fine art') || name.includes('summit');
+  return (
+    wing.isSummitModule === true ||
+    id === 'fine_arts' ||
+    id === 'fine-arts' ||
+    code === 'faw' ||
+    shortName.includes('fine') ||
+    name.includes('fine') ||
+    name.includes('summit')
+  );
+};
+
+export const isFineArtsWingConvener = (user, wings = [], unionOfficials = []) => {
+  const wing = resolveConvenerWing(user, wings, unionOfficials);
+  return isFineArtsWing(wing);
 };

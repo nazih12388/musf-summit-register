@@ -37,8 +37,10 @@ export const WingHomeScreen = ({
   wings = [],
   wingSwitcher = null,
   canAddProgram = false,
+  canAccessSummit = false,
   onOpenNotifications,
   onOpenAddProgram,
+  onOpenSummit,
   onOpenProgramDetail,
   onNavigateTab
 }) => {
@@ -192,6 +194,23 @@ export const WingHomeScreen = ({
       <div className="px-4 sm:px-6 space-y-6">
         {/* Multi-wing / Chairman-Secretary Switcher */}
         {wingSwitcher}
+
+        {/* Fine Arts Summit Direct Deep Link */}
+        {canAccessSummit && onOpenSummit && (
+          <Card noPadding>
+            <ListRow
+              icon={Trophy}
+              iconTone="teal"
+              title={tr('Fine Arts Summit', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ്')}
+              subtitle={tr(
+                'Manage 101 events, house teams, judging & 3-tier attendance',
+                '101 ഇനങ്ങളും വിധികർത്താക്കളും ഹൗസ് പോയിന്റുകളും'
+              )}
+              statusBadge={<Tag variant="teal">Summit</Tag>}
+              onClick={onOpenSummit}
+            />
+          </Card>
+        )}
 
         {/* 2. NEEDS ACTION (Hidden at zero) */}
         {needsActionCount > 0 && (
