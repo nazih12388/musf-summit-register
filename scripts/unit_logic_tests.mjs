@@ -263,6 +263,9 @@ function runSpotRegistrationAndAccountTests() {
   assert.ok(fundAccountCode.includes('canEditOpeningBalance'), 'UnionFundAccountBook defines canEditOpeningBalance');
   assert.ok(fundAccountCode.includes('handleDeleteTxn') && fundAccountCode.includes('handleOpenEditTxn'), 'UnionFundAccountBook has transaction edit and delete handlers for Treasurer');
   assert.ok(fundAccountCode.includes('handleOpenEditSub') && fundAccountCode.includes('handleDeleteSub'), 'UnionFundAccountBook has subscription edit and delete handlers for Treasurer');
+  assert.ok(fundAccountCode.includes('handleQuickCollect') && fundAccountCode.includes('handleBulkCollect'), 'UnionFundAccountBook includes 1-tap quick collect and bulk class subscription collection');
+  assert.ok(fundAccountCode.includes('subDeskTab') && fundAccountCode.includes('subscriptionStats'), 'UnionFundAccountBook wires official subscription desk tabs and target statistics');
+  assert.ok(fundAccountCode.includes('handleShareReceiptWhatsApp'), 'UnionFundAccountBook includes WhatsApp receipt sharing');
 
   const adminPeopleCode = readFileSync(new URL('../src/components/admin/AdminPeopleScreen.jsx', import.meta.url), 'utf8');
   assert.ok(adminPeopleCode.includes('BulkClassChangeModal'), 'AdminPeopleScreen wires up BulkClassChangeModal');

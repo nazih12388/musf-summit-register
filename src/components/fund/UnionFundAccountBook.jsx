@@ -17,7 +17,17 @@ import {
   User,
   FileText,
   X,
-  Check
+  Check,
+  CheckCircle2,
+  AlertCircle,
+  Users,
+  Zap,
+  CheckSquare,
+  Square,
+  RefreshCw,
+  Share2,
+  Sparkles,
+  Filter
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { printHtmlDocument, downloadWordDocument } from '../../utils/printHelper';
@@ -215,6 +225,21 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
 
   const [studentSearchText, setStudentSearchText] = useState('');
 
+  // Official Subscription Desk State
+  const [subDeskTab, setSubDeskTab] = useState('counter'); // 'counter' | 'roster' | 'receipts'
+  const [rosterClassFilter, setRosterClassFilter] = useState('ALL');
+  const [rosterStatusFilter, setRosterStatusFilter] = useState('ALL'); // 'ALL' | 'pending' | 'settled'
+  const [rosterSearch, setRosterSearch] = useState('');
+  const [selectedRosterIds, setSelectedRosterIds] = useState([]);
+  const [isBulkProcessing, setIsBulkProcessing] = useState(false);
+  const [lastCollectedReceipt, setLastCollectedReceipt] = useState(null);
+  const [counterPaymentMethod, setCounterPaymentMethod] = useState('Cash');
+  const [counterSelectedTerm, setCounterSelectedTerm] = useState('Full Year 2026–2027');
+  const [counterAmount, setCounterAmount] = useState(1000);
+  const [counterRemarks, setCounterRemarks] = useState('');
+  const [showCustomAmountInput, setShowCustomAmountInput] = useState(false);
+  const [modalDeskTab, setModalDeskTab] = useState('counter');
+
   // Selected student record for subscription modal
   const selectedSubStudent = useMemo(() => {
     if (!subForm.studentId) return null;
@@ -238,6 +263,117 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     () => Object.fromEntries((acctClasses || []).map((c) => [c.id, c])),
     [acctClasses]
   );
+
+  const getStudentClassName = (s) => {
+    if (!s) return 'Wafy College';
+    return acctClassesMap[s?.classId]?.name || s?.className || s?.classId || 'Wafy College';
+  };
+
+  // Detailed Annual Subscription Statistics across all enrolled students
+  const subscriptionStats = useMemo(() => {
+    const totalStudents = students.length;
+    const targetPerStudent = 1000;
+    const totalTarget = totalStudents * targetPerStudent;
+
+    const paidByStudent = {};
+    (subscriptions || []).forEach(sub => {
+      const sid = sub.studentId || sub.studentCic;
+      if (sid) {
+        paidByStudent[sid] = (paidByStudent[sid] || 0) + Number(sub.amount || 0);
+      }
+    });
+
+    let totalCollected = 0;
+    let fullySettledCount = 0;
+    let partialCount = 0;
+    let zeroCount = 0;
+
+    students.forEach(s => {
+      const paid = paidByStudent[s.id] || (s.cicNo && paidByStudent[s.cicNo]) || 0;
+      totalCollected += Math.min(targetPerStudent, paid);
+      if (paid >= targetPerStudent) {
+        fullySettledCount++;
+      } else if (paid > 0) {
+        partialCount++;
+      } else {
+        zeroCount++;
+      }
+    });
+
+    const extraCollected = (subscriptions || []).reduce((acc, sub) => acc + Number(sub.amount || 0), 0);
+    const overallCollected = Math.max(totalCollected, extraCollected);
+    const balancePending = Math.max(0, totalTarget - overallCollected);
+    const percentage = totalTarget > 0 ? Math.min(100, Math.round((overallCollected / totalTarget) * 100)) : 0;
+
+    return {
+      totalStudents,
+      targetPerStudent,
+      totalTarget,
+      totalCollected: overallCollected,
+      balancePending,
+      fullySettledCount,
+      partialCount,
+      zeroCount,
+      percentage
+    };
+  }, [students, subscriptions]);
+
+  const studentSubSummaryMap = useMemo(() => {
+    const map = {};
+    (students || []).forEach(s => {
+      map[s.id] = { totalPaid: 0, receipts: [] };
+    });
+    (subscriptions || []).forEach(sub => {
+      const sid = sub.studentId;
+      const scic = sub.studentCic;
+      const matched = students.find(s => s.id === sid || (scic && s.cicNo && String(s.cicNo).toLowerCase() === String(scic).toLowerCase()));
+      const key = matched ? matched.id : (sid || scic);
+      if (!map[key]) {
+        map[key] = { totalPaid: 0, receipts: [] };
+      }
+      map[key].totalPaid += Number(sub.amount || 0);
+      map[key].receipts.push(sub);
+    });
+    return map;
+  }, [students, subscriptions]);
+
+  const availableClassesList = useMemo(() => {
+    const list = [...(acctClasses || [])];
+    const known = new Set(list.map(c => c.id));
+    students.forEach(s => {
+      if (s.classId && !known.has(s.classId)) {
+        list.push({ id: s.classId, name: s.className || s.classId });
+        known.add(s.classId);
+      } else if (s.className && !known.has(s.className)) {
+        list.push({ id: s.className, name: s.className });
+        known.add(s.className);
+      }
+    });
+    return list;
+  }, [acctClasses, students]);
+
+  // Students list for roster table
+  const rosterStudents = useMemo(() => {
+    const q = rosterSearch.toLowerCase().trim();
+    return students.filter(s => {
+      if (rosterClassFilter !== 'ALL') {
+        const cName = getStudentClassName(s);
+        if (s.classId !== rosterClassFilter && s.className !== rosterClassFilter && cName !== rosterClassFilter) {
+          return false;
+        }
+      }
+      const stats = studentSubSummaryMap[s.id] || { totalPaid: 0 };
+      const paid = stats.totalPaid;
+      if (rosterStatusFilter === 'pending' && paid >= 1000) return false;
+      if (rosterStatusFilter === 'settled' && paid < 1000) return false;
+
+      if (q) {
+        const hay = `${s.name || ''} ${s.cicNo || ''} ${getStudentClassName(s)}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [students, rosterClassFilter, rosterStatusFilter, rosterSearch, studentSubSummaryMap, acctClassesMap]);
 
   // Unified Account Engine (Opening Balance + Student Fee Receipts + Subscriptions + Ledger Income/Expense + Pending Dues)
   const {
@@ -456,9 +592,108 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     await deleteAccountBookTransaction(id);
   };
 
+  // Share receipt via WhatsApp
+  const handleShareReceiptWhatsApp = (receipt) => {
+    if (!receipt) return;
+    const msg = `*MUSF OFFICIAL UNION RECEIPT*\n` +
+      `Receipt No: #${receipt.receiptNo}\n` +
+      `Student: ${receipt.studentName} (CIC: ${receipt.studentCic || receipt.cicNo || '—'})\n` +
+      `Class: ${receipt.studentClass || '—'}\n` +
+      `Amount: ₹${Number(receipt.amount || 0).toLocaleString('en-IN')}\n` +
+      `Period: ${Array.isArray(receipt.months) ? receipt.months.join(', ') : receipt.month || 'Full Year 2026–2027'}\n` +
+      `Payment Mode: ${receipt.paymentMethod || 'Cash'}\n` +
+      `Date: ${receipt.date || new Date().toISOString().split('T')[0]}\n` +
+      `Issued By: ${receipt.issuedBy || treasurerName}\n` +
+      `Status: Officially Verified & Unlocked ✓`;
+    window.open(`https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`, '_blank');
+  };
+
+  // Quick 1-tap collect for a student
+  const handleQuickCollect = async (student, amountToCollect = 1000, term = 'Full Year 2026–2027', method = 'Cash', remarks = '') => {
+    if (!student) return null;
+    const numAmount = Number(amountToCollect);
+    if (isNaN(numAmount) || numAmount <= 0) {
+      alert('Please enter a valid payment amount.');
+      return null;
+    }
+    const receipt = await recordStudentSubscription({
+      studentId: student.id,
+      cicNo: student.cicNo,
+      studentName: student.name,
+      studentClass: getStudentClassName(student),
+      amount: numAmount,
+      months: [term],
+      paymentMethod: method,
+      remarks: remarks || `Annual union subscription (${term})`,
+      treasurerName: treasurerName
+    });
+    if (receipt) {
+      setLastCollectedReceipt(receipt);
+      setStudentSearchText('');
+      setSubForm(prev => ({ ...prev, studentId: '' }));
+    }
+    return receipt;
+  };
+
+  // Bulk collect for selected students
+  const handleBulkCollect = async (targetStudents, amountPerStudent = 1000) => {
+    if (!targetStudents || targetStudents.length === 0) return;
+    const totalAmt = targetStudents.length * amountPerStudent;
+    if (!window.confirm(`Are you sure you want to record ₹${amountPerStudent.toLocaleString('en-IN')} cash subscription for all ${targetStudents.length} selected students? Total: ₹${totalAmt.toLocaleString('en-IN')}`)) {
+      return;
+    }
+    setIsBulkProcessing(true);
+    try {
+      let count = 0;
+      for (const st of targetStudents) {
+        await recordStudentSubscription({
+          studentId: st.id,
+          cicNo: st.cicNo,
+          studentName: st.name,
+          studentClass: getStudentClassName(st),
+          amount: amountPerStudent,
+          months: ['Full Year 2026–2027'],
+          paymentMethod: 'Cash',
+          remarks: 'Annual union subscription (Bulk class collection)',
+          treasurerName: treasurerName
+        });
+        count++;
+      }
+      setSelectedRosterIds([]);
+      alert(`✓ Successfully recorded ₹${totalAmt.toLocaleString('en-IN')} for ${count} students! All receipts unlocked.`);
+    } catch (err) {
+      console.error('Bulk subscription error:', err);
+      alert('Bulk collection encountered an issue: ' + (err.message || 'Error'));
+    } finally {
+      setIsBulkProcessing(false);
+    }
+  };
+
+  const handleToggleSelectRoster = (studentId) => {
+    setSelectedRosterIds(prev =>
+      prev.includes(studentId) ? prev.filter(id => id !== studentId) : [...prev, studentId]
+    );
+  };
+
+  const handleSelectAllPendingRoster = () => {
+    const pendingInView = rosterStudents
+      .filter(s => {
+        const stats = studentSubSummaryMap[s.id] || { totalPaid: 0 };
+        return stats.totalPaid < 1000;
+      })
+      .map(s => s.id);
+
+    const allSelected = pendingInView.length > 0 && pendingInView.every(id => selectedRosterIds.includes(id));
+    if (allSelected) {
+      setSelectedRosterIds(prev => prev.filter(id => !pendingInView.includes(id)));
+    } else {
+      setSelectedRosterIds(prev => Array.from(new Set([...prev, ...pendingInView])));
+    }
+  };
+
   // Submit student cash subscription
   const handleRecordStudentSubscription = async (e) => {
-    e.preventDefault();
+    if (e && e.preventDefault) e.preventDefault();
     if (!selectedSubStudent) {
       alert('Please search and select a student.');
       return;
@@ -477,7 +712,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
       studentId: selectedSubStudent.id,
       cicNo: selectedSubStudent.cicNo,
       studentName: selectedSubStudent.name,
-      studentClass: selectedSubStudent.className || selectedSubStudent.classId || 'Wafy College',
+      studentClass: getStudentClassName(selectedSubStudent),
       amount: numAmount,
       months: subForm.months,
       paymentMethod: subForm.paymentMethod,
@@ -487,6 +722,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
 
     setIsCashSubModalOpen(false);
     if (receipt) {
+      setLastCollectedReceipt(receipt);
       setViewingReceipt(receipt);
       setIsReceiptViewOpen(true);
     }
@@ -1427,156 +1663,812 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
         /* ========================================================================= */
         /* 4. STUDENT SUBSCRIPTIONS & UNLOCKED RECEIPTS REGISTER VIEW                */
         /* ========================================================================= */
-        <div className="space-y-3">
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-[#0D1929] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
-            <div className="flex items-center gap-2">
-              <Receipt className="w-4 h-4 text-[#0E7C86]" />
-              <span className="text-xs font-bold text-slate-800 dark:text-white">
-                Student Subscriptions Register (Standard ₹1,000 / Year Requirement)
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <div className="relative flex-1 sm:w-56">
-                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search student or CIC..."
-                  className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
-                />
+        <div className="space-y-4">
+          {/* Top Header & Analytics Dashboard */}
+          <div className="p-4 sm:p-5 rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <div className="p-2 rounded-xl bg-teal-100 dark:bg-teal-900/60 text-[#0E7C86] dark:text-teal-300">
+                    <Receipt className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm sm:text-base font-black text-[#07244C] dark:text-white">
+                      Student Annual Subscription Desk (വാർഷിക വരിസംഖ്യ കളക്ഷൻ)
+                    </h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 font-medium">
+                      Standard Annual Union Requirement: ₹1,000 / Student / Year • Academic Year 2026–2027
+                    </p>
+                  </div>
+                </div>
               </div>
 
-              {isTreasurer && (
-                <button
-                  type="button"
-                  onClick={() => setIsCashSubModalOpen(true)}
-                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-bold text-xs transition shadow-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Record Payment</span>
-                </button>
-              )}
+              {/* Sub-Desk View Switcher */}
+              <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80 w-full sm:w-auto">
+                {[
+                  { id: 'counter', label: '⚡ Rapid Counter Desk', icon: Zap },
+                  { id: 'roster', label: '📋 Class Roster & Bulk', icon: Users },
+                  { id: 'receipts', label: `🧾 Receipts Register (${subscriptions.length})`, icon: FileText }
+                ].map(tab => {
+                  const Icon = tab.icon;
+                  const isActive = subDeskTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setSubDeskTab(tab.id)}
+                      className={`flex-1 sm:flex-initial px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap ${
+                        isActive
+                          ? 'bg-white dark:bg-[#07244C] text-[#07244C] dark:text-white shadow-xs'
+                          : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      <Icon className="w-3.5 h-3.5" />
+                      <span>{tab.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
+
+            {/* Subscription Progress & Stat Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1">
+              <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">Total Target (₹1,000 / Student)</span>
+                <div className="text-base font-black text-slate-800 dark:text-white tabular-nums mt-0.5">
+                  ₹{subscriptionStats.totalTarget.toLocaleString('en-IN')}
+                </div>
+                <span className="text-[10px] text-slate-400 block mt-0.5 font-medium">
+                  {subscriptionStats.totalStudents} Enrolled Students
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/80 dark:border-emerald-800/50">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-300 block">Collected So Far</span>
+                <div className="text-base font-black text-emerald-600 dark:text-emerald-400 tabular-nums mt-0.5">
+                  ₹{subscriptionStats.totalCollected.toLocaleString('en-IN')}
+                </div>
+                <span className="text-[10px] text-emerald-700/70 dark:text-emerald-300/70 block mt-0.5 font-medium">
+                  {subscriptionStats.fullySettledCount} Fully Paid • {subscriptionStats.percentage}% Complete
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/50">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-amber-800 dark:text-amber-300 block">Balance Pending</span>
+                <div className="text-base font-black text-amber-600 dark:text-amber-400 tabular-nums mt-0.5">
+                  ₹{subscriptionStats.balancePending.toLocaleString('en-IN')}
+                </div>
+                <span className="text-[10px] text-amber-700/70 dark:text-amber-300/70 block mt-0.5 font-medium">
+                  {subscriptionStats.zeroCount + subscriptionStats.partialCount} Students with Dues
+                </span>
+              </div>
+
+              <div className="p-3 rounded-2xl bg-gradient-to-br from-[#07244C] to-[#0E7C86] text-white">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-300 block">Collection Rate</span>
+                <div className="text-base font-black tabular-nums mt-0.5">
+                  {subscriptionStats.percentage}%
+                </div>
+                <div className="w-full bg-white/20 h-1.5 rounded-full overflow-hidden mt-1.5">
+                  <div
+                    className="bg-emerald-400 h-full rounded-full transition-all duration-500"
+                    style={{ width: `${subscriptionStats.percentage}%` }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Last Collected Success Notification */}
+            {lastCollectedReceipt && (
+              <div className="p-3.5 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 animate-in fade-in slide-in-from-top-1 duration-200">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center font-bold shrink-0">
+                    <CheckCircle2 className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <div className="text-xs font-bold text-emerald-900 dark:text-emerald-200">
+                      ✓ Receipt #{lastCollectedReceipt.receiptNo} Issued for {lastCollectedReceipt.studentName} (₹{Number(lastCollectedReceipt.amount || 0).toLocaleString('en-IN')})
+                    </div>
+                    <div className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                      Auto-credited to Union Account Book • Receipt unlocked on student dashboard
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 self-end sm:self-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewingReceipt(lastCollectedReceipt);
+                      setIsReceiptViewOpen(true);
+                    }}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <Printer className="w-3.5 h-3.5" />
+                    <span>View &amp; Print</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareReceiptWhatsApp(lastCollectedReceipt)}
+                    className="px-3 py-1.5 rounded-xl bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 hover:bg-emerald-200 text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    title="Share Receipt via WhatsApp"
+                  >
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLastCollectedReceipt(null)}
+                    className="p-1 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-200/50"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
-          <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse min-w-[800px]">
-                <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-                    <th className="py-3 px-3.5">Receipt #</th>
-                    <th className="py-3 px-3.5">Date</th>
-                    <th className="py-3 px-3.5">Student Name</th>
-                    <th className="py-3 px-3.5">CIC No</th>
-                    <th className="py-3 px-3.5">Class</th>
-                    <th className="py-3 px-3.5">Period / Month</th>
-                    <th className="py-3 px-3.5 text-right">Amount (₹)</th>
-                    <th className="py-3 px-3.5">Mode</th>
-                    <th className="py-3 px-3.5 text-center">Receipt Status</th>
-                    <th className="py-3 px-3.5 text-center w-28">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
-                  {subscriptions
-                    .filter(sub => {
-                      if (!searchQuery.trim()) return true;
-                      const q = searchQuery.toLowerCase();
-                      return sub.studentName?.toLowerCase().includes(q) ||
-                        sub.studentCic?.toLowerCase().includes(q) ||
-                        sub.receiptNo?.toLowerCase().includes(q);
-                    })
-                    .length === 0 ? (
-                    <tr>
-                      <td colSpan={10} className="py-12 text-center text-slate-400">
-                        <Receipt className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
-                        <p className="font-semibold text-sm">No student subscriptions recorded yet.</p>
-                      </td>
-                    </tr>
-                  ) : (
-                    subscriptions
-                      .filter(sub => {
-                        if (!searchQuery.trim()) return true;
-                        const q = searchQuery.toLowerCase();
-                        return sub.studentName?.toLowerCase().includes(q) ||
-                          sub.studentCic?.toLowerCase().includes(q) ||
-                          sub.receiptNo?.toLowerCase().includes(q);
-                      })
-                      .map((sub) => (
-                        <tr key={sub.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
-                          <td className="py-3 px-3.5 font-mono font-bold text-[#0E7C86] text-[11px]">
-                            {sub.receiptNo || sub.id}
-                          </td>
-                          <td className="py-3 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
-                            {sub.date || '-'}
-                          </td>
-                          <td className="py-3 px-3.5 font-bold text-slate-900 dark:text-white">
-                            {sub.studentName}
-                          </td>
-                          <td className="py-3 px-3.5 font-mono text-slate-600 dark:text-slate-300">
-                            {sub.studentCic}
-                          </td>
-                          <td className="py-3 px-3.5 text-slate-600 dark:text-slate-400">
-                            {sub.studentClass || '-'}
-                          </td>
-                          <td className="py-3 px-3.5 text-slate-700 dark:text-slate-300 font-medium">
-                            {Array.isArray(sub.months) ? sub.months.join(', ') : sub.month || 'Annual 2026–2027'}
-                          </td>
-                          <td className="py-3 px-3.5 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
-                            ₹{Number(sub.amount || 0).toLocaleString('en-IN')}
-                          </td>
-                          <td className="py-3 px-3.5 text-slate-500 text-[11px]">
-                            {sub.paymentMethod || 'Cash'}
-                          </td>
-                          <td className="py-3 px-3.5 text-center">
-                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
-                              Unlocked
-                            </span>
-                          </td>
-                          <td className="py-3 px-3.5 text-center">
-                            <div className="flex items-center justify-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setViewingReceipt(sub);
-                                  setIsReceiptViewOpen(true);
-                                }}
-                                className="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 text-[#0E7C86] dark:text-teal-300 font-bold text-[11px] transition cursor-pointer"
-                                title="View & Print Official Receipt"
-                              >
-                                View
-                              </button>
+          {/* ======================================================================= */}
+          {/* SUB-VIEW 1: RAPID COUNTER DESK (INSTANT CIC LOOKUP & 1-TAP ENTRY)       */}
+          {/* ======================================================================= */}
+          {subDeskTab === 'counter' && (
+            <div className="p-4 sm:p-6 rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm space-y-5">
+              <div>
+                <label className="block text-xs font-black uppercase tracking-wider text-[#07244C] dark:text-teal-300 mb-2">
+                  1. Search Student by CIC Number or Name
+                </label>
+                <div className="relative">
+                  <Search className="w-4 h-4 absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    autoFocus
+                    placeholder="Enter CIC Number (e.g. 21229) or Student Name..."
+                    value={studentSearchText}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setStudentSearchText(val);
+                      // Auto-select if exact CIC matches
+                      const exact = students.find(s => String(s.cicNo).toLowerCase() === val.trim().toLowerCase());
+                      if (exact) {
+                        setSubForm(prev => ({ ...prev, studentId: exact.id }));
+                      }
+                    }}
+                    className="w-full pl-11 pr-10 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-800 text-sm font-bold text-slate-900 dark:text-white outline-none focus:border-[#0E7C86] focus:bg-white transition"
+                  />
+                  {studentSearchText && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStudentSearchText('');
+                        setSubForm(prev => ({ ...prev, studentId: '' }));
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-lg text-slate-400 hover:text-slate-600"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
 
-                              {isTreasurer && (
-                                <>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenEditSub(sub)}
-                                    className="p-1 rounded-lg text-slate-400 hover:text-blue-600 transition cursor-pointer"
-                                    title="Edit Subscription Payment"
-                                  >
-                                    <Edit2 className="w-3.5 h-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteSub(sub.id)}
-                                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 transition cursor-pointer"
-                                    title="Delete/Revoke Receipt"
-                                  >
-                                    <Trash2 className="w-3.5 h-3.5" />
-                                  </button>
-                                </>
+                {/* Candidate Suggestions as User Types */}
+                {studentSearchText.trim() && (
+                  <div className="mt-2 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 max-h-56 overflow-y-auto shadow-md">
+                    {students
+                      .filter(s => {
+                        const q = studentSearchText.toLowerCase();
+                        return (
+                          String(s.cicNo || '').toLowerCase().includes(q) ||
+                          String(s.name || '').toLowerCase().includes(q) ||
+                          getStudentClassName(s).toLowerCase().includes(q)
+                        );
+                      })
+                      .slice(0, 8)
+                      .map(s => {
+                        const isSelected = subForm.studentId === s.id;
+                        const sStats = studentSubSummaryMap[s.id] || { totalPaid: 0 };
+                        const sPaid = sStats.totalPaid;
+                        const sBal = Math.max(0, 1000 - sPaid);
+                        return (
+                          <div
+                            key={s.id}
+                            onClick={() => {
+                              setSubForm(prev => ({ ...prev, studentId: s.id }));
+                              setStudentSearchText(`${s.name} (CIC: ${s.cicNo})`);
+                            }}
+                            className={`p-3 flex items-center justify-between cursor-pointer transition ${
+                              isSelected
+                                ? 'bg-teal-50 dark:bg-teal-950/60 border-l-4 border-[#0E7C86]'
+                                : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'
+                            }`}
+                          >
+                            <div className="flex items-center gap-3">
+                              <div className="w-8 h-8 rounded-xl bg-slate-100 dark:bg-slate-800 text-[#07244C] dark:text-teal-300 font-bold flex items-center justify-center text-xs">
+                                {s.name?.slice(0, 2).toUpperCase() || 'ST'}
+                              </div>
+                              <div>
+                                <div className="text-xs font-bold text-slate-900 dark:text-white">
+                                  {s.name}
+                                </div>
+                                <div className="text-[11px] text-slate-500 font-mono">
+                                  CIC: <span className="font-bold text-[#0E7C86]">{s.cicNo}</span> • Class: {getStudentClassName(s)}
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="text-right">
+                              {sPaid >= 1000 ? (
+                                <span className="px-2.5 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
+                                  ✓ Settled (₹1,000)
+                                </span>
+                              ) : sPaid > 0 ? (
+                                <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950 text-amber-800 dark:text-amber-300 text-[10px] font-bold">
+                                  ₹{sPaid} Paid • ₹{sBal} Due
+                                </span>
+                              ) : (
+                                <span className="px-2.5 py-1 rounded-full bg-rose-100 dark:bg-rose-950 text-rose-800 dark:text-rose-300 text-[10px] font-bold">
+                                  Pending ₹1,000
+                                </span>
                               )}
                             </div>
+                          </div>
+                        );
+                      })}
+                  </div>
+                )}
+              </div>
+
+              {/* Selected Student Card & Rapid Action Panel */}
+              {selectedSubStudent ? (
+                <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-teal-50/80 via-white to-blue-50/40 dark:from-slate-800/80 dark:via-slate-800/50 dark:to-teal-950/30 border-2 border-teal-200 dark:border-teal-800 space-y-4">
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-12 h-12 rounded-2xl bg-[#07244C] text-white flex items-center justify-center font-black text-base shadow-sm">
+                        {selectedSubStudent.name?.slice(0, 2).toUpperCase() || 'ST'}
+                      </div>
+                      <div>
+                        <div className="text-base font-black text-slate-900 dark:text-white flex items-center gap-2">
+                          <span>{selectedSubStudent.name}</span>
+                          <span className="px-2 py-0.5 rounded-lg bg-teal-100 dark:bg-teal-900 text-[#0E7C86] dark:text-teal-300 font-mono text-xs font-bold">
+                            CIC {selectedSubStudent.cicNo}
+                          </span>
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 font-medium mt-0.5">
+                          Class: <strong className="text-slate-800 dark:text-slate-200">{getStudentClassName(selectedSubStudent)}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 self-stretch sm:self-auto justify-between sm:justify-end">
+                      <div className="text-left sm:text-right">
+                        <span className="text-[10px] text-slate-500 font-bold block uppercase">Payment Status</span>
+                        {studentSubStats.totalPaid >= 1000 ? (
+                          <span className="inline-flex items-center gap-1 text-xs font-black text-emerald-600 dark:text-emerald-400">
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Fully Settled (₹{studentSubStats.totalPaid.toLocaleString('en-IN')})</span>
+                          </span>
+                        ) : studentSubStats.totalPaid > 0 ? (
+                          <span className="text-xs font-black text-amber-600 dark:text-amber-400">
+                            Paid ₹{studentSubStats.totalPaid} • Balance Due ₹{studentSubStats.balanceDue}
+                          </span>
+                        ) : (
+                          <span className="text-xs font-black text-rose-600 dark:text-rose-400">
+                            Unpaid • Full ₹1,000 Due
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Payment Configuration Options */}
+                  <div className="pt-2 border-t border-teal-200/60 dark:border-slate-700/80 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                        Payment Mode
+                      </label>
+                      <select
+                        value={counterPaymentMethod}
+                        onChange={(e) => setCounterPaymentMethod(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-[#0E7C86] cursor-pointer"
+                      >
+                        <option value="Cash">Cash (Handed to Treasurer)</option>
+                        <option value="UPI / GPay">UPI / GPay</option>
+                        <option value="Bank Transfer">Bank Transfer</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                        Subscription Term / Period
+                      </label>
+                      <select
+                        value={counterSelectedTerm}
+                        onChange={(e) => setCounterSelectedTerm(e.target.value)}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-[#0E7C86] cursor-pointer"
+                      >
+                        <option value="Full Year 2026–2027">Full Year 2026–2027 (₹1,000)</option>
+                        <option value="Term 1 (June – Oct 2026)">Term 1 (June – Oct 2026 - ₹500)</option>
+                        <option value="Term 2 (Nov – Mar 2027)">Term 2 (Nov – Mar 2027 - ₹500)</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                          Amount to Collect (₹)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setShowCustomAmountInput(!showCustomAmountInput)}
+                          className="text-[10px] text-[#0E7C86] font-bold hover:underline"
+                        >
+                          {showCustomAmountInput ? 'Presets' : 'Custom'}
+                        </button>
+                      </div>
+
+                      {showCustomAmountInput ? (
+                        <input
+                          type="number"
+                          min="1"
+                          value={counterAmount}
+                          onChange={(e) => setCounterAmount(Number(e.target.value))}
+                          className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-black text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                        />
+                      ) : (
+                        <div className="flex items-center gap-1.5">
+                          {[
+                            { amt: studentSubStats.balanceDue || 1000, label: `Due (₹${studentSubStats.balanceDue || 1000})` },
+                            { amt: 1000, label: '₹1,000' },
+                            { amt: 500, label: '₹500' }
+                          ].map(preset => (
+                            <button
+                              key={preset.label}
+                              type="button"
+                              onClick={() => setCounterAmount(preset.amt)}
+                              className={`flex-1 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+                                counterAmount === preset.amt
+                                  ? 'bg-[#0E7C86] text-white shadow-xs'
+                                  : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 hover:bg-slate-100'
+                              }`}
+                            >
+                              {preset.label}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 1-Tap Submission Button */}
+                  <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <span className="text-xs text-slate-500 font-medium">
+                      Pressing collect will record ₹{counterAmount} in Union Account &amp; issue receipt immediately.
+                    </span>
+
+                    <button
+                      type="button"
+                      disabled={!isTreasurer && !canEditOpeningBalance}
+                      onClick={async () => {
+                        await handleQuickCollect(
+                          selectedSubStudent,
+                          counterAmount,
+                          counterSelectedTerm,
+                          counterPaymentMethod,
+                          `Annual subscription payment (${counterSelectedTerm})`
+                        );
+                      }}
+                      className="w-full sm:w-auto px-6 py-3 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:brightness-110 active:scale-98 text-white font-black text-sm transition shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      <Zap className="w-4 h-4 fill-current" />
+                      <span>Collect ₹{counterAmount.toLocaleString('en-IN')} &amp; Issue Receipt</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-8 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 text-center text-slate-400 space-y-2">
+                  <div className="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mx-auto flex items-center justify-center">
+                    <User className="w-6 h-6" />
+                  </div>
+                  <p className="font-bold text-sm text-slate-700 dark:text-slate-300">
+                    Type a CIC number or student name above to open instant 1-tap collection.
+                  </p>
+                  <p className="text-xs text-slate-400">
+                    Ideal for spot collections at the Treasurer Desk. Auto-receipt generation in 1 click.
+                  </p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* ======================================================================= */}
+          {/* SUB-VIEW 2: CLASS ROSTER & BULK COLLECTION DESK                         */}
+          {/* ======================================================================= */}
+          {subDeskTab === 'roster' && (
+            <div className="space-y-4">
+              {/* Filter Controls */}
+              <div className="p-4 rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-bold text-slate-500">Class:</span>
+                    <select
+                      value={rosterClassFilter}
+                      onChange={(e) => setRosterClassFilter(e.target.value)}
+                      className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-[#0E7C86] cursor-pointer"
+                    >
+                      <option value="ALL">All Classes ({students.length})</option>
+                      {availableClassesList.map(c => (
+                        <option key={c.id} value={c.id}>{c.name || c.id}</option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 p-1 rounded-xl">
+                    {[
+                      { id: 'ALL', label: 'All' },
+                      { id: 'pending', label: '⚠️ Dues Only' },
+                      { id: 'settled', label: '✓ Settled' }
+                    ].map(st => (
+                      <button
+                        key={st.id}
+                        type="button"
+                        onClick={() => setRosterStatusFilter(st.id)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
+                          rosterStatusFilter === st.id
+                            ? 'bg-white dark:bg-[#07244C] text-[#07244C] dark:text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                        }`}
+                      >
+                        {st.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <div className="relative flex-1 sm:w-60">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Search roster..."
+                      value={rosterSearch}
+                      onChange={(e) => setRosterSearch(e.target.value)}
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={handleSelectAllPendingRoster}
+                    className="px-3 py-1.5 rounded-xl border border-teal-200 dark:border-teal-800 text-[#0E7C86] dark:text-teal-300 font-bold text-xs hover:bg-teal-50 dark:hover:bg-teal-950/60 transition cursor-pointer whitespace-nowrap"
+                  >
+                    Select All Dues
+                  </button>
+                </div>
+              </div>
+
+              {/* Bulk Collection Sticky Action Bar (When 1+ selected) */}
+              {selectedRosterIds.length > 0 && (
+                <div className="p-3.5 rounded-2xl bg-gradient-to-r from-[#07244C] to-[#0E7C86] text-white flex flex-col sm:flex-row items-center justify-between gap-3 shadow-lg animate-in fade-in duration-150">
+                  <div className="flex items-center gap-2">
+                    <CheckSquare className="w-5 h-5 text-teal-300" />
+                    <div>
+                      <div className="text-xs font-bold">
+                        {selectedRosterIds.length} Students Selected for Bulk ₹1,000 Collection
+                      </div>
+                      <div className="text-[11px] text-teal-100">
+                        Total Collection Amount: ₹{(selectedRosterIds.length * 1000).toLocaleString('en-IN')}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 self-stretch sm:self-auto justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedRosterIds([])}
+                      className="px-3 py-1.5 rounded-xl border border-white/30 text-white hover:bg-white/10 text-xs font-semibold cursor-pointer"
+                    >
+                      Clear
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBulkProcessing || (!isTreasurer && !canEditOpeningBalance)}
+                      onClick={() => {
+                        const targets = students.filter(s => selectedRosterIds.includes(s.id));
+                        handleBulkCollect(targets, 1000);
+                      }}
+                      className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-98 text-slate-950 font-black text-xs transition shadow-md flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                    >
+                      <Zap className="w-4 h-4 fill-current" />
+                      <span>
+                        {isBulkProcessing ? 'Processing Receipts...' : `Collect ₹${(selectedRosterIds.length * 1000).toLocaleString('en-IN')} in Bulk`}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {/* Roster Table */}
+              <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[760px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        <th className="py-3 px-3.5 w-10 text-center">
+                          <input
+                            type="checkbox"
+                            checked={rosterStudents.length > 0 && selectedRosterIds.length === rosterStudents.length}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedRosterIds(rosterStudents.map(s => s.id));
+                              } else {
+                                setSelectedRosterIds([]);
+                              }
+                            }}
+                            className="rounded cursor-pointer"
+                          />
+                        </th>
+                        <th className="py-3 px-3.5">Student &amp; CIC</th>
+                        <th className="py-3 px-3.5">Class</th>
+                        <th className="py-3 px-3.5 text-right">Paid (₹)</th>
+                        <th className="py-3 px-3.5 text-right">Balance Due (₹)</th>
+                        <th className="py-3 px-3.5 text-center">Status</th>
+                        <th className="py-3 px-3.5 text-center w-36">Action</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
+                      {rosterStudents.length === 0 ? (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-slate-400">
+                            No students match the selected class or filters.
                           </td>
                         </tr>
-                      ))
-                  )}
-                </tbody>
-              </table>
+                      ) : (
+                        rosterStudents.map((st) => {
+                          const stats = studentSubSummaryMap[st.id] || { totalPaid: 0, receipts: [] };
+                          const paid = stats.totalPaid;
+                          const bal = Math.max(0, 1000 - paid);
+                          const isSelected = selectedRosterIds.includes(st.id);
+                          return (
+                            <tr
+                              key={st.id}
+                              className={`transition ${
+                                isSelected
+                                  ? 'bg-teal-50/60 dark:bg-teal-950/40'
+                                  : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/40'
+                              }`}
+                            >
+                              <td className="py-3 px-3.5 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={isSelected}
+                                  onChange={() => handleToggleSelectRoster(st.id)}
+                                  className="rounded cursor-pointer"
+                                />
+                              </td>
+                              <td className="py-3 px-3.5">
+                                <div className="font-bold text-slate-900 dark:text-white">{st.name}</div>
+                                <div className="font-mono text-[11px] text-[#0E7C86] dark:text-teal-300">
+                                  CIC: {st.cicNo}
+                                </div>
+                              </td>
+                              <td className="py-3 px-3.5 font-medium text-slate-600 dark:text-slate-300">
+                                {getStudentClassName(st)}
+                              </td>
+                              <td className="py-3 px-3.5 text-right font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                                ₹{paid.toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-3 px-3.5 text-right font-mono font-bold text-amber-600 dark:text-amber-400">
+                                {bal > 0 ? `₹${bal.toLocaleString('en-IN')}` : '—'}
+                              </td>
+                              <td className="py-3 px-3.5 text-center">
+                                {paid >= 1000 ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                    Settled
+                                  </span>
+                                ) : paid > 0 ? (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                    Partial
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300">
+                                    Pending
+                                  </span>
+                                )}
+                              </td>
+                              <td className="py-3 px-3.5 text-center">
+                                {bal > 0 ? (
+                                  <button
+                                    type="button"
+                                    disabled={!isTreasurer && !canEditOpeningBalance}
+                                    onClick={() => handleQuickCollect(st, bal, 'Full Year 2026–2027', 'Cash')}
+                                    className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition shadow-2xs flex items-center justify-center gap-1 mx-auto cursor-pointer disabled:opacity-50"
+                                    title={`Collect ₹${bal} for ${st.name}`}
+                                  >
+                                    <Zap className="w-3 h-3 fill-current" />
+                                    <span>Collect ₹{bal}</span>
+                                  </button>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      const rec = stats.receipts[0];
+                                      if (rec) {
+                                        setViewingReceipt(rec);
+                                        setIsReceiptViewOpen(true);
+                                      } else {
+                                        alert('Receipt records are synced to the central treasury.');
+                                      }
+                                    }}
+                                    className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 text-[#0E7C86] dark:text-teal-300 font-bold text-[11px] hover:bg-slate-200 transition cursor-pointer"
+                                  >
+                                    View Receipt
+                                  </button>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
             </div>
-          </div>
+          )}
+
+          {/* ======================================================================= */}
+          {/* SUB-VIEW 3: ISSUED SUBSCRIPTION RECEIPTS REGISTER                       */}
+          {/* ======================================================================= */}
+          {subDeskTab === 'receipts' && (
+            <div className="space-y-3">
+              <div className="flex flex-col sm:flex-row items-center justify-between gap-3 bg-white dark:bg-[#0D1929] p-3.5 rounded-2xl border border-slate-200/90 dark:border-slate-800">
+                <div className="flex items-center gap-2">
+                  <Receipt className="w-4 h-4 text-[#0E7C86]" />
+                  <span className="text-xs font-bold text-slate-800 dark:text-white">
+                    Official Subscriptions Register (All Issued Receipt Records)
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="relative flex-1 sm:w-56">
+                    <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      placeholder="Search student or CIC..."
+                      className="w-full pl-8 pr-3 py-1.5 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                    />
+                  </div>
+
+                  {(isTreasurer || canEditOpeningBalance) && (
+                    <button
+                      type="button"
+                      onClick={() => setSubDeskTab('counter')}
+                      className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 text-white font-bold text-xs transition shadow-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Counter Entry</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-3xl bg-white dark:bg-[#0D1929] border border-slate-200/90 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse min-w-[800px]">
+                    <thead>
+                      <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-800 text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                        <th className="py-3 px-3.5">Receipt #</th>
+                        <th className="py-3 px-3.5">Date</th>
+                        <th className="py-3 px-3.5">Student Name</th>
+                        <th className="py-3 px-3.5">CIC No</th>
+                        <th className="py-3 px-3.5">Class</th>
+                        <th className="py-3 px-3.5">Period / Month</th>
+                        <th className="py-3 px-3.5 text-right">Amount (₹)</th>
+                        <th className="py-3 px-3.5">Mode</th>
+                        <th className="py-3 px-3.5 text-center">Receipt Status</th>
+                        <th className="py-3 px-3.5 text-center w-28">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
+                      {subscriptions
+                        .filter(sub => {
+                          if (!searchQuery.trim()) return true;
+                          const q = searchQuery.toLowerCase();
+                          return sub.studentName?.toLowerCase().includes(q) ||
+                            sub.studentCic?.toLowerCase().includes(q) ||
+                            sub.receiptNo?.toLowerCase().includes(q);
+                        })
+                        .length === 0 ? (
+                        <tr>
+                          <td colSpan={10} className="py-12 text-center text-slate-400">
+                            <Receipt className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
+                            <p className="font-semibold text-sm">No student subscriptions recorded yet.</p>
+                          </td>
+                        </tr>
+                      ) : (
+                        subscriptions
+                          .filter(sub => {
+                            if (!searchQuery.trim()) return true;
+                            const q = searchQuery.toLowerCase();
+                            return sub.studentName?.toLowerCase().includes(q) ||
+                              sub.studentCic?.toLowerCase().includes(q) ||
+                              sub.receiptNo?.toLowerCase().includes(q);
+                          })
+                          .map((sub) => (
+                            <tr key={sub.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40 transition">
+                              <td className="py-3 px-3.5 font-mono font-bold text-[#0E7C86] text-[11px]">
+                                {sub.receiptNo || sub.id}
+                              </td>
+                              <td className="py-3 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
+                                {sub.date || '-'}
+                              </td>
+                              <td className="py-3 px-3.5 font-bold text-slate-900 dark:text-white">
+                                {sub.studentName}
+                              </td>
+                              <td className="py-3 px-3.5 font-mono text-slate-600 dark:text-slate-300">
+                                {sub.studentCic}
+                              </td>
+                              <td className="py-3 px-3.5 text-slate-600 dark:text-slate-400">
+                                {sub.studentClass || '-'}
+                              </td>
+                              <td className="py-3 px-3.5 text-slate-700 dark:text-slate-300 font-medium">
+                                {Array.isArray(sub.months) ? sub.months.join(', ') : sub.month || 'Annual 2026–2027'}
+                              </td>
+                              <td className="py-3 px-3.5 text-right font-mono font-black text-emerald-600 dark:text-emerald-400">
+                                ₹{Number(sub.amount || 0).toLocaleString('en-IN')}
+                              </td>
+                              <td className="py-3 px-3.5 text-slate-500 text-[11px]">
+                                {sub.paymentMethod || 'Cash'}
+                              </td>
+                              <td className="py-3 px-3.5 text-center">
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                  Unlocked
+                                </span>
+                              </td>
+                              <td className="py-3 px-3.5 text-center">
+                                <div className="flex items-center justify-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setViewingReceipt(sub);
+                                      setIsReceiptViewOpen(true);
+                                    }}
+                                    className="px-2 py-1 rounded-lg bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/60 text-[#0E7C86] dark:text-teal-300 font-bold text-[11px] transition cursor-pointer"
+                                    title="View & Print Official Receipt"
+                                  >
+                                    View
+                                  </button>
+
+                                  {isTreasurer && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenEditSub(sub)}
+                                        className="p-1 rounded-lg text-slate-400 hover:text-blue-600 transition cursor-pointer"
+                                        title="Edit Subscription Payment"
+                                      >
+                                        <Edit2 className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => handleDeleteSub(sub.id)}
+                                        className="p-1 rounded-lg text-slate-400 hover:text-rose-600 transition cursor-pointer"
+                                        title="Delete/Revoke Receipt"
+                                      >
+                                        <Trash2 className="w-3.5 h-3.5" />
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </td>
+                            </tr>
+                          ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -1801,181 +2693,344 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
         <Modal
           isOpen={isCashSubModalOpen}
           onClose={() => setIsCashSubModalOpen(false)}
-          title="Record Student Subscription (Annual ₹1,000)"
+          title="Student Subscription Desk (Annual ₹1,000 / Year)"
+          maxWidth="max-w-3xl"
         >
-          <form onSubmit={handleRecordStudentSubscription} className="space-y-4">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Select Student (Search by CIC No. or Name) *
-              </label>
-              <input
-                type="text"
-                placeholder="Type CIC number (e.g. 21229) or Student name..."
-                value={studentSearchText}
-                onChange={(e) => setStudentSearchText(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86] mb-2"
-              />
-
-              <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800">
-                {students
-                  .filter(s => {
-                    if (!studentSearchText.trim()) return true;
-                    const q = studentSearchText.toLowerCase();
-                    return s.cicNo?.toLowerCase().includes(q) || s.name?.toLowerCase().includes(q);
-                  })
-                  .slice(0, 10)
-                  .map(s => {
-                    const isSelected = subForm.studentId === s.id;
-                    return (
-                      <div
-                        key={s.id}
-                        onClick={() => setSubForm(prev => ({ ...prev, studentId: s.id }))}
-                        className={`p-2.5 flex items-center justify-between cursor-pointer transition text-xs ${
-                          isSelected
-                            ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 font-bold'
-                            : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2">
-                          <User className="w-3.5 h-3.5 text-slate-400" />
-                          <div>
-                            <span className="font-bold">{s.name}</span>
-                            <span className="ml-2 font-mono text-[11px] text-slate-400">
-                              (CIC: {s.cicNo})
-                            </span>
-                          </div>
-                        </div>
-                        {isSelected && <Check className="w-4 h-4 text-[#0E7C86]" />}
-                      </div>
-                    );
-                  })}
-              </div>
+          <div className="space-y-4">
+            {/* Modal Internal Tab Selector */}
+            <div className="flex items-center gap-1.5 p-1 bg-slate-100 dark:bg-slate-800 rounded-2xl border border-slate-200/80 dark:border-slate-700/80">
+              <button
+                type="button"
+                onClick={() => setModalDeskTab('counter')}
+                className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  modalDeskTab === 'counter'
+                    ? 'bg-white dark:bg-[#07244C] text-[#07244C] dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                }`}
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>⚡ Rapid CIC / Name Entry</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setModalDeskTab('roster')}
+                className={`flex-1 py-1.5 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 cursor-pointer ${
+                  modalDeskTab === 'roster'
+                    ? 'bg-white dark:bg-[#07244C] text-[#07244C] dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                <span>📋 Class Roster &amp; Bulk</span>
+              </button>
             </div>
 
-            {selectedSubStudent && (
-              <div className="p-3 rounded-2xl bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/80 space-y-1.5">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-bold text-slate-800 dark:text-white">
-                    {selectedSubStudent.name} (CIC: {selectedSubStudent.cicNo})
-                  </span>
-                  <span className="text-[11px] text-slate-500">
-                    {selectedSubStudent.className || 'Wafy Class'}
+            {/* Last Collected Banner inside modal */}
+            {lastCollectedReceipt && (
+              <div className="p-3 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <span className="text-xs font-bold text-emerald-900 dark:text-emerald-200 truncate">
+                    Receipt #{lastCollectedReceipt.receiptNo} Unlocked for {lastCollectedReceipt.studentName} (₹{Number(lastCollectedReceipt.amount || 0).toLocaleString('en-IN')})
                   </span>
                 </div>
-
-                <div className="grid grid-cols-2 gap-2 pt-1 text-center text-xs">
-                  <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-slate-800">
-                    <span className="text-[10px] text-slate-500 block">Total Paid (എത്ര കൊടുത്തു)</span>
-                    <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                      ₹{studentSubStats.totalPaid.toLocaleString('en-IN')}
-                    </span>
-                  </div>
-                  <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-slate-800">
-                    <span className="text-[10px] text-slate-500 block">Balance Due (എത്ര കൊടുക്കാൻ ഉണ്ട്)</span>
-                    <span className="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">
-                      ₹{studentSubStats.balanceDue.toLocaleString('en-IN')}
-                    </span>
-                  </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setViewingReceipt(lastCollectedReceipt);
+                      setIsReceiptViewOpen(true);
+                    }}
+                    className="px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold"
+                  >
+                    View
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleShareReceiptWhatsApp(lastCollectedReceipt)}
+                    className="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold"
+                  >
+                    WhatsApp
+                  </button>
                 </div>
               </div>
             )}
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Period / Academic Term *
-              </label>
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 max-h-36 overflow-y-auto p-1 border border-slate-200 dark:border-slate-700 rounded-xl">
-                {ACADEMIC_MONTHS.map(m => {
-                  const isChecked = subForm.months.includes(m);
-                  return (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => {
-                        setSubForm(prev => {
-                          const nextMonths = isChecked
-                            ? prev.months.filter(item => item !== m)
-                            : [...prev.months, m];
-                          return {
-                            ...prev,
-                            months: nextMonths.length ? nextMonths : [m]
-                          };
-                        });
+            {/* TAB 1: RAPID COUNTER */}
+            {modalDeskTab === 'counter' && (
+              <form onSubmit={handleRecordStudentSubscription} className="space-y-4">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Search Student (Type CIC Number or Name) *
+                  </label>
+                  <div className="relative">
+                    <Search className="w-3.5 h-3.5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                    <input
+                      type="text"
+                      autoFocus
+                      placeholder="Type CIC (e.g. 21229) or Student name..."
+                      value={studentSearchText}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setStudentSearchText(val);
+                        const exact = students.find(s => String(s.cicNo).toLowerCase() === val.trim().toLowerCase());
+                        if (exact) {
+                          setSubForm(prev => ({ ...prev, studentId: exact.id }));
+                        }
                       }}
-                      className={`p-2 rounded-lg text-[11px] font-bold text-left transition flex items-center justify-between cursor-pointer ${
-                        isChecked
-                          ? 'bg-[#0E7C86] text-white shadow-xs'
-                          : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100'
-                      }`}
+                      className="w-full pl-9 pr-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                    />
+                    {studentSearchText && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setStudentSearchText('');
+                          setSubForm(prev => ({ ...prev, studentId: '' }));
+                        }}
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  {studentSearchText.trim() && (
+                    <div className="mt-1.5 max-h-36 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 divide-y divide-slate-100 dark:divide-slate-800 shadow-sm">
+                      {students
+                        .filter(s => {
+                          const q = studentSearchText.toLowerCase();
+                          return s.cicNo?.toLowerCase().includes(q) || s.name?.toLowerCase().includes(q) || getStudentClassName(s).toLowerCase().includes(q);
+                        })
+                        .slice(0, 8)
+                        .map(s => {
+                          const isSelected = subForm.studentId === s.id;
+                          const stats = studentSubSummaryMap[s.id] || { totalPaid: 0 };
+                          return (
+                            <div
+                              key={s.id}
+                              onClick={() => {
+                                setSubForm(prev => ({ ...prev, studentId: s.id }));
+                                setStudentSearchText(`${s.name} (CIC: ${s.cicNo})`);
+                              }}
+                              className={`p-2 px-3 flex items-center justify-between cursor-pointer transition text-xs ${
+                                isSelected
+                                  ? 'bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] font-bold'
+                                  : 'hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                              }`}
+                            >
+                              <div className="flex items-center gap-2">
+                                <User className="w-3.5 h-3.5 text-slate-400" />
+                                <div>
+                                  <span className="font-bold">{s.name}</span>
+                                  <span className="ml-2 font-mono text-[11px] text-slate-400">
+                                    (CIC: {s.cicNo}) &bull; {getStudentClassName(s)}
+                                  </span>
+                                </div>
+                              </div>
+                              <span className="text-[10px] font-bold text-slate-400">
+                                {stats.totalPaid >= 1000 ? '✓ Paid ₹1,000' : `Due ₹${1000 - stats.totalPaid}`}
+                              </span>
+                            </div>
+                          );
+                        })}
+                    </div>
+                  )}
+                </div>
+
+                {selectedSubStudent && (
+                  <div className="p-3.5 rounded-2xl bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800/80 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <div>
+                        <span className="font-bold text-slate-800 dark:text-white">
+                          {selectedSubStudent.name}
+                        </span>
+                        <span className="ml-2 font-mono text-[#0E7C86] dark:text-teal-300 font-bold">
+                          CIC: {selectedSubStudent.cicNo}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 font-medium">
+                        Class: {getStudentClassName(selectedSubStudent)}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 text-center text-xs">
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">Total Paid (എത്ര കൊടുത്തു)</span>
+                        <span className="text-sm font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
+                          ₹{studentSubStats.totalPaid.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                      <div className="p-2 rounded-xl bg-white dark:bg-slate-900 border border-teal-100 dark:border-slate-800">
+                        <span className="text-[10px] text-slate-500 block">Balance Due (എത്ര കൊടുക്കാൻ ഉണ്ട്)</span>
+                        <span className="text-sm font-black text-amber-600 dark:text-amber-400 tabular-nums">
+                          ₹{studentSubStats.balanceDue.toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Academic Term / Period *
+                    </label>
+                    <select
+                      value={subForm.months[0] || 'Full Year 2026–2027'}
+                      onChange={(e) => setSubForm(prev => ({ ...prev, months: [e.target.value] }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
                     >
-                      <span className="truncate">{m}</span>
-                      {isChecked && <Check className="w-3 h-3 shrink-0" />}
-                    </button>
-                  );
-                })}
+                      <option value="Full Year 2026–2027">Full Year 2026–2027 (Annual ₹1,000)</option>
+                      <option value="Term 1 (June – Oct 2026)">Term 1 (June – Oct 2026 - ₹500)</option>
+                      <option value="Term 2 (Nov – Mar 2027)">Term 2 (Nov – Mar 2027 - ₹500)</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Payment Mode *
+                    </label>
+                    <select
+                      value={subForm.paymentMethod}
+                      onChange={(e) => setSubForm(prev => ({ ...prev, paymentMethod: e.target.value }))}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                    >
+                      <option value="Cash">Cash (Handed to Treasurer)</option>
+                      <option value="UPI / GPay">UPI / GPay</option>
+                      <option value="Bank Transfer">Bank Transfer</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                      Cash Amount (₹) *
+                    </label>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => setSubForm(prev => ({ ...prev, amount: studentSubStats.balanceDue || 1000 }))}
+                        className="text-[10px] px-2 py-0.5 rounded bg-teal-100 text-[#0E7C86] font-bold"
+                      >
+                        Set Balance (₹{studentSubStats.balanceDue || 1000})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubForm(prev => ({ ...prev, amount: 1000 }))}
+                        className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold"
+                      >
+                        ₹1,000
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubForm(prev => ({ ...prev, amount: 500 }))}
+                        className="text-[10px] px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold"
+                      >
+                        ₹500
+                      </button>
+                    </div>
+                  </div>
+                  <input
+                    type="number"
+                    required
+                    min="1"
+                    value={subForm.amount}
+                    onChange={(e) => setSubForm(prev => ({ ...prev, amount: Number(e.target.value) }))}
+                    className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-black text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Receipt Remarks (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={subForm.remarks}
+                    onChange={(e) => setSubForm(prev => ({ ...prev, remarks: e.target.value }))}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
+                  />
+                </div>
+
+                <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
+                  <button
+                    type="button"
+                    onClick={() => setIsCashSubModalOpen(false)}
+                    className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  >
+                    Close
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 active:scale-98 text-white font-bold text-xs transition shadow-md flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Issue &amp; Unlock Official Receipt (₹{subForm.amount})</span>
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* TAB 2: CLASS ROSTER IN MODAL */}
+            {modalDeskTab === 'roster' && (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <select
+                    value={rosterClassFilter}
+                    onChange={(e) => setRosterClassFilter(e.target.value)}
+                    className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-[#0E7C86] cursor-pointer"
+                  >
+                    <option value="ALL">All Classes ({students.length})</option>
+                    {availableClassesList.map(c => (
+                      <option key={c.id} value={c.id}>{c.name || c.id}</option>
+                    ))}
+                  </select>
+
+                  <div className="text-xs text-slate-500">
+                    Showing {rosterStudents.length} students
+                  </div>
+                </div>
+
+                <div className="max-h-80 overflow-y-auto rounded-2xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800">
+                  {rosterStudents.map(st => {
+                    const stats = studentSubSummaryMap[st.id] || { totalPaid: 0 };
+                    const bal = Math.max(0, 1000 - stats.totalPaid);
+                    return (
+                      <div key={st.id} className="p-2.5 px-3 flex items-center justify-between text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60">
+                        <div>
+                          <div className="font-bold text-slate-900 dark:text-white">{st.name}</div>
+                          <div className="text-[11px] font-mono text-slate-400">
+                            CIC: {st.cicNo} &bull; {getStudentClassName(st)}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                            stats.totalPaid >= 1000 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                          }`}>
+                            {stats.totalPaid >= 1000 ? 'Paid ₹1,000' : `Due ₹${bal}`}
+                          </span>
+
+                          {bal > 0 ? (
+                            <button
+                              type="button"
+                              onClick={() => handleQuickCollect(st, bal, 'Full Year 2026–2027', 'Cash')}
+                              className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] hover:bg-emerald-500 transition cursor-pointer"
+                            >
+                              Collect ₹{bal}
+                            </button>
+                          ) : (
+                            <span className="text-[10px] text-emerald-600 font-bold">✓ Clear</span>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Cash Amount (₹) *
-                </label>
-                <input
-                  type="number"
-                  required
-                  min="1"
-                  value={subForm.amount}
-                  onChange={(e) => setSubForm(prev => ({ ...prev, amount: Number(e.target.value) }))}
-                  className="w-full px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm font-black text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Payment Mode *
-                </label>
-                <select
-                  value={subForm.paymentMethod}
-                  onChange={(e) => setSubForm(prev => ({ ...prev, paymentMethod: e.target.value }))}
-                  className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
-                >
-                  <option value="Cash">Cash (Handed to Treasurer)</option>
-                  <option value="UPI / GPay">UPI / GPay</option>
-                  <option value="Bank Transfer">Bank Transfer</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                Receipt Remarks
-              </label>
-              <input
-                type="text"
-                value={subForm.remarks}
-                onChange={(e) => setSubForm(prev => ({ ...prev, remarks: e.target.value }))}
-                className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-medium text-slate-800 dark:text-white outline-none focus:border-[#0E7C86]"
-              />
-            </div>
-
-            <div className="pt-3 flex items-center justify-end gap-2 border-t border-slate-100 dark:border-slate-800">
-              <button
-                type="button"
-                onClick={() => setIsCashSubModalOpen(false)}
-                className="px-4 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 font-semibold text-xs hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                className="px-5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-700 hover:from-emerald-500 hover:to-teal-600 active:scale-98 text-white font-bold text-xs transition shadow-md flex items-center gap-1.5 cursor-pointer"
-              >
-                <ShieldCheck className="w-4 h-4" />
-                <span>Issue & Unlock Official Receipt</span>
-              </button>
-            </div>
-          </form>
+            )}
+          </div>
         </Modal>
       )}
 
