@@ -13,11 +13,12 @@ import {
 } from '@/components/ui';
 import { WingMinutesSection } from './WingMinutesSection';
 import { SummitRegisterModule } from '../admin/SummitRegisterModule';
-import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
+import { isFineArtsWing } from '../../utils/wingHelper';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const MyWingScreen = ({
+  currentUser = null,
   wings = [],
   students = [],
   classesMap = {},
@@ -167,7 +168,7 @@ export const MyWingScreen = ({
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
   const isFineArts =
     Boolean(currentWingObj && isFineArtsWing(currentWingObj)) ||
-    (selectedWingId === 'all' && (canAccessSummit || isFineArtsWingConvener(currentUser, wings, unionOfficials)));
+    (selectedWingId === 'all' && Boolean(canAccessSummit));
 
   return (
     <div className="space-y-6 pb-8 select-none">

@@ -337,6 +337,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
       case 'my_wing':
         return (
           <MyWingScreen
+            currentUser={currentUser}
             wings={availableSwitchWings}
             students={students}
             classesMap={classesMap}
@@ -369,6 +370,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
       case 'programs':
         return (
           <WingProgramsScreen
+            currentUser={currentUser}
             key={`wing_progs_${programsModeInit.nonce}`}
             initialMode={programsModeInit.mode}
             wingPrograms={wingPrograms}

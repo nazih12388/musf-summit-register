@@ -10,7 +10,7 @@ import {
   SegmentedControl
 } from '@/components/ui';
 import { SummitRegisterModule } from '../admin/SummitRegisterModule';
-import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
+import { isFineArtsWing } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
 
 function formatDateBadge(dateStr) {
@@ -23,6 +23,7 @@ function formatDateBadge(dateStr) {
 }
 
 export const WingProgramsScreen = ({
+  currentUser = null,
   initialMode = 'wing',
   wingPrograms = [],
   wings = [],
@@ -135,7 +136,7 @@ export const WingProgramsScreen = ({
   const hasSummitAccess =
     selectedWingId !== 'all'
       ? (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))
-      : (currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings));
+      : Boolean(canAccessSummit);
   const effectiveMode = hasSummitAccess ? programMode : 'wing';
 
   return (
