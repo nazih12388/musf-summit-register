@@ -257,6 +257,18 @@ function runSpotRegistrationAndAccountTests() {
     /teams\s*=/.test(summitModuleCode) && /useApp\(\)/.test(summitModuleCode),
     'SummitRegisterModule correctly destructures teams from useApp()'
   );
+
+  // 4. Static checks: Opening Balance, Treasurer full ownership, and Bulk Class Upgrade
+  const fundAccountCode = readFileSync(new URL('../src/components/fund/UnionFundAccountBook.jsx', import.meta.url), 'utf8');
+  assert.ok(fundAccountCode.includes('canEditOpeningBalance'), 'UnionFundAccountBook defines canEditOpeningBalance');
+  assert.ok(fundAccountCode.includes('handleDeleteTxn') && fundAccountCode.includes('handleOpenEditTxn'), 'UnionFundAccountBook has transaction edit and delete handlers for Treasurer');
+  assert.ok(fundAccountCode.includes('handleOpenEditSub') && fundAccountCode.includes('handleDeleteSub'), 'UnionFundAccountBook has subscription edit and delete handlers for Treasurer');
+
+  const adminPeopleCode = readFileSync(new URL('../src/components/admin/AdminPeopleScreen.jsx', import.meta.url), 'utf8');
+  assert.ok(adminPeopleCode.includes('BulkClassChangeModal'), 'AdminPeopleScreen wires up BulkClassChangeModal');
+
+  const adminMoreCode = readFileSync(new URL('../src/components/admin/AdminMoreScreen.jsx', import.meta.url), 'utf8');
+  assert.ok(adminMoreCode.includes('fundOpeningBalance'), 'AdminMoreScreen settings wires up fundOpeningBalance');
 }
 
 runPermissionsTests();

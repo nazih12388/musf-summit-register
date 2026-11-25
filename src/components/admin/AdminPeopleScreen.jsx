@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { UserPlus, Shield, Trash2, Edit2, KeyRound } from 'lucide-react';
+import { UserPlus, Shield, Trash2, Edit2, KeyRound, ArrowRightLeft, X } from 'lucide-react';
 import {
   Hero,
   ListRow,
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
 import { DEFAULT_POSITIONS } from '../../config/permissions';
+import { BulkClassChangeModal } from './BulkClassChangeModal';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminPeopleScreen = ({
@@ -33,6 +34,8 @@ export const AdminPeopleScreen = ({
 }) => {
   const { tr } = useLanguage();
   const [segment, setSegment] = useState(initialSegment); // 'students' | 'officials'
+  const [bulkClassModalOpen, setBulkClassModalOpen] = useState(false);
+  const [bulkSuccessToast, setBulkSuccessToast] = useState('');
 
   const [studentSheetOpen, setStudentSheetOpen] = useState(initialOpenSheet === 'student');
   const [editingStudent, setEditingStudent] = useState(null);
@@ -315,20 +318,52 @@ export const AdminPeopleScreen = ({
         title={tr('People', 'അംഗങ്ങൾ')}
         subtitle={tr('Students directory & appointed union office bearers', 'വിദ്യാർത്ഥികളും യൂണിയൻ ഭാരവാഹികളും')}
         action={
-          <button
-            type="button"
-            onClick={() =>
-              segment === 'students' ? openNewStudent() : openNewOfficial()
-            }
-            className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-          >
-            {segment === 'students' ? <UserPlus className="w-4 h-4" /> : <Shield className="w-4 h-4" />}
-            <span>{segment === 'students' ? tr('Add student', 'വിദ്യാർത്ഥി') : tr('Appoint', 'നിയമിക്കുക')}</span>
-          </button>
+          segment === 'students' ? (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setBulkClassModalOpen(true)}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <ArrowRightLeft className="w-4 h-4" />
+                <span>{tr('Bulk upgrade class', 'ക്ലാസ് അപ്‌ഗ്രേഡ്')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={openNewStudent}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <UserPlus className="w-4 h-4 text-[#0E7C86]" />
+                <span>{tr('Add student', 'വിദ്യാർത്ഥി')}</span>
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={openNewOfficial}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Shield className="w-4 h-4" />
+              <span>{tr('Appoint', 'നിയമിക്കുക')}</span>
+            </button>
+          )
         }
       />
 
       <div className="px-4 sm:px-6 space-y-5">
+        {bulkSuccessToast && (
+          <div className="px-4 py-3 rounded-[12px] bg-[#E0F2F1] text-[#0E7C86] dark:bg-teal-950/60 dark:text-teal-300 text-[13px] font-medium flex items-center justify-between">
+            <span>{bulkSuccessToast}</span>
+            <button
+              type="button"
+              onClick={() => setBulkSuccessToast('')}
+              className="p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
         <SegmentedControl
           layoutIdPrefix="adminPeopleSeg"
           value={segment}
@@ -652,6 +687,21 @@ export const AdminPeopleScreen = ({
           </button>
         </form>
       </Sheet>
+
+      {/* Bulk Class Upgrade & Promotion Modal */}
+      <BulkClassChangeModal
+        isOpen={bulkClassModalOpen}
+        onClose={() => setBulkClassModalOpen(false)}
+        onSuccess={(count, toName) => {
+          setBulkSuccessToast(
+            tr(
+              `Successfully upgraded ${count} students to ${toName}`,
+              `${count} വിദ്യാർത്ഥികളെ ${toName} ക്ലാസ്സിലേക്ക് മാറ്റി`
+            )
+          );
+          setTimeout(() => setBulkSuccessToast(''), 4500);
+        }}
+      />
     </div>
   );
 };

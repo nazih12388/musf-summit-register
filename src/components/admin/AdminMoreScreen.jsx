@@ -114,6 +114,9 @@ export const AdminMoreScreen = ({
 
   // Settings draft
   const [academicYearDraft, setAcademicYearDraft] = useState(settings?.academicYear || '2026–2027');
+  const [openingBalanceDraft, setOpeningBalanceDraft] = useState(
+    () => settings?.fundOpeningBalance ?? 25000
+  );
   const [settingsSavedToast, setSettingsSavedToast] = useState('');
 
   const localDark = isDark !== undefined ? isDark : document.documentElement.classList.contains('dark');
@@ -545,6 +548,14 @@ export const AdminMoreScreen = ({
       setTimeout(() => setSettingsSavedToast(''), 2500);
     };
 
+    const handleSaveOpeningBalance = (e) => {
+      e.preventDefault();
+      const val = Math.max(0, Number(openingBalanceDraft) || 0);
+      onUpdateSettings?.({ fundOpeningBalance: val }, actorName);
+      setSettingsSavedToast('Union Fund Opening Balance saved');
+      setTimeout(() => setSettingsSavedToast(''), 2500);
+    };
+
     return (
       <div className="space-y-6 pb-8 select-none">
         <Hero
@@ -573,6 +584,33 @@ export const AdminMoreScreen = ({
                   value={academicYearDraft}
                   onChange={(e) => setAcademicYearDraft(e.target.value)}
                   className="flex-1 px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+                />
+                <button
+                  type="submit"
+                  className="min-h-[44px] px-4 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
+                >
+                  Save
+                </button>
+              </div>
+            </form>
+          </Card>
+
+          <Card>
+            <form onSubmit={handleSaveOpeningBalance} className="space-y-3 text-[13px]">
+              <div className="flex items-center justify-between">
+                <label className="block font-medium text-[#0F2A4A] dark:text-slate-100">
+                  {tr('Union Fund Opening Balance (₹)', 'യൂണിയൻ ഫണ്ട് ഓപ്പണിംഗ് ബാലൻസ് (₹)')}
+                </label>
+                <span className="text-xs text-slate-400">Audited starting reserve</span>
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={openingBalanceDraft}
+                  onChange={(e) => setOpeningBalanceDraft(e.target.value)}
+                  className="flex-1 px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] font-mono font-bold"
                 />
                 <button
                   type="submit"

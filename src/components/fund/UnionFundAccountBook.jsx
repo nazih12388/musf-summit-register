@@ -23,6 +23,7 @@ import { Modal } from '../common/Modal';
 import { printHtmlDocument, downloadWordDocument } from '../../utils/printHelper';
 import { exportRowsToExcel } from '../../services/paymentsService';
 import { buildUnifiedUnionAccount, buildUnionAccountStatementHtml } from '../../utils/unionAccount';
+import { isTreasurerUser, resolvePositionKey } from '../../config/permissions';
 
 export const SUBCOMMITTEES = [
   'General',
@@ -88,30 +89,53 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
 
   const treasurerName = designatedTreasurerOfficial?.name || settings.treasurerName || 'Treasurer';
 
+  // Allow Admin to toggle to Treasurer ownership mode for testing or direct intervention
+  const [adminOwnershipOverride, setAdminOwnershipOverride] = useState(false);
+
   // Check if current user is the Designated Executive Treasurer
-  // Explicit constraint: Admin has read-only overview, sole write control belongs to designated Treasurer
+  // By default, Admin has overview mode, while Treasurer has full ownership
   const isTreasurer = useMemo(() => {
     if (!currentUser) return false;
-    if (currentUser.role === 'admin') return false;
-    const isPosTreasurer = currentUser.positionId === 'treasurer';
-    const isDesignationTreasurer = currentUser.designation?.toLowerCase().includes('treasurer');
-    const isUsernameTreasurer = currentUser.username?.toLowerCase() === 'treasurer';
-    const isMatchOfficial = designatedTreasurerOfficial && (
-      designatedTreasurerOfficial.studentId === currentUser.id ||
-      designatedTreasurerOfficial.id === currentUser.id ||
-      designatedTreasurerOfficial.username?.toLowerCase() === currentUser.username?.toLowerCase()
-    );
-    if (
-      currentUser.role === 'executive' ||
-      currentUser.role === 'convener' ||
-      isPosTreasurer
-    ) {
-      return Boolean(isPosTreasurer || isDesignationTreasurer || isUsernameTreasurer || isMatchOfficial);
+    if (currentUser.role === 'admin') return adminOwnershipOverride;
+    const isPosTreasurer =
+      currentUser.positionId === 'treasurer' ||
+      currentUser.unionOfficial?.positionId === 'treasurer';
+    const isDesignationTreasurer = String(
+      currentUser.designation || currentUser.unionOfficial?.designation || ''
+    )
+      .toLowerCase()
+      .includes('treasurer');
+    const isUsernameTreasurer =
+      String(currentUser.username || '').toLowerCase() === 'treasurer';
+    const isMatchOfficial =
+      designatedTreasurerOfficial &&
+      (designatedTreasurerOfficial.studentId === currentUser.id ||
+        designatedTreasurerOfficial.id === currentUser.id ||
+        designatedTreasurerOfficial.username?.toLowerCase() ===
+          currentUser.username?.toLowerCase() ||
+        (currentUser.cicNo &&
+          designatedTreasurerOfficial.cicNo &&
+          String(designatedTreasurerOfficial.cicNo).toLowerCase() ===
+            String(currentUser.cicNo).toLowerCase()));
+
+    if (isPosTreasurer || isDesignationTreasurer || isUsernameTreasurer || isMatchOfficial) {
+      return true;
+    }
+    if (resolvePositionKey(currentUser, unionOfficials) === 'treasurer') {
+      return true;
+    }
+    if (isTreasurerUser(currentUser, unionOfficials)) {
+      return true;
     }
     return false;
-  }, [currentUser, designatedTreasurerOfficial]);
+  }, [currentUser, designatedTreasurerOfficial, unionOfficials, adminOwnershipOverride]);
 
-  // Configurable Opening Balance
+  // Configurable Opening Balance: Editable by Treasurer and Admin
+  const canEditOpeningBalance =
+    isTreasurer ||
+    currentUser?.role === 'admin' ||
+    currentUser?.role === 'executive';
+
   const openingBalance = Number(settings.fundOpeningBalance || 25000);
 
   // View mode: 'LEDGER' (All Account Book Txns) | 'SUBSCRIPTIONS' (Student Subscriptions)
@@ -652,7 +676,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                   <span className="text-[11px] font-bold text-teal-200 block uppercase tracking-wider">
                     Opening Balance
                   </span>
-                  {isTreasurer && (
+                  {canEditOpeningBalance && (
                     <button
                       type="button"
                       onClick={() => {
@@ -837,17 +861,43 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {isTreasurer && (
+                {currentUser?.role === 'admin' && (
+                  <div className="flex items-center gap-1.5 mr-1">
+                    <span className="px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-xs font-medium">
+                      Admin Overview
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setAdminOwnershipOverride((prev) => !prev)}
+                      className={`px-2 py-1 rounded-xl text-xs font-semibold cursor-pointer transition ${
+                        adminOwnershipOverride
+                          ? 'bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-200'
+                      }`}
+                      title="Toggle full transaction edit/delete capabilities for Admin"
+                    >
+                      {adminOwnershipOverride ? 'Full Ownership: ON' : 'Enable Txn Actions'}
+                    </button>
+                  </div>
+                )}
+                {isTreasurer && !adminOwnershipOverride && (
+                  <span className="px-2.5 py-1 rounded-xl bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-xs font-bold inline-flex items-center gap-1 mr-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                    <span>Treasurer Full Ownership</span>
+                  </span>
+                )}
+                {canEditOpeningBalance && (
                   <button
                     type="button"
                     onClick={() => {
                       setOpeningBalInput(openingBalance);
                       setIsOpeningBalModalOpen(true);
                     }}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 inline-flex items-center gap-1 cursor-pointer"
+                    className="px-3 py-1.5 rounded-xl border border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-xs font-semibold text-[#0E7C86] dark:text-teal-300 hover:bg-teal-100 dark:hover:bg-teal-900/60 inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                    title="Edit Union Fund Opening Balance"
                   >
                     <Edit2 className="w-3.5 h-3.5 text-[#0E7C86]" />
-                    <span>Opening Bal</span>
+                    <span>Edit Opening Bal</span>
                   </button>
                 )}
                 <button
@@ -1216,7 +1266,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                     <th className="py-3 px-3.5 text-right">Running Balance (₹)</th>
                     <th className="py-3 px-3.5">Method & Ref</th>
                     <th className="py-3 px-3.5">Remarks</th>
-                    {isTreasurer && <th className="py-3 px-3.5 text-center w-20">Actions</th>}
+                    {(isTreasurer || canEditOpeningBalance) && <th className="py-3 px-3.5 text-center w-20">Actions</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs text-slate-700 dark:text-slate-200">
@@ -1246,7 +1296,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                     </td>
                     <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">Bank Transfer &bull; OB-2627</td>
                     <td className="py-2.5 px-3.5 text-slate-500 text-[11px]">Audited carryover</td>
-                    {isTreasurer && (
+                    {(isTreasurer || canEditOpeningBalance) && (
                       <td className="py-2.5 px-3.5 text-center">
                         <button
                           type="button"
@@ -1254,7 +1304,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                             setOpeningBalInput(openingBalance);
                             setIsOpeningBalModalOpen(true);
                           }}
-                          className="p-1 text-slate-400 hover:text-teal-600 rounded transition"
+                          className="p-1.5 text-[#0E7C86] hover:bg-teal-50 dark:hover:bg-teal-950/60 rounded-lg transition cursor-pointer"
                           title="Edit Opening Balance"
                         >
                           <Edit2 className="w-3.5 h-3.5" />
@@ -1265,7 +1315,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
 
                   {processedTxns.length === 0 ? (
                     <tr>
-                      <td colSpan={isTreasurer ? 11 : 10} className="py-12 text-center text-slate-400">
+                      <td colSpan={(isTreasurer || canEditOpeningBalance) ? 11 : 10} className="py-12 text-center text-slate-400">
                         <Receipt className="w-8 h-8 mx-auto text-slate-300 dark:text-slate-600 mb-2" />
                         <p className="font-semibold text-sm">No transactions match the selected filters.</p>
                         <p className="text-xs text-slate-500">Record a new transaction or reset filters.</p>
@@ -1321,7 +1371,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                         <td className="py-3 px-3.5 text-slate-500 text-[11px] max-w-[140px] truncate" title={item.remarks}>
                           {item.remarks || '-'}
                         </td>
-                        {isTreasurer && (
+                        {isTreasurer ? (
                           <td className="py-3 px-3.5 text-center">
                             {item.isEditableLedger !== false ? (
                               <div className="flex items-center justify-center gap-1">
@@ -1351,7 +1401,11 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                               </span>
                             )}
                           </td>
-                        )}
+                        ) : canEditOpeningBalance ? (
+                          <td className="py-3 px-3.5 text-center">
+                            <span className="text-[10px] text-slate-400 font-medium">Overview</span>
+                          </td>
+                        ) : null}
                       </tr>
                     ))
                   )}
