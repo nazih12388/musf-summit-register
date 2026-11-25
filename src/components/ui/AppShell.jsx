@@ -1,15 +1,15 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { BottomBar } from '@/components/ui/BottomBar';
-import { Sidebar } from '@/components/ui/Sidebar';
 import { ROLE_LABELS, getTabsForRole } from '@/config/navigation';
 import { routeVariants, useReducedMotionPreference } from '@/utils/motion';
 
 /**
  * AppShell
  * Unified layout frame matching the specification:
- * - >= 768px: Fixed 240px left Sidebar with the role's items + centered content max-w-[1200px]
- * - < 768px: Full-width content + BottomBar (64px + safe-area) with the EXACT same items in same order
+ * - Side menu bars removed across all logins in favor of the bottom bar
+ * - Centered content max-w-[1200px]
+ * - Unified BottomBar (64px + safe-area) governing mobile and desktop
  * - Smooth 200ms 8px route transition respecting reduceMotion
  */
 export const AppShell = ({
@@ -26,21 +26,13 @@ export const AppShell = ({
   const roleLabel = ROLE_LABELS[role]?.en || '';
 
   return (
-    <div className="min-h-[100dvh] w-full flex bg-[#F6F8FB] dark:bg-[#0B1320] text-[#0F2A4A] dark:text-[#E6EDF7] font-sans">
-      {/* Desktop / Tablet Sidebar (>= 768px) */}
-      <Sidebar
-        items={items}
-        activeId={activeTab}
-        onSelect={onTabChange}
-        badges={badges}
-        appTitle={appTitle}
-        roleLabel={roleLabel}
-      />
+    <div className="min-h-[100dvh] w-full flex flex-col bg-[#F6F8FB] dark:bg-[#0B1320] text-[#0F2A4A] dark:text-[#E6EDF7] font-sans">
+      {/* Side menu bars removed across all logins in favor of the bottom bar */}
 
       {/* Centered Content Area (max width 1200px) */}
       <main
         ref={scrollContainerRef}
-        className="flex-1 min-w-0 pb-[calc(64px+env(safe-area-inset-bottom,0px)+16px)] md:pb-10"
+        className="flex-1 min-w-0 pb-[calc(64px+env(safe-area-inset-bottom,0px)+16px)] md:pb-16"
       >
         <div className="max-w-[1200px] mx-auto w-full">
           <AnimatePresence mode="wait">
@@ -58,7 +50,7 @@ export const AppShell = ({
         </div>
       </main>
 
-      {/* Mobile BottomBar (< 768px) */}
+      {/* Unified Bottom Navigation Bar */}
       <BottomBar
         items={items}
         activeId={activeTab}
@@ -71,3 +63,4 @@ export const AppShell = ({
 };
 
 export default AppShell;
+
