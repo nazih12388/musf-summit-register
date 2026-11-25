@@ -15,7 +15,13 @@ export const ChangePasswordModal = ({ isOpen, onClose }) => {
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  if (currentUser?.role === 'student') {
+  const isWingUser =
+    currentUser?.role === 'wing' ||
+    Boolean(currentUser?.wingId) ||
+    currentUser?.role === 'convener' ||
+    currentUser?.role === 'executive';
+
+  if (currentUser?.role === 'student' || isWingUser) {
     return null;
   }
 

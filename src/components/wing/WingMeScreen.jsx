@@ -30,6 +30,7 @@ export const WingMeScreen = ({
   onOpenFinance,
   onOpenOfficialReport,
   onOpenBannerManager,
+  onOpenMinutes,
   onOpenSummit,
   onSwitchRole,
   onLogout
@@ -129,6 +130,22 @@ export const WingMeScreen = ({
                 )}
                 statusBadge={<Tag variant="teal">Summit</Tag>}
                 onClick={onOpenSummit}
+              />
+            </Card>
+          </div>
+        )}
+
+        {/* Wing Meeting Minutes Entry */}
+        {onOpenMinutes && (
+          <div className="space-y-2.5">
+            <SectionHeader title={tr('Meeting minutes & records', 'മീറ്റിംഗ് മിനിറ്റ്സുകൾ & രേഖകൾ')} />
+            <Card noPadding divided>
+              <ListRow
+                icon={FileText}
+                iconTone="blue"
+                title={tr('Wing Meeting Minutes & Resolutions', 'വിംഗ് മീറ്റിംഗ് മിനിറ്റ്സുകൾ')}
+                subtitle={tr('Record meeting discussions, decisions, agendas & resolutions', 'ഔദ്യോഗിക മീറ്റിംഗ് ചർച്ചകളും തീരുമാനങ്ങളും രേഖപ്പെടുത്തുക')}
+                onClick={onOpenMinutes}
               />
             </Card>
           </div>

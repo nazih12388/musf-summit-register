@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Calendar, Trophy, Users, Plus } from 'lucide-react';
+import { Calendar, Trophy, Users, Plus, FileText } from 'lucide-react';
 import {
   Hero,
   OverlapCard,
@@ -44,6 +44,7 @@ export const WingHomeScreen = ({
   canAccessSummit = false,
   onOpenNotifications,
   onOpenAddProgram,
+  onOpenMinutes,
   onOpenSummit,
   onOpenProgramDetail,
   onOpenBannerManager,
@@ -248,6 +249,19 @@ export const WingHomeScreen = ({
               )}
               statusBadge={<Tag variant="teal">Summit</Tag>}
               onClick={onOpenSummit}
+            />
+          </Card>
+        )}
+
+        {/* Minutes Shortcut */}
+        {onOpenMinutes && (
+          <Card noPadding>
+            <ListRow
+              icon={FileText}
+              iconTone="blue"
+              title={tr('Wing Meeting Minutes', 'വിംഗ് മീറ്റിംഗ് മിനിറ്റ്സ്')}
+              subtitle={tr('Record official wing meetings, decisions & resolutions', 'ഔദ്യോഗിക മീറ്റിംഗ് രേഖകളും തീരുമാനങ്ങളും')}
+              onClick={onOpenMinutes}
             />
           </Card>
         )}

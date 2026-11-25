@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { ClassWiseActivityReportModal } from '../reports/ClassWiseActivityReportModal';
+import { BulkClassChangeModal } from './BulkClassChangeModal';
 import {
   downloadStudentTemplate,
   parseStudentExcel,
@@ -37,7 +38,9 @@ import {
   Check,
   CheckSquare,
   Square,
-  GraduationCap
+  GraduationCap,
+  Upload,
+  ArrowRightLeft
 } from 'lucide-react';
 
 export const StudentManagement = () => {
@@ -53,6 +56,7 @@ export const StudentManagement = () => {
     removeStudent,
     restoreStudent,
     restoreDefaultStudents,
+    bulkImportStudents,
     autoGenerateAllCredentials,
     autoGenerateChestNumbers,
   } = useApp();
@@ -77,6 +81,12 @@ export const StudentManagement = () => {
 
   // Modals state
   const [isAddOpen, setIsAddOpen] = useState(false);
+  const [isBulkOpen, setIsBulkOpen] = useState(false);
+  const [bulkMode, setBulkMode] = useState('file'); // 'file' | 'paste'
+  const [pastedText, setPastedText] = useState('');
+  const [previewList, setPreviewList] = useState([]);
+  const [bulkErrors, setBulkErrors] = useState([]);
+  const [bulkSuccessMsg, setBulkSuccessMsg] = useState('');
   const [isCredentialsModalOpen, setIsCredentialsModalOpen] = useState(false);
   const [isClassReportOpen, setIsClassReportOpen] = useState(false);
   const [credentialsProgress, setCredentialsProgress] = useState(null);
@@ -521,10 +531,25 @@ export const StudentManagement = () => {
               <button
                 type="button"
                 onClick={() => setIsAddOpen(true)}
-                className="min-h-[44px] py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-xs active:scale-98"
+                className="min-h-[44px] py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-xs active:scale-98 cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
                 <span>{t.common?.add || "Add"} Student</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setIsBulkOpen(true);
+                  setPreviewList([]);
+                  setBulkErrors([]);
+                  setBulkSuccessMsg('');
+                }}
+                className="min-h-[44px] py-2 px-3.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-xs active:scale-98 cursor-pointer"
+                title="Bulk Import Students via Excel or Paste"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Bulk Import</span>
               </button>
 
               <button
@@ -1328,8 +1353,26 @@ export const StudentManagement = () => {
         </Modal>
       )}
 
-      {/* Credentials Sheet Modal (Print & Export) */}
-      <Modal isOpen={isCredentialsModalOpen} onClose={() => setIsCredentialsModalOpen(false)} title="Student Credentials Sheet" maxWidth="max-w-3xl">
+      {/* Bulk Import Modal */}
+      <Modal isOpen={isBulkOpen} onClose={() => setIsBulkOpen(false)} title="Bulk Import Students" maxWidth="max-w-3xl">
+        <div className="space-y-4 text-xs">
+          {bulkSuccessMsg && (
+            <div className="p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300 font-semibold flex items-center gap-2">
+              <CheckCircle className="w-4 h-4 text-emerald-600" />
+              <span>{bulkSuccessMsg}</span>
+            </div>
+          )}
+          {bulkErrors.length > 0 && (
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-300 space-y-1">
+              <p className="font-bold flex items-center gap-1">
+                <AlertCircle className="w-4 h-4 text-rose-600" />
+                Import Notices ({bulkErrors.length})
+              </p>
+              <ul className="list-disc pl-5 space-y-0.5 text-[11px]">
+                {bulkErrors.map((err, i) => <li key={i}>{err}</li>)}
+              </ul>
+            </div>
+          )}
 
           {/* Guidelines Banner */}
           <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 flex items-start gap-3 text-slate-600 dark:text-slate-300">

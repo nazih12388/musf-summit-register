@@ -206,7 +206,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
 
   const handleOpenTab = (tabId, opts = {}) => {
     setDetailProgramId(null);
-    if (opts.segment) setMyWingSegment(opts.segment);
+    if (opts.segment || opts.myWingSegment) setMyWingSegment(opts.segment || opts.myWingSegment);
     if (opts.financeTab) setFinanceInitialTab(opts.financeTab);
     if (tabId === 'programs') {
       setProgramsModeInit((prev) => ({
@@ -428,6 +428,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             }
             onOpenOfficialReport={() => setReportModalOpen(true)}
             onOpenBannerManager={() => setBannerModalOpen(true)}
+            onOpenMinutes={() => handleOpenTab('myWing', { segment: 'minutes' })}
             onOpenSummit={() => handleOpenTab('programs', { programMode: 'summit' })}
             onSwitchRole={switchRole}
             onLogout={logout}
@@ -456,6 +457,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             canAccessSummit={canAccessSummit}
             onOpenNotifications={() => handleOpenTab('notices')}
             onOpenAddProgram={() => handleOpenTab('programs')}
+            onOpenMinutes={() => handleOpenTab('myWing', { segment: 'minutes' })}
             onOpenSummit={() => handleOpenTab('programs', { programMode: 'summit' })}
             onOpenProgramDetail={handleOpenProgramDetail}
             onOpenBannerManager={() => setBannerModalOpen(true)}

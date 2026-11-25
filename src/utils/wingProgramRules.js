@@ -36,7 +36,7 @@ export function canOfficialSpotRegister(program, { autoEnableSpot = false } = {}
   // even if student online self-registration is closed.
   return {
     ok: true,
-    shouldEnableSpot: !program.spotRegistrationOpen,
+    shouldEnableSpot: Boolean(autoEnableSpot || !program.spotRegistrationOpen),
     reason: ''
   };
 }
