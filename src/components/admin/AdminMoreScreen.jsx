@@ -45,6 +45,7 @@ import { BannerSlideManagerModal } from '../common/BannerSlideManagerModal';
 import { OfficialMalayalamReportModal } from '../reports/OfficialMalayalamReportModal';
 import { ClassWiseActivityReportModal } from '../reports/ClassWiseActivityReportModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { isEmulatorMode } from '../../services/firebase';
 
 const SCOPE_OPTIONS_WING = [
   { id: 'off', label: 'Off', value: false },
@@ -115,8 +116,18 @@ export const AdminMoreScreen = ({
   // Settings draft
   const [academicYearDraft, setAcademicYearDraft] = useState(settings?.academicYear || '2026–2027');
   const [openingBalanceDraft, setOpeningBalanceDraft] = useState(
-    () => settings?.fundOpeningBalance ?? 25000
+    () =>
+      settings?.fundOpeningBalance !== undefined && settings?.fundOpeningBalance !== null
+        ? settings.fundOpeningBalance
+        : (isEmulatorMode ? 25000 : 0)
   );
+
+  React.useEffect(() => {
+    if (settings?.fundOpeningBalance !== undefined && settings?.fundOpeningBalance !== null) {
+      setOpeningBalanceDraft(settings.fundOpeningBalance);
+    }
+  }, [settings?.fundOpeningBalance]);
+
   const [settingsSavedToast, setSettingsSavedToast] = useState('');
 
   const localDark = isDark !== undefined ? isDark : document.documentElement.classList.contains('dark');
@@ -550,9 +561,15 @@ export const AdminMoreScreen = ({
 
     const handleSaveOpeningBalance = (e) => {
       e.preventDefault();
-      const val = Math.max(0, Number(openingBalanceDraft) || 0);
+      const num = Number(openingBalanceDraft);
+      const val = isNaN(num) || num < 0 ? 0 : num;
       onUpdateSettings?.({ fundOpeningBalance: val }, actorName);
-      setSettingsSavedToast('Union Fund Opening Balance saved');
+      setSettingsSavedToast(
+        tr(
+          `Opening balance updated to ₹${val.toLocaleString('en-IN')}`,
+          `ഓപ്പണിംഗ് ബാലൻസ് ₹${val.toLocaleString('en-IN')} ആയി മാറ്റി`
+        )
+      );
       setTimeout(() => setSettingsSavedToast(''), 2500);
     };
 

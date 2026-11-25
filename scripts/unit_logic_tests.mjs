@@ -269,6 +269,22 @@ function runSpotRegistrationAndAccountTests() {
 
   const adminMoreCode = readFileSync(new URL('../src/components/admin/AdminMoreScreen.jsx', import.meta.url), 'utf8');
   assert.ok(adminMoreCode.includes('fundOpeningBalance'), 'AdminMoreScreen settings wires up fundOpeningBalance');
+
+  // 5. Zero opening balance must not fall back to demo 25000
+  assert.equal(
+    !/fundOpeningBalance\s*\|\|\s*25000/.test(fundAccountCode),
+    true,
+    'UnionFundAccountBook does not use || 25000 fallback which breaks zero balance'
+  );
+  const zeroAcct = buildUnifiedUnionAccount({
+    openingBalance: 0,
+    students: [],
+    accountBook: [],
+    payments: [],
+    subscriptions: [],
+    dues: []
+  });
+  assert.equal(zeroAcct.summary.openingBalance, 0, 'Zero opening balance correctly preserves 0');
 }
 
 runPermissionsTests();

@@ -24,6 +24,7 @@ import { printHtmlDocument, downloadWordDocument } from '../../utils/printHelper
 import { exportRowsToExcel } from '../../services/paymentsService';
 import { buildUnifiedUnionAccount, buildUnionAccountStatementHtml } from '../../utils/unionAccount';
 import { isTreasurerUser, resolvePositionKey } from '../../config/permissions';
+import { isEmulatorMode } from '../../services/firebase';
 
 export const SUBCOMMITTEES = [
   'General',
@@ -136,7 +137,11 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     currentUser?.role === 'admin' ||
     currentUser?.role === 'executive';
 
-  const openingBalance = Number(settings.fundOpeningBalance || 25000);
+  // Configurable Opening Balance: Supports exact 0, preserves custom set values, no demo 25k in production
+  const openingBalance =
+    settings?.fundOpeningBalance !== undefined && settings?.fundOpeningBalance !== null
+      ? Number(settings.fundOpeningBalance)
+      : (isEmulatorMode ? 25000 : 0);
 
   // View mode: 'LEDGER' (All Account Book Txns) | 'SUBSCRIPTIONS' (Student Subscriptions)
   const {
@@ -167,6 +172,11 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   const [viewingReceipt, setViewingReceipt] = useState(null);
   const [isOpeningBalModalOpen, setIsOpeningBalModalOpen] = useState(false);
   const [openingBalInput, setOpeningBalInput] = useState(openingBalance);
+
+  // Keep modal input synced whenever openingBalance updates in Firestore
+  React.useEffect(() => {
+    setOpeningBalInput(openingBalance);
+  }, [openingBalance]);
   const [isPrintRangeModalOpen, setIsPrintRangeModalOpen] = useState(false);
   const [printStartDate, setPrintStartDate] = useState('');
   const [printEndDate, setPrintEndDate] = useState('');
@@ -482,16 +492,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
     }
   };
 
-  // Save Opening Balance in Firestore
+  // Save Opening Balance in Firestore (Supports 0 and any positive number cleanly)
   const handleSaveOpeningBalance = (e) => {
     e.preventDefault();
-    const val = Number(openingBalInput);
-    if (isNaN(val) || val < 0) {
-      alert('Please enter a valid opening balance amount.');
-      return;
-    }
+    const num = Number(openingBalInput);
+    const val = isNaN(num) || num < 0 ? 0 : num;
     if (typeof updateSettings === 'function') {
-      updateSettings({ fundOpeningBalance: val }, treasurerName);
+      updateSettings({ fundOpeningBalance: val }, currentUser?.name || treasurerName);
     }
     setIsOpeningBalModalOpen(false);
   };
