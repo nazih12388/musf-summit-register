@@ -375,6 +375,11 @@ function runSpotRegistrationAndAccountTests() {
     fundAccountCode.includes('Strictly view-only: Only the designated Union Treasurer can'),
     'UnionFundAccountBook guards transaction saves and deletes to Treasurer only'
   );
+  assert.ok(
+    fundAccountCode.includes('ChevronRight') &&
+    /import\s*\{[^}]*ChevronRight[^}]*\}\s*from\s*['"]lucide-react['"]/.test(fundAccountCode),
+    'UnionFundAccountBook imports ChevronRight from lucide-react without runtime ReferenceError'
+  );
 
   // 9. Minutes Navigation & Universal Wing Poster Posting
   assert.equal(matchesMeetingWing('all', 'fine_arts'), true, 'Union-wide minutes match fine_arts');

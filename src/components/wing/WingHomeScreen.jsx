@@ -309,20 +309,20 @@ export const WingHomeScreen = ({
         {((selectedWingId !== 'all' && (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))) ||
           (selectedWingId === 'all' && (currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings)))) &&
           onOpenSummit && (
-          <Card noPadding>
-            <ListRow
-              icon={Trophy}
-              iconTone="teal"
-              title={tr('Fine Arts Summit', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ്')}
-              subtitle={tr(
-                'Manage 101 events, house teams, judging & 3-tier attendance',
-                '101 ഇനങ്ങളും വിധികർത്താക്കളും ഹൗസ് പോയിന്റുകളും'
-              )}
-              statusBadge={<Tag variant="teal">Summit</Tag>}
-              onClick={onOpenSummit}
-            />
-          </Card>
-        )}
+            <Card noPadding>
+              <ListRow
+                icon={Trophy}
+                iconTone="teal"
+                title={tr('Fine Arts Summit', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ്')}
+                subtitle={tr(
+                  'Manage 101 events, house teams, judging & 3-tier attendance',
+                  '101 ഇനങ്ങളും വിധികർത്താക്കളും ഹൗസ് പോയിന്റുകളും'
+                )}
+                statusBadge={<Tag variant="teal">Summit</Tag>}
+                onClick={onOpenSummit}
+              />
+            </Card>
+          )}
 
         {/* Central Treasury Desk (Prioritized for Treasurer) */}
         {isTreasurer && (

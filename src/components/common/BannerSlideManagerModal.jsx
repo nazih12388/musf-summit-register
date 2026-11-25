@@ -184,11 +184,10 @@ export const BannerSlideManagerModal = ({
           <button
             type="button"
             onClick={() => setActiveTab('add')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'add'
-                ? 'bg-[#0E7C86] text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-            }`}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${activeTab === 'add'
+              ? 'bg-[#0E7C86] text-white shadow-xs'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+              }`}
           >
             <Plus className="w-3.5 h-3.5" />
             <span>Add New Slide</span>
@@ -197,11 +196,10 @@ export const BannerSlideManagerModal = ({
           <button
             type="button"
             onClick={() => setActiveTab('list')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-              activeTab === 'list'
-                ? 'bg-[#0E7C86] text-white shadow-xs'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
-            }`}
+            className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${activeTab === 'list'
+              ? 'bg-[#0E7C86] text-white shadow-xs'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+              }`}
           >
             <Eye className="w-3.5 h-3.5" />
             <span>Active Slides ({banners.length})</span>

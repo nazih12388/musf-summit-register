@@ -298,11 +298,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
       <button
         type="button"
         onClick={() => setSelectedWingId('all')}
-        className={`min-h-[36px] px-3 py-1 rounded-[10px] text-xs font-medium whitespace-nowrap cursor-pointer ${
-          effectiveSelectedWingId === 'all'
-            ? 'bg-[#0E7C86] text-white'
-            : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
-        }`}
+        className={`min-h-[36px] px-3 py-1 rounded-[10px] text-xs font-medium whitespace-nowrap cursor-pointer ${effectiveSelectedWingId === 'all'
+          ? 'bg-[#0E7C86] text-white'
+          : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+          }`}
       >
         {isExecutive ? 'All wings' : 'All my wings'}
       </button>
@@ -311,11 +310,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
           key={w.id}
           type="button"
           onClick={() => setSelectedWingId(w.id)}
-          className={`min-h-[36px] px-3 py-1 rounded-[10px] text-xs font-medium whitespace-nowrap cursor-pointer ${
-            effectiveSelectedWingId === w.id
-              ? 'bg-[#0E7C86] text-white'
-              : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
-          }`}
+          className={`min-h-[36px] px-3 py-1 rounded-[10px] text-xs font-medium whitespace-nowrap cursor-pointer ${effectiveSelectedWingId === w.id
+            ? 'bg-[#0E7C86] text-white'
+            : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+            }`}
         >
           {w.shortName || w.name}
         </button>

@@ -27,7 +27,8 @@ import {
   RefreshCw,
   Share2,
   Sparkles,
-  Filter
+  Filter,
+  ChevronRight
 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { printHtmlDocument, downloadWordDocument } from '../../utils/printHelper';
