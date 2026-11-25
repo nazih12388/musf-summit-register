@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8">
+  <title>MUSF Union App — ഔദ്യോഗിക യൂസർ മാനുവൽ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manjari:wght@400;700&family=Noto+Sans+Malayalam:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    @page {
+      size: A4;
+      margin: 18mm 16mm 18mm 16mm;
+      @bottom-right {
+        content: counter(page);
+        font-family: 'Noto Sans Malayalam', sans-serif;
+        font-size: 9pt;
+        color: #64748B;
+      }
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    body {
+      font-family: 'Noto Sans Malayalam', 'Manjari', 'Kartika', Arial, sans-serif;
+      color: #0F172A;
+      line-height: 1.6;
+      font-size: 10.5pt;
+      background: #FFFFFF;
+      margin: 0;
+      padding: 0;
+    }
+    .cover-page {
+      page-break-after: always;
+      text-align: center;
+      padding-top: 60px;
+      padding-bottom: 40px;
+    }
+    .institution-header {
+      font-size: 14pt;
+      font-weight: 700;
+      color: #0F2A4A;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+    }
+    .union-title {
+      font-size: 18pt;
+      font-weight: 700;
+      color: #0E7C86;
+      margin-bottom: 24px;
+    }
+    .badge-pill {
+      display: inline-block;
+      padding: 6px 16px;
+      border-radius: 9999px;
+      background: #E6FFFA;
+      color: #0E7C86;
+      font-weight: 600;
+      font-size: 11pt;
+      border: 1px solid #B2F5EA;
+      margin-bottom: 30px;
+    }
+    .manual-title {
+      font-size: 24pt;
+      font-weight: 700;
+      color: #0F2A4A;
+      margin-bottom: 12px;
+      line-height: 1.3;
+    }
+    .manual-sub {
+      font-size: 12pt;
+      color: #475569;
+      margin-bottom: 40px;
+    }
+    .cover-meta {
+      margin-top: 80px;
+      padding: 20px;
+      border-radius: 12px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      display: inline-block;
+      min-width: 320px;
+      text-align: left;
+    }
+    .cover-meta table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 10pt;
+    }
+    .cover-meta td {
+      padding: 4px 8px;
+    }
+    .cover-meta td.label {
+      color: #64748B;
+      font-weight: 600;
+      width: 40%;
+    }
+    .cover-meta td.val {
+      color: #0F172A;
+      font-weight: 700;
+    }
+
+    h1, h2, h3, h4 {
+      color: #0F2A4A;
+      margin-top: 24px;
+      margin-bottom: 10px;
+      page-break-after: avoid;
+    }
+    h2 {
+      font-size: 14pt;
+      border-bottom: 2px solid #0E7C86;
+      padding-bottom: 6px;
+      margin-top: 30px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    h3 {
+      font-size: 12pt;
+      color: #0E7C86;
+      margin-top: 18px;
+    }
+    p {
+      margin-top: 0;
+      margin-bottom: 10px;
+      text-align: justify;
+    }
+    ul, ol {
+      margin-top: 4px;
+      margin-bottom: 12px;
+      padding-left: 24px;
+    }
+    li {
+      margin-bottom: 5px;
+    }
+
+    table.data-table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 14px 0 20px 0;
+      page-break-inside: avoid;
+      font-size: 9.5pt;
+    }
+    table.data-table th, table.data-table td {
+      border: 1px solid #CBD5E1;
+      padding: 8px 10px;
+      text-align: left;
+    }
+    table.data-table th {
+      background: #F1F5F9;
+      color: #0F2A4A;
+      font-weight: 700;
+    }
+    table.data-table tr:nth-child(even) {
+      background: #F8FAFC;
+    }
+
+    .callout {
+      border-left: 4px solid #0E7C86;
+      background: #F0FDFA;
+      padding: 12px 14px;
+      border-radius: 0 8px 8px 0;
+      margin: 16px 0;
+      font-size: 10pt;
+      page-break-inside: avoid;
+    }
+    .callout.alert {
+      border-left-color: #E11D48;
+      background: #FFF1F2;
+    }
+    .callout-title {
+      font-weight: 700;
+      margin-bottom: 4px;
+      color: #0E7C86;
+    }
+    .callout.alert .callout-title {
+      color: #BE123C;
+    }
+
+    .feature-card {
+      border: 1px solid #E2E8F0;
+      border-radius: 8px;
+      padding: 12px 16px;
+      margin-bottom: 12px;
+      background: #FFFFFF;
+      page-break-inside: avoid;
+    }
+    .feature-card-title {
+      font-weight: 700;
+      color: #0F2A4A;
+      margin-bottom: 4px;
+    }
+
+    .footer-note {
+      text-align: center;
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid #E2E8F0;
+      font-size: 9pt;
+      color: #64748B;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- COVER PAGE -->
+  <div class="cover-page">
+    <div class="institution-header">മജ്‌ലിസ് ഉമരിയ്യ വാഫി കോളേജ്, പുരമണ്ണൂർ</div>
+    <div class="union-title">MAJLIS UNION STUDENTS' FEDERATION (MUSF)</div>
+    <div class="badge-pill">ഔദ്യോഗിക യൂണിയൻ ആപ്പ് പോർട്ടൽ — v2.6</div>
+    <div class="manual-title">സമഗ്ര ഉപയോക്തൃ സഹായി<br><span style="font-size: 16pt; font-weight: normal; color: #0E7C86;">(Complete User Manual)</span></div>
+    <div class="manual-sub">യൂണിയൻ ഭാരവാഹികൾ, വിംഗ് കൺവീനർമാർ, വിദ്യാർത്ഥികൾ എന്നിവർക്കുള്ള പൂർണ്ണ ഗൈഡ്</div>
+
+    <div class="cover-meta">
+      <table>
+        <tr>
+          <td class="label">വെബ്സൈറ്റ് URL:</td>
+          <td class="val"><a href="https://musf-union-app.web.app/" style="color:#0E7C86; text-decoration:none;">musf-union-app.web.app</a></td>
+        </tr>
+        <tr>
+          <td class="label">അംഗീകാരം:</td>
+          <td class="val">MUSF Executive Council</td>
+        </tr>
+        <tr>
+          <td class="label">തീയതി:</td>
+          <td class="val">നവംബർ 2026</td>
+        </tr>
+        <tr>
+          <td class="label">പതിപ്പ്:</td>
+          <td class="val">Version 2.6 (Production Release)</td>
+        </tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- TABLE OF CONTENTS -->
+  <h2>ഉള്ളടക്കം (Table of Contents)</h2>
+  <ol style="font-size: 11pt; line-height: 1.8;">
+    <li><strong>ആമുഖവും സിസ്റ്റം അവലോകനവും (Introduction)</strong></li>
+    <li><strong>ഉപയോക്തൃ റോളുകളും അധികാര പരിധികളും (User Roles & Permissions)</strong></li>
+    <li><strong>ലോഗിൻ ചെയ്യുന്ന വിധം (Login & Access)</strong></li>
+    <li><strong>സെൻട്രൽ ട്രഷറിയും അക്കൗണ്ട് ബുക്കും (Treasury Desk)</strong>
+      <ul>
+        <li>ഓപ്പണിംഗ് ബാലൻസ് ക്രമീകരിക്കൽ</li>
+        <li>വരവ്-ചിലവ് ഇടപാടുകൾ ചേർക്കൽ & തിരുത്തൽ</li>
+        <li>വിദ്യാർത്ഥി വാർഷിക സബ്സ്ക്രിപ്ഷൻ കൗണ്ടർ</li>
+      </ul>
+    </li>
+    <li><strong>യൂണിയൻ വിംഗുകൾ (Union Wings Management)</strong>
+      <ul>
+        <li>മീറ്റിംഗ് മിനിറ്റ്സുകൾ രേഖപ്പെടുത്തലും പ്രിന്റിംഗും</li>
+        <li>വിംഗ് പോസ്റ്ററുകളും ബാനറുകളും അപ്‌ലോഡ് ചെയ്യൽ</li>
+        <li>വിംഗ് അംഗങ്ങളും പുതിയ അപേക്ഷകളും</li>
+      </ul>
+    </li>
+    <li><strong>പരിപാടികൾ, മത്സരങ്ങൾ & സ്പോട്ട് രജിസ്ട്രേഷൻ</strong></li>
+    <li><strong>ഫൈൻ ആർട്സ് സമ്മിറ്റ് — 101 മത്സരങ്ങൾ</strong></li>
+    <li><strong>വിദ്യാർത്ഥികളുടെ പോർട്ടൽ (Student Dashboard)</strong></li>
+    <li><strong>ഔദ്യോഗിക മലയാളം റിപ്പോർട്ട് ജനറേറ്റർ</strong></li>
+    <li><strong>പതിവുചോദ്യങ്ങളും പരിഹാരങ്ങളും (Troubleshooting & FAQ)</strong></li>
+  </ol>
+
+  <div style="page-break-after: always;"></div>
+
+  <!-- SECTION 1 -->
+  <h2>1. ആമുഖവും സിസ്റ്റം അവലോകനവും</h2>
+  <p>
+    മജ്‌ലിസ് ഉമരിയ്യ വാഫി കോളേജ് വിദ്യാർത്ഥി യൂണിയന്റെ മുഴുവൻ പ്രവർത്തനങ്ങളും കാര്യക്ഷമവും സുതാര്യവുമായി ഏകോപിപ്പിക്കുന്നതിനായി വികസിപ്പിച്ചെടുത്ത അത്യാധുനിക വെബ് പോർട്ടലാണ് <strong>MUSF Union App</strong>. കോളേജിലെ വിവിധ യൂണിയൻ വിംഗുകൾ, ഫൈൻ ആർട്സ് സമ്മിറ്റ്, കേന്ദ്ര ട്രഷറി അക്കൗണ്ട് ബുക്ക്, മീറ്റിംഗ് മിനിറ്റ്സുകൾ, വിംഗ് പോസ്റ്ററുകൾ, വിദ്യാർത്ഥികളുടെ സർട്ടിഫിക്കറ്റുകൾ തുടങ്ങിയവയെല്ലാം ഈ ഒരൊറ്റ പ്ലാറ്റ്‌ഫോമിൽ ലഭ്യമാക്കിയിരിക്കുന്നു.
+  </p>
+  <div class="callout">
+    <div class="callout-title">പ്രധാന സവിശേഷതകൾ:</div>
+    <ul>
+      <li><strong>തത്സമയ വിവരങ്ങൾ (Real-time Cloud Sync)</strong>: ഡാറ്റകൾ ഉടനടി ക്ലൗഡിൽ സൂക്ഷിക്കപ്പെടുകയും മൊബൈലിലും കമ്പ്യൂട്ടറിലും തത്സമയം ലഭ്യമാവുകയും ചെയ്യുന്നു.</li>
+      <li><strong>ഓട്ടോമാറ്റിക് ഇമേജ് ഒപ്റ്റിമൈസേഷൻ</strong>: ഏത് വലിയ ഫോട്ടോയും ക്വാളിറ്റി നഷ്ടപ്പെടാതെ 100-150 KB-ലേക്ക് കംപ്രസ് ചെയ്ത് അതിവേഗത്തിൽ ലോഡ് ചെയ്യുന്നു.</li>
+      <li><strong>റോൾ അടിസ്ഥാനമാക്കിയുള്ള സുരക്ഷ</strong>: അതത് ഭാരവാഹികൾക്ക് മാത്രം ഉത്തരവാദിത്തപ്പെട്ട ഭാഗങ്ങളിൽ മാറ്റങ്ങൾ വരുത്താനുള്ള അനുമതി.</li>
+    </ul>
+  </div>
+
+  <!-- SECTION 2 -->
+  <h2>2. ഉപയോക്തൃ റോളുകളും അധികാര പരിധികളും</h2>
+  <p>
+    കോളേജ് ഭരണഘടനാ ചട്ടങ്ങൾക്കനുസൃതമായി കൃത്യമായ അനുമതികളോടെയാണ് സിസ്റ്റം ക്രമീകരിച്ചിരിക്കുന്നത്:
+  </p>
+  <table class="data-table">
+    <thead>
+      <tr>
+        <th style="width: 20%;">റോൾ (Role)</th>
+        <th style="width: 30%;">ഉപയോക്താക്കൾ</th>
+        <th>പ്രധാന അധികാര പരിധികൾ</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>അഡ്മിൻ (Admin)</strong></td>
+        <td>സ്റ്റാഫ് അഡ്വൈസർമാർ, പ്രിൻസിപ്പാൾ, ഐടി അഡ്മിൻ</td>
+        <td>സിസ്റ്റം ക്രമീകരണം, ഉപയോക്തൃ മാനേജ്‌മെന്റ്, വിംഗ് സെറ്റിംഗ്സ്, റിപ്പോർട്ടുകൾ. <strong>ലെഡ്ജർ പരിശോധന (View-Only)</strong>.</td>
+      </tr>
+      <tr>
+        <td><strong>ട്രഷറർ (Treasurer)</strong></td>
+        <td>ഔദ്യോഗിക യൂണിയൻ ട്രഷറർ</td>
+        <td><strong>അക്കൗണ്ട് ബുക്ക് എഡിറ്റിംഗ്</strong>, വരവ്-ചിലവ് രേഖപ്പെടുത്തൽ, ഓപ്പണിംഗ് ബാലൻസ്, വിദ്യാർത്ഥി ഫീസ് കളക്ഷൻ കൗണ്ടർ.</td>
+      </tr>
+      <tr>
+        <td><strong>എക്സിക്യൂട്ടീവ്</strong></td>
+        <td>ചെയർമാൻ, ജനറൽ സെക്രട്ടറി, വൈസ് പ്രസിഡന്റുമാർ</td>
+        <td>എല്ലാ വിംഗുകളുടെയും ഏകോപനം, അഖിലേന്ത്യാ റിപ്പോർട്ടുകൾ, പൊതു നോട്ടീസുകൾ, കൗൺസിൽ മിനിറ്റ്സ്.</td>
+      </tr>
+      <tr>
+        <td><strong>വിംഗ് കൺവീനർമാർ</strong></td>
+        <td>അതത് വിംഗുകളുടെ കൺവീനർമാർ & ജോയിന്റ് കൺവീനർമാർ</td>
+        <td>വിംഗ് പ്രോഗ്രാമുകൾ ഷെഡ്യൂൾ ചെയ്യൽ, സ്പോട്ട് രജിസ്ട്രേഷൻ, ഹാജർ, വിംഗ് മിനിറ്റ്സുകൾ, വിംഗ് പോസ്റ്ററുകൾ.</td>
+      </tr>
+      <tr>
+        <td><strong>വിദ്യാർത്ഥികൾ</strong></td>
+        <td>എൻറോൾ ചെയ്ത വാഫി & ശരീഅത്ത് വിദ്യാർത്ഥികൾ</td>
+        <td>സ്വയം മത്സര രജിസ്ട്രേഷൻ, സർട്ടിഫിക്കറ്റ് ഡൗൺലോഡ്, ഫീസ് രസീതുകൾ പരിശോധിക്കൽ, പോയിന്റ് നില.</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="callout alert">
+    <div class="callout-title">സാമ്പത്തിക സുരക്ഷാ ചട്ടം (Financial Integrity Guard):</div>
+    ഓഡിറ്റിംഗ് മാനദണ്ഡങ്ങൾ പാലിക്കുന്നതിനായി, അക്കൗണ്ട് ബുക്കിൽ എൻട്രികൾ വരുത്താനും എഡിറ്റ് ചെയ്യാനും തുകകൾ മാറ്റാനുമുള്ള അധികാരം <strong>ട്രഷറർക്ക് മാത്രമായി നിജപ്പെടുത്തിയിരിക്കുന്നു</strong>. അഡ്മിൻ ഉൾപ്പെടെയുള്ള മറ്റ് റോളുകൾക്ക് ലെഡ്ജർ വിവരങ്ങൾ കാണാൻ (View-only) മാത്രമേ സാധിക്കൂ.
+  </div>
+
+  <!-- SECTION 3 -->
+  <h2>3. ലോഗിൻ ചെയ്യുന്ന വിധം</h2>
+  <ol>
+    <li>ബ്രൗസറിൽ <strong><a href="https://musf-union-app.web.app/" style="color:#0E7C86;">https://musf-union-app.web.app/</a></strong> തുറക്കുക.</li>
+    <li><strong>വിദ്യാർത്ഥികൾ</strong>: കോളേജിൽ നിന്നുള്ള CIC നമ്പറും പാസ്‌വേഡും നൽകുക.</li>
+    <li><strong>ഭാരവാഹികൾ / കൺവീനർമാർ</strong>: ഔദ്യോഗിക യൂസർനെയിമും (ഉദാ: <code>treasurer</code>, <code>sports_convener</code>) പാസ്‌വേഡും നൽകുക.</li>
+    <li><strong>Sign In</strong> ബട്ടൺ അമർത്തുക. നിങ്ങളുടെ റോളിനനുസരിച്ചുള്ള ഡാഷ്‌ബോർഡ് തുറന്നുവരും.</li>
+  </ol>
+
+  <!-- SECTION 4 -->
+  <h2>4. സെൻട്രൽ ട്രഷറിയും അക്കൗണ്ട് ബുക്കും</h2>
+  <p>
+    യൂണിയന്റെ സാമ്പത്തിക ഇടപാടുകൾ കൃത്യമായി രേഖപ്പെടുത്തുന്നതിനുള്ള സമ്പൂർണ്ണ ഡബിൾ-എൻട്രി ക്യാഷ്ബുക്ക് സിസ്റ്റമാണിത്.
+  </p>
+
+  <h3>4.1 ഓപ്പണിംഗ് ബാലൻസ് ക്രമീകരിക്കൽ (Opening Balance)</h3>
+  <p>
+    പുതിയ സാമ്പത്തിക വർഷത്തിന്റെയോ കാലാവധിയുടെയോ തുടക്കത്തിലുള്ള നീക്കിയിരിപ്പ് തുക സെറ്റ് ചെയ്യാൻ ട്രഷറർക്ക് അവകാശമുണ്ട്. ഹോം സ്ക്രീനിലോ ലെഡ്ജറിലോ ഉള്ള ബാലൻസിന് അടുത്തുള്ള എഡിറ്റ് ഐക്കൺ ക്ലിക്ക് ചെയ്ത് തുക നൽകി സേവ് ചെയ്യുക.
+  </p>
+
+  <h3>4.2 വരവ്-ചിലവ് ഇടപാടുകൾ ചേർക്കൽ & തിരുത്തൽ</h3>
+  <ul>
+    <li><strong>ഇടപാട് ചേർക്കാൻ</strong>: അക്കൗണ്ട് ബുക്കിലെ <strong>"+ Add Entry"</strong> ബട്ടൺ അമർത്തുക.</li>
+    <li><strong>തരം (Type)</strong>: <code>INCOME</code> (വരവ്) അല്ലെങ്കിൽ <code>EXPENSE</code> (ചിലവ്) തിരഞ്ഞെടുക്കുക.</li>
+    <li>തുക, തീയതി, ബന്ധപ്പെട്ട സബ്കമ്മിറ്റി (General, Fine Arts, Sports, Library, Mess മുതലായവ) തിരഞ്ഞെടുക്കുക.</li>
+    <li>പർപ്പസും പണം വാങ്ങിയ ആളുടെ/സ്ഥാപനത്തിന്റെ പേരും നൽകി <strong>Save Entry</strong> ക്ലിക്ക് ചെയ്യുക.</li>
+    <li>ഏതെങ്കിലും എൻട്രിയിൽ തെറ്റ് വന്നാൽ തിരുത്താനോ (Edit), ആവശ്യമെങ്കിൽ റദ്ദാക്കാനോ (Delete) ട്രഷറർക്ക് സാധിക്കും.</li>
+  </ul>
+
+  <h3>4.3 വിദ്യാർത്ഥി വാർഷിക സബ്സ്ക്രിപ്ഷൻ കൗണ്ടർ (Student Subscriptions)</h3>
+  <ul>
+    <li><strong>വാർഷിക ടാർഗറ്റ് മാറ്റൽ</strong>: വിദ്യാർത്ഥികളിൽ നിന്ന് ഈടാക്കേണ്ട വാർഷിക ഫീസ് തുക (ഉദാഹരണത്തിന് ₹500, ₹1000, ₹1500) ട്രഷറർക്ക് മാറ്റാവുന്നതാണ്. ഇതിനായി ടാർഗറ്റ് കാർഡിലെ <strong>"Edit"</strong> ബട്ടൺ ക്ലിക്ക് ചെയ്യുക. തുക മാറ്റുമ്പോൾ മുഴുവൻ ക്ലാസുകളിലെയും ബാക്കി കുടിശ്ശിക (Dues) തനിയെ കണക്കുകൂട്ടപ്പെടും.</li>
+    <li><strong>ഫീസ് രസീത് നൽകൽ</strong>: വിദ്യാർത്ഥിയുടെ പേരോ സി.ഐ.സി നമ്പറോ തിരഞ്ഞ് <strong>"Quick Collect"</strong> വഴി തുക നൽകി സ്വീകരിക്കുക. സിസ്റ്റം ഓട്ടോമാറ്റിക്കായി ഔദ്യോഗിക രസീത് നമ്പർ (R-XXXX) ജനറേറ്റ് ചെയ്ത് രേഖപ്പെടുത്തും.</li>
+  </ul>
+
+  <!-- SECTION 5 -->
+  <h2>5. യൂണിയൻ വിംഗുകൾ (Union Wings Management)</h2>
+  <p>
+    സ്പോർട്സ്, ഫൈൻ ആർട്സ്, ലിറ്റററി, ദഅ്‌വ, മീഡിയ, പബ്ലിക് റിലേഷൻസ്, വെൽഫെയർ തുടങ്ങിയ എല്ലാ വിംഗുകൾക്കും പ്രത്യേക ഡാഷ്‌ബോർഡ് ലഭ്യമാണ്.
+  </p>
+
+  <h3>5.1 മീറ്റിംഗ് മിനിറ്റ്സുകൾ രേഖപ്പെടുത്തലും പ്രിന്റിംഗും</h3>
+  <div class="feature-card">
+    <div class="feature-card-title">മിനിറ്റ്സ് ചേർക്കുന്ന വിധം:</div>
+    <ol>
+      <li>ഹോം സ്ക്രീനിലെ <strong>"Wing Meeting Minutes"</strong> അല്ലെങ്കിൽ <strong>My Wing > Minutes</strong> തുറക്കുക.</li>
+      <li><strong>"+ Record Minutes"</strong> (മിനിറ്റ്സ് ചേർക്കുക) ക്ലിക്ക് ചെയ്യുക.</li>
+      <li>മീറ്റിംഗ് അജണ്ട, പങ്കെടുത്തവരുടെ പേരുകൾ, തീയതി, സമയം, എടുത്ത തീരുമാനങ്ങൾ (Decisions & Resolutions) എന്നിവ നൽകി സേവ് ചെയ്യുക.</li>
+      <li>റെക്കോർഡ് ചെയ്ത മിനിറ്റ്സ് ക്ലിക്ക് ചെയ്ത് <strong>Print / PDF</strong> വഴി പ്രിന്റ് എടുക്കാനും, <strong>Word Document (.docx)</strong> ആയി ഡൗൺലോഡ് ചെയ്യാനും സാധിക്കും.</li>
+    </ol>
+  </div>
+
+  <h3>5.2 വിംഗ് പോസ്റ്ററുകളും ബാനറുകളും അപ്‌ലോഡ് ചെയ്യൽ</h3>
+  <div class="feature-card">
+    <div class="feature-card-title">പോസ്റ്റർ അപ്‌ലോഡ് ചെയ്യുന്ന വിധം:</div>
+    <ol>
+      <li>ഹോം സ്ക്രീനിലെ <strong>"+ Upload poster"</strong> ബട്ടണിലോ <strong>My Wing > Posters</strong> ടാബിലോ ക്ലിക്ക് ചെയ്യുക.</li>
+      <li>ഫോണിൽ നിന്നോ കമ്പ്യൂട്ടറിൽ നിന്നോ ഇമേജ് തിരഞ്ഞെടുക്കുക (ഓട്ടോ-കംപ്രസ്സർ തനിയെ സൈസ് ഒപ്റ്റിമൈസ് ചെയ്യും).</li>
+      <li>പോസ്റ്റർ തലക്കെട്ടും ബട്ടൺ ആക്ഷനും (View Details, Open Summit, etc.) നൽകുക.</li>
+      <li><strong>Publish Slide</strong> ക്ലിക്ക് ചെയ്യുക. ഉടൻതന്നെ ഹോം സ്ക്രീൻ സ്ലൈഡറിൽ പോസ്റ്റർ പ്രദർശിപ്പിക്കപ്പെടും.</li>
+    </ol>
+  </div>
+
+  <h3>5.3 വിംഗ് അംഗങ്ങളും അപേക്ഷകളും</h3>
+  <ul>
+    <li>വിംഗിൽ അംഗങ്ങളാകാൻ വിദ്യാർത്ഥികൾ സമർപ്പിച്ച പുതിയ അപേക്ഷകൾ കൺവീനർക്ക് പരിശോധിച്ച് <strong>Approve</strong> അല്ലെങ്കിൽ <strong>Decline</strong> ചെയ്യാം.</li>
+    <li>വിംഗ് അംഗങ്ങളുടെ പരിപാടികളിലെ പങ്കാളിത്ത ശതമാനം (Attendance %) തത്സമയം പരിശോധിക്കാം.</li>
+  </ul>
+
+  <!-- SECTION 6 -->
+  <h2>6. പരിപാടികൾ, മത്സരങ്ങൾ & സ്പോട്ട് രജിസ്ട്രേഷൻ</h2>
+  <ol>
+    <li><strong>പ്രോഗ്രാം ഷെഡ്യൂൾ ചെയ്യൽ</strong>: <code>Activity</code> (പൊതു പരിപാടി) അല്ലെങ്കിൽ <code>Competition</code> (പോയിന്റ് മത്സരം) എന്നിവ തിരഞ്ഞെടുത്ത് വേദിയും സമയവും നിശ്ചയിക്കാം.</li>
+    <li><strong>സ്പോട്ട് രജിസ്ട്രേഷൻ</strong>: പരിപാടി ദിവസം സ്പോട്ട് രജിസ്ട്രേഷൻ ഓൺ ചെയ്ത് വിദ്യാർത്ഥികളെ തത്സമയം രജിസ്റ്റർ ചെയ്യാം.</li>
+    <li><strong>ഹാജർ രേഖപ്പെടുത്തൽ</strong>: പങ്കെടുത്തവരുടെ ഹാജർ മാർക്ക് ചെയ്ത് ലോക്ക് ചെയ്യാം.</li>
+    <li><strong>ഫലപ്രഖ്യാപനം</strong>: വിധികർത്താക്കളുടെ മാർക്ക് അനുസരിച്ച് 1, 2, 3 സ്ഥാനങ്ങൾ രേഖപ്പെടുത്തി പബ്ലിഷ് ചെയ്യാം.</li>
+  </ol>
+
+  <!-- SECTION 7 -->
+  <h2>7. ഫൈൻ ആർട്സ് സമ്മിറ്റ് — 101 മത്സരങ്ങൾ</h2>
+  <p>
+    വാഫി ആർട്സ് ഫെസ്റ്റിന്റെ സമഗ്രമായ നിയന്ത്രണ സംവിധാനം:
+  </p>
+  <ul>
+    <li><strong>101 മത്സര ഇനങ്ങൾ</strong>: സ്റ്റേജ്, നോൺ-സ്റ്റേജ് ഇനങ്ങളുടെ ചട്ടങ്ങളും ഷെഡ്യൂളും.</li>
+    <li><strong>ഹൗസ് ഗ്രൂപ്പുകൾ</strong>: 4 ഹൗസുകളുടെ പോയിന്റുകൾ തത്സമയം കണക്കുകൂട്ടി ലീഡർബോർഡിൽ കാണിക്കുന്നു.</li>
+    <li><strong>വ്യക്തിഗത ചാമ്പ്യൻഷിപ്പ്</strong>: വിദ്യാർത്ഥികൾ നേടിയ പോയിന്റുകൾ സ്വയം ടാലി ചെയ്യപ്പെടുന്നു.</li>
+  </ul>
+
+  <!-- SECTION 8 -->
+  <h2>8. വിദ്യാർത്ഥികളുടെ പോർട്ടൽ (Student Dashboard)</h2>
+  <ul>
+    <li>വിദ്യാർത്ഥികൾക്ക് അവരുടെ മത്സരങ്ങളിൽ ഓൺലൈനായി രജിസ്റ്റർ ചെയ്യാം.</li>
+    <li>നേടിയ സമ്മാനങ്ങളുടെ വിവരങ്ങളും ഔദ്യോഗിക ഡിജിറ്റൽ സർട്ടിഫിക്കറ്റുകളും ഡൗൺലോഡ് ചെയ്യാം.</li>
+    <li>അടച്ച ഫീസ് രസീതുകളും ശേഷിക്കുന്ന കുടിശ്ശികയും പരിശോധിക്കാം.</li>
+  </ul>
+
+  <!-- SECTION 9 -->
+  <h2>9. ഔദ്യോഗിക മലയാളം റിപ്പോർട്ട് ജനറേറ്റർ</h2>
+  <p>
+    യൂണിയൻ കൗൺസിലിലോ വാർഷിക ജനറൽ ബോഡിയിലോ സമർപ്പിക്കാനുള്ള ഔദ്യോഗിക റിപ്പോർട്ടുകൾ മലയാളത്തിൽ തയ്യാറാക്കാം:
+  </p>
+  <ul>
+    <li>വിംഗും തീയതിയും സെലക്ട് ചെയ്താൽ സിസ്റ്റം തനിയെ റിപ്പോർട്ട് തയ്യാറാക്കും.</li>
+    <li>നടന്ന പരിപാടികൾ, പങ്കാളിത്ത കണക്കുകൾ, എടുത്ത തീരുമാനങ്ങൾ, സാമ്പത്തിക കണക്കുകൾ എന്നിവ ഉൾപ്പെടുന്നു.</li>
+    <li>റിപ്പോർട്ട് നേരിട്ട് പ്രിന്റ് ചെയ്യുകയോ <strong>Microsoft Word (.docx)</strong> ആയി ഡൗൺലോഡ് ചെയ്യുകയോ ചെയ്യാം.</li>
+  </ul>
+
+  <!-- SECTION 10 -->
+  <h2>10. പതിവുചോദ്യങ്ങളും പരിഹാരങ്ങളും (FAQ)</h2>
+  <div class="feature-card">
+    <p><strong>ചോദ്യം 1: ലെഡ്ജർ തുക മാറ്റാൻ അഡ്മിന് സാധിക്കാത്തത് എന്തുകൊണ്ട്?</strong><br>
+    <em>ഉത്തരം</em>: കോളേജിലെ സാമ്പത്തിക സുതാര്യതയ്ക്കും ഓഡിറ്റിംഗ് മാനദണ്ഡങ്ങൾക്കും വേണ്ടി ലെഡ്ജർ എഡിറ്റ് ചെയ്യാനുള്ള അനുവാദം ട്രഷറർക്ക് മാത്രമായി നിജപ്പെടുത്തിയിരിക്കുന്നു. അഡ്മിന് വിവരങ്ങൾ കാണാൻ (View-only) മാത്രമേ സാധിക്കൂ.</p>
+  </div>
+  <div class="feature-card">
+    <p><strong>ചോദ്യം 2: വിദ്യാർത്ഥികളുടെ വാർഷിക ഫീസ് തുക എങ്ങനെ മാറ്റാം?</strong><br>
+    <em>ഉത്തരം</em>: ട്രഷറർ ലോഗിൻ ചെയ്ത് Student Subscriptions ടാബിലെ Target കാർഡിലുള്ള "Edit" ബട്ടൺ വഴി ആവശ്യമുള്ള തുക സെറ്റ് ചെയ്യാം.</p>
+  </div>
+  <div class="feature-card">
+    <p><strong>ചോദ്യം 3: മീറ്റിംഗ് മിനിറ്റ്സുകൾ പ്രിന്റ് ചെയ്യുന്നത് എങ്ങനെ?</strong><br>
+    <em>ഉത്തരം</em>: My Wing > Minutes ടാബിൽ നിന്നും ബന്ധപ്പെട്ട മീറ്റിംഗ് തുറന്ന് മുകളിലുള്ള Print അല്ലെങ്കിൽ Word ബട്ടൺ ക്ലിക്ക് ചെയ്യുക.</p>
+  </div>
+
+  <div class="footer-note">
+    <strong>MAJLIS UNION STUDENTS' FEDERATION (MUSF)</strong><br>
+    Majlis Umariyya Wafy College, Puramannur &bull; Official Union Application &bull; 2026
+  </div>
+
+</body>
+</html>
