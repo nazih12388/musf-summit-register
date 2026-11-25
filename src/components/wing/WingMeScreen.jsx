@@ -9,6 +9,7 @@ import {
   Wallet,
   BookOpen,
   FileText,
+  Trophy,
   Image as ImageIcon
 } from 'lucide-react';
 import { Hero, Card, ListRow, Tag, SectionHeader } from '@/components/ui';
@@ -25,9 +26,11 @@ export const WingMeScreen = ({
   setIsDark,
   showFinanceEntry = false,
   showLedgerEntry = false,
+  canAccessSummit = false,
   onOpenFinance,
   onOpenOfficialReport,
   onOpenBannerManager,
+  onOpenSummit,
   onSwitchRole,
   onLogout
 }) => {
@@ -106,6 +109,26 @@ export const WingMeScreen = ({
                 title={tr('Union payments & receipts desk', 'പേയ്മെന്റുകളും രസീതുകളും')}
                 subtitle={tr('Collect fees, issue receipts & export reports', 'ഫീസ് ശേഖരണവും റിപ്പോർട്ടുകളും')}
                 onClick={() => onOpenFinance('payments')}
+              />
+            </Card>
+          </div>
+        )}
+
+        {/* Fine Arts Summit Festival Entry */}
+        {canAccessSummit && onOpenSummit && (
+          <div className="space-y-2.5">
+            <SectionHeader title={tr('Fine Arts Summit Festival', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ് കലോത്സവം')} />
+            <Card noPadding divided>
+              <ListRow
+                icon={Trophy}
+                iconTone="teal"
+                title={tr('Fine Arts Summit Operations', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ് കൺസോൾ')}
+                subtitle={tr(
+                  'Manage 101 events, house teams, judging, marks & certificates',
+                  '101 ഇനങ്ങൾ, ഹൗസ് ടീമുകൾ, വിധിനിർണ്ണയം, സർട്ടിഫിക്കറ്റുകൾ'
+                )}
+                statusBadge={<Tag variant="teal">Summit</Tag>}
+                onClick={onOpenSummit}
               />
             </Card>
           </div>

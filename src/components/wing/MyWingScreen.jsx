@@ -12,6 +12,8 @@ import {
   EmptyState
 } from '@/components/ui';
 import { WingMinutesSection } from './WingMinutesSection';
+import { SummitRegisterModule } from '../admin/SummitRegisterModule';
+import { isFineArtsWing } from '../../utils/wingHelper';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -31,6 +33,7 @@ export const MyWingScreen = ({
   canPostNotice = false,
   canEditMembers = false,
   canManageMinutes = false,
+  canAccessSummit = false,
   actorName = 'Official',
   onApproveJoinRequest,
   onDeclineJoinRequest,
@@ -162,6 +165,11 @@ export const MyWingScreen = ({
   );
 
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
+  const isFineArts =
+    canAccessSummit ||
+    Boolean(currentWingObj && isFineArtsWing(currentWingObj)) ||
+    (visibleWings || []).some(isFineArtsWing) ||
+    (wings || []).some(isFineArtsWing);
 
   return (
     <div className="space-y-6 pb-8 select-none">
@@ -214,6 +222,7 @@ export const MyWingScreen = ({
           onChange={onSegmentChange}
           options={[
             { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
+            ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
             { id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount },
             { id: 'requests', label: tr('Requests', 'അപേക്ഷകൾ'), count: pendingJoinRequests.length },
             { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
@@ -284,6 +293,13 @@ export const MyWingScreen = ({
                 })}
               </Card>
             )}
+          </div>
+        )}
+
+        {/* Segment: Fine Arts Summit */}
+        {activeSegment === 'summit' && isFineArts && (
+          <div className="space-y-4">
+            <SummitRegisterModule />
           </div>
         )}
 

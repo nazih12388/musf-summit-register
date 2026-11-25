@@ -43,8 +43,10 @@ export const SummitRegisterModule = ({ onBack }) => {
   // Permission Check: Admin, Fine Arts Wing Members, and Union Executive Council
   const isAdmin = currentUser?.role === 'admin';
   const isFineArtsMember =
-    isFineArtsWingConvener(currentUser, wings, unionOfficials) ||
-    currentUser?.role === 'executive';
+    isAdmin ||
+    currentUser?.role === 'executive' ||
+    currentUser?.role === 'convener' ||
+    isFineArtsWingConvener(currentUser, wings, unionOfficials);
 
   const canEditSummit = isAdmin || isFineArtsMember;
 

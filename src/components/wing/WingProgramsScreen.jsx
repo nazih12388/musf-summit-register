@@ -10,6 +10,7 @@ import {
   SegmentedControl
 } from '@/components/ui';
 import { SummitRegisterModule } from '../admin/SummitRegisterModule';
+import { isFineArtsWing } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
 
 function formatDateBadge(dateStr) {
@@ -131,7 +132,11 @@ export const WingProgramsScreen = ({
     }
   };
 
-  const effectiveMode = canAccessSummit ? programMode : 'wing';
+  const hasSummitAccess =
+    canAccessSummit ||
+    (selectedWingId !== 'all' && (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))) ||
+    (wings || []).some(isFineArtsWing);
+  const effectiveMode = hasSummitAccess ? programMode : 'wing';
 
   return (
     <div className="space-y-6 pb-8 select-none">
@@ -161,7 +166,7 @@ export const WingProgramsScreen = ({
       <div className="px-4 sm:px-6 space-y-5">
         {wingSwitcher}
 
-        {canAccessSummit && (
+        {hasSummitAccess && (
           <SegmentedControl
             layoutIdPrefix="wingProgramsModeSeg"
             value={effectiveMode}

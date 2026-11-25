@@ -13,6 +13,7 @@ import {
   PosterSlider
 } from '@/components/ui';
 import { getTimeGreeting, toTitleCase } from '@/utils/format';
+import { isFineArtsWing } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
 
 function formatDateBadge(dateStr) {
@@ -232,7 +233,10 @@ export const WingHomeScreen = ({
         )}
 
         {/* Fine Arts Summit Direct Deep Link */}
-        {canAccessSummit && onOpenSummit && (
+        {(canAccessSummit ||
+          (selectedWingId !== 'all' && (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))) ||
+          (wings || []).some(isFineArtsWing)) &&
+          onOpenSummit && (
           <Card noPadding>
             <ListRow
               icon={Trophy}

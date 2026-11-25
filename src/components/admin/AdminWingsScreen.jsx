@@ -13,6 +13,8 @@ import {
 } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
 import { WingMinutesSection } from '../wing/WingMinutesSection';
+import { SummitRegisterModule } from './SummitRegisterModule';
+import { isFineArtsWing } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminWingsScreen = ({
@@ -117,6 +119,7 @@ export const AdminWingsScreen = ({
             options={[
               { id: 'members', label: 'Members', count: wingMembers.length },
               { id: 'programs', label: 'Programs', count: wingProgs.length },
+              ...(isFineArtsWing(selectedWing) ? [{ id: 'summit', label: 'Fine Arts Summit' }] : []),
               { id: 'minutes', label: 'Minutes', count: wingMeetings.length },
               { id: 'results', label: 'Results', count: wingResults.length },
               { id: 'requests', label: 'Requests', count: wingRequests.length },
@@ -197,6 +200,12 @@ export const AdminWingsScreen = ({
                 ))}
               </Card>
             )
+          )}
+
+          {detailTab === 'summit' && isFineArtsWing(selectedWing) && (
+            <div className="space-y-4">
+              <SummitRegisterModule />
+            </div>
           )}
 
           {detailTab === 'results' && (
@@ -369,7 +378,11 @@ export const AdminWingsScreen = ({
                   title={w.name}
                   subtitle={`${memberCount} members • ${progCount} programs`}
                   statusBadge={
-                    reqCount > 0 ? <Tag variant="teal">{reqCount} requests</Tag> : null
+                    reqCount > 0 ? (
+                      <Tag variant="teal">{reqCount} requests</Tag>
+                    ) : isFineArtsWing(w) ? (
+                      <Tag variant="teal">Summit</Tag>
+                    ) : null
                   }
                   index={idx}
                   onClick={() => openWingDetail(w)}

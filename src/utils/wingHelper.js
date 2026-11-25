@@ -161,14 +161,35 @@ export const isFineArtsWing = (wing) => {
     wing.isSummitModule === true ||
     id === 'fine_arts' ||
     id === 'fine-arts' ||
+    id.includes('fine') ||
+    id.includes('art') ||
+    id.includes('summit') ||
     code === 'faw' ||
     shortName.includes('fine') ||
+    shortName.includes('art') ||
     name.includes('fine') ||
-    name.includes('summit')
+    name.includes('art') ||
+    name.includes('summit') ||
+    name.includes('കല') ||
+    name.includes('ഫൈൻ') ||
+    name.includes('ആർട്സ്')
   );
 };
 
 export const isFineArtsWingConvener = (user, wings = [], unionOfficials = []) => {
+  if (!user) return false;
+  if (user.role === 'admin' || user.role === 'executive') return true;
+  const desig = String(user.designation || '').toLowerCase();
+  const username = String(user.username || '').toLowerCase();
+  if (
+    desig.includes('fine') ||
+    desig.includes('art') ||
+    desig.includes('summit') ||
+    username.includes('fine') ||
+    username.includes('art')
+  ) {
+    return true;
+  }
   const wing = resolveConvenerWing(user, wings, unionOfficials);
   return isFineArtsWing(wing);
 };

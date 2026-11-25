@@ -197,9 +197,11 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     hasPermission(currentUser, 'viewPayments', { settings, unionOfficials }) === true ||
     hasPermission(currentUser, 'viewPayments', permOpts);
   const canAccessSummit =
-    (isExecutive && (effectiveSelectedWingId === 'all' || scopedWings.some(isFineArtsWing))) ||
+    isExecutive ||
+    currentUser?.role === 'admin' ||
     scopedWings.some(isFineArtsWing) ||
-    (effectiveSelectedWingId === 'all' && availableSwitchWings.some(isFineArtsWing)) ||
+    availableSwitchWings.some(isFineArtsWing) ||
+    (wings || []).some(isFineArtsWing) ||
     isFineArtsWingConvener(currentUser, wings, unionOfficials);
 
   const handleOpenTab = (tabId, opts = {}) => {
@@ -351,6 +353,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             canPostNotice={canPostNotice}
             canEditMembers={canManageRequests}
             canManageMinutes={canAddProgram || canPostNotice || isExecutive}
+            canAccessSummit={canAccessSummit}
             actorName={actorName}
             onApproveJoinRequest={approveWingJoinRequest}
             onDeclineJoinRequest={declineWingJoinRequest}
@@ -419,11 +422,13 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             setIsDark={setIsDark}
             showFinanceEntry={showFinance}
             showLedgerEntry={showLedgerBook}
+            canAccessSummit={canAccessSummit}
             onOpenFinance={(fTab = 'payments') =>
               handleOpenTab('finance', { financeTab: fTab })
             }
             onOpenOfficialReport={() => setReportModalOpen(true)}
             onOpenBannerManager={() => setBannerModalOpen(true)}
+            onOpenSummit={() => handleOpenTab('programs', { programMode: 'summit' })}
             onSwitchRole={switchRole}
             onLogout={logout}
           />
