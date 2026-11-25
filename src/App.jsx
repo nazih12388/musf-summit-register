@@ -63,7 +63,7 @@ export function AppContent() {
       const currentAuthKey = currentUser.id || currentUser.username || currentUser.role;
       if (lastAuthUserIdRef.current !== currentAuthKey) {
         lastAuthUserIdRef.current = currentAuthKey;
-        if (currentUser.role === 'admin') setActiveTab('dashboard');
+        if (currentUser.role === 'admin') setActiveTab('home');
         else if (currentUser.role === 'executive') setActiveTab('home');
         else if (currentUser.role === 'convener') setActiveTab('home');
         else if (currentUser.role === 'leader') setActiveTab('overview');
@@ -126,7 +126,10 @@ export function AppContent() {
           isDark={isDark}
           setIsDark={setIsDark}
         />
-      ) : currentUser.role === 'student' || currentUser.role === 'convener' || currentUser.role === 'executive' ? (
+      ) : currentUser.role === 'student' ||
+          currentUser.role === 'convener' ||
+          currentUser.role === 'executive' ||
+          currentUser.role === 'admin' ? (
         <>
           <QuotaBanner />
           <ErrorBoundary onReset={() => setActiveTab('home')}>
@@ -148,6 +151,14 @@ export function AppContent() {
             )}
             {currentUser.role === 'executive' && (
               <UnionExecutiveDashboard
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                isDark={isDark}
+                setIsDark={setIsDark}
+              />
+            )}
+            {currentUser.role === 'admin' && (
+              <AdminDashboard
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
                 isDark={isDark}

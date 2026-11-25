@@ -395,6 +395,37 @@ All 14 screenshots (7 roles × 2 viewports: 390px mobile and 1280px desktop) cap
 
 ---
 
+## Wing Member, Chairman/Secretary, Spot, Attendance, Payments & Admin Rebuild
+
+### Step 1 — Wing Member, Convenor, Chairman & Secretary (`commit 1837068`)
+- Added `isEmulatorMode` flag and emulator connectors in `src/services/firebase.js` while keeping `projectId: "musf-union-app"`; added collections `fees`, `dues`, `payments`, `wingJoinRequests`, `positions`.
+- Created `src/config/permissions.js` with `DEFAULT_POSITIONS` (including `Treasurer`), 13 `PERMISSION_DEFINITIONS`, `DEFAULT_PERMISSIONS_MATRIX`, multi-wing `getUserWingIds`, and `hasPermission`.
+- Updated `src/config/navigation.js` bottom bars for `convener`, `executive` (`[Home, My wing, Programs, Results, Me]` with red count badges `pendingJoinRequests` and `resultsDue`), and `admin` (`[Home, People, Wings, Programs, More]`).
+- Built `src/components/ui/DataTable.jsx`, `src/components/wing/` (`WingHomeScreen`, `MyWingScreen`, `WingProgramsScreen`, `ProgramDetailScreen`, `WingResultsScreen`, `WingMeScreen`, `WingWorkspace`), and wired `WingConvenerDashboard` & `UnionExecutiveDashboard` in `src/App.jsx`.
+- Gated `INITIAL_*` demo data behind `isEmulatorMode` in `AuthContext.jsx` and `AppContext.jsx` so production starts empty.
+
+### Step 2 — Spot Registration, Program Attendance & QR Check-in (`commit cbe0c83`)
+- Added `qrcode` & `jsqr` lazy QR utilities (`StudentQrCard`, `QrScannerSheet`) in `src/components/ui/QrTools.jsx`.
+- Built `SpotRegistrationSheet.jsx` with continuous mobile entry, slot/wing/section limit checks, cap override logging, optional entry fee pay-now/mark-due, walk-in "Mark present immediately", and QR scan support.
+- Wired `ProgramDetailScreen.jsx` Attendance lock/override/5m undo & tie-supporting Results, plus `AttendanceAndSpotReport.jsx` (Excel + PDF).
+- Added `StudentQrCard` inside Student `ProfileScreen.jsx`.
+
+### Step 3 — Payments & Receipt Tracking (`commit b11a721`)
+- Built `src/services/paymentsService.js` with sequential `R-0001` receipts, PDF statements, WhatsApp PNG/link share, and Excel/PDF exports.
+- Added Wallet button + `#DC2626` due dot in `Hero.jsx` and `StudentPaymentsScreen.jsx` (`StudentDashboard` Wallet screen; removed duplicate subscription card from `ProfileScreen.jsx`).
+- Built `FinanceConsole.jsx` (Overview, Single & Bulk Class collection, Fees/Dues + Send Reminder, Void with reason, Day/Wing/Purpose/Class + Daily Closing reports) and wired under Executive/Treasurer `Me > Union payments & receipts`.
+
+### Step 4 — Admin Dashboard
+- Built `AdminHomeScreen.jsx` (`Hero`, overlapping `"Needs your attention"`, `Quick add`, 2×2 `Overview`, `Recent activity` from `auditLogs`).
+- Built `AdminPeopleScreen.jsx` (`[Students | Office bearers]`, `DataTable`, Add/Edit student sheet, Appoint/Edit office bearer with `Treasurer` & multi-wing selection).
+- Built `AdminWingsScreen.jsx` (Wings list, Add wing, Detail `[Members | Programs | Results | Requests | Settings]`).
+- Built `AdminProgramsScreen.jsx` (`[Union programs | Fine Arts Summit]`, shared `ProgramDetailScreen` + `SummitRegisterModule`).
+- Built `AdminMoreScreen.jsx` (`Finance`, `Reports`, `Notices`, interactive `Permissions matrix`, `Positions`, `Home content`, `Settings`, `Audit log`, `Sign out`).
+- Rewrote `AdminDashboard.jsx` on `@/components/ui/AppShell` and routed `admin` directly through `AppShell` in `src/App.jsx` with `0` build/lint errors.
+
+
+---
+
 ## Wing, Chairman, Secretary, Admin, Spot Registration, Attendance & Payments
 **Branch Baseline Tag**: `pre-wing-admin` (`fc54855`)
 
