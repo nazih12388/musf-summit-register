@@ -565,6 +565,10 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       onTabChange={handleShellTabChange}
       badges={studentBadges}
       appTitle="MUSF Union"
+      userName={currentUser?.name || currentUser?.username}
+      userRoleLabel="MUSF Member"
+      isDark={isDark}
+      setIsDark={setIsDark}
     >
       {renderScreen()}
     </AppShell>

@@ -480,6 +480,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
         onTabChange={(id) => handleOpenTab(id)}
         badges={badges}
         appTitle="MUSF Union"
+        userName={currentUser?.name || currentUser?.username}
+        userRoleLabel={isExecutive ? 'Executive Council' : currentWing?.name || 'Wing Member'}
+        isDark={isDark}
+        setIsDark={setIsDark}
       >
         {renderScreen()}
       </AppShell>

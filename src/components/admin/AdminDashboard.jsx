@@ -310,6 +310,8 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
       badges={badges}
       userName={currentUser?.name || 'Administrator'}
       userRoleLabel="Central Administrator"
+      isDark={isDark}
+      setIsDark={setIsDark}
       onOpenSettings={() => handleNavigateTab('more')}
     >
       {renderScreen()}
