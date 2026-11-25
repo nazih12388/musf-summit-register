@@ -48,6 +48,30 @@ const parseAttendees = (val) => {
     .filter(Boolean);
 };
 
+export const matchesMeetingWing = (meetingWingId, targetWingId, wingsMap = {}) => {
+  if (!targetWingId || targetWingId === 'all') return true;
+  const pWing = String(meetingWingId || '').toLowerCase().trim();
+  const selWing = String(targetWingId || '').toLowerCase().trim();
+  if (!pWing) return false;
+  if (pWing === selWing) return true;
+  const normP = pWing.replace(/[-_\s]+/g, '');
+  const normSel = selWing.replace(/[-_\s]+/g, '');
+  if (normP === normSel) return true;
+  if ((normP.includes('fineart') || normP.includes('summit')) && (normSel.includes('fineart') || normSel.includes('summit'))) return true;
+  if (normP.includes('sport') && normSel.includes('sport')) return true;
+
+  const currentWing = wingsMap[targetWingId] || Object.values(wingsMap).find(w => String(w.id || '').toLowerCase() === selWing);
+  if (currentWing) {
+    const wCode = String(currentWing.code || '').toLowerCase().trim();
+    const wName = String(currentWing.name || '').toLowerCase().trim();
+    const wShort = String(currentWing.shortName || '').toLowerCase().trim();
+    if (wCode && (pWing === wCode || normP === wCode.replace(/[-_\s]+/g, ''))) return true;
+    if (wShort && normP === wShort.replace(/[-_\s]+/g, '')) return true;
+    if (wName && normP === wName.replace(/[-_\s]+/g, '')) return true;
+  }
+  return false;
+};
+
 /**
  * Canonical Meeting Minutes component shared across Wing > My wing > Minutes
  * and Admin > Wings > Detail > Minutes.
@@ -90,7 +114,7 @@ export const WingMinutesSection = ({
   const openCreateForm = () => {
     setEditingId(null);
     setForm({
-      wingId: selectedWingId !== 'all' ? selectedWingId : wings[0]?.id || '',
+      wingId: selectedWingId !== 'all' ? selectedWingId : wings[0]?.id || 'fine_arts',
       title: '',
       date: todayStr,
       time: '04:00 PM',
@@ -139,15 +163,15 @@ export const WingMinutesSection = ({
     const q = search.toLowerCase().trim();
     return (wingPrograms || [])
       .filter((p) => p.type === 'meeting')
-      .filter((p) => (selectedWingId === 'all' ? true : p.wingId === selectedWingId))
+      .filter((p) => matchesMeetingWing(p.wingId, selectedWingId, wingsMap))
       .filter((p) => {
         if (!q) return true;
-        return [p.title, p.venue, p.agenda, p.decisions]
+        return [p.title, p.venue, p.agenda, p.decisions, p.description, p.report]
           .filter(Boolean)
           .some((f) => String(f).toLowerCase().includes(q));
       })
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  }, [wingPrograms, selectedWingId, search]);
+  }, [wingPrograms, selectedWingId, search, wingsMap]);
 
   const toggleQuickAttendee = (name) => {
     const clean = toTitleCase(name);
@@ -432,18 +456,23 @@ export const WingMinutesSection = ({
         title={editingId ? tr('Edit meeting minutes', 'മിനിറ്റ്സ് തിരുത്തുക') : tr('Record meeting minutes', 'മിനിറ്റ്സ് രേഖപ്പെടുത്തുക')}
       >
         <form onSubmit={handleSave} className="space-y-3 text-[13px]">
-          {wings.length > 1 && selectedWingId === 'all' && (
-            <select
-              value={form.wingId}
-              onChange={(e) => setForm({ ...form, wingId: e.target.value })}
-              className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
-            >
-              {wings.map((w) => (
-                <option key={w.id} value={w.id}>
-                  {w.name}
-                </option>
-              ))}
-            </select>
+          {wings.length > 0 && (
+            <div>
+              <label className="text-xs text-slate-500 block mb-1">
+                {tr('Union Wing', 'വിംഗ്')}
+              </label>
+              <select
+                value={form.wingId}
+                onChange={(e) => setForm({ ...form, wingId: e.target.value })}
+                className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
+              >
+                {wings.map((w) => (
+                  <option key={w.id} value={w.id}>
+                    {w.name} {w.shortName ? `(${w.shortName})` : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
 
           <input

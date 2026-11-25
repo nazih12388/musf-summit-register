@@ -12,7 +12,7 @@ import {
   EmptyState
 } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
-import { WingMinutesSection } from '../wing/WingMinutesSection';
+import { WingMinutesSection, matchesMeetingWing } from '../wing/WingMinutesSection';
 import { SummitRegisterModule } from './SummitRegisterModule';
 import { isFineArtsWing } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
@@ -87,7 +87,7 @@ export const AdminWingsScreen = ({
   const wingMeetings = useMemo(
     () =>
       selectedWing
-        ? wingPrograms.filter((p) => p.wingId === selectedWing.id && p.type === 'meeting')
+        ? wingPrograms.filter((p) => p.type === 'meeting' && matchesMeetingWing(p.wingId, selectedWing.id))
         : [],
     [selectedWing, wingPrograms]
   );
@@ -268,7 +268,7 @@ export const AdminWingsScreen = ({
 
           {detailTab === 'minutes' && (
             <WingMinutesSection
-              wings={[selectedWing]}
+              wings={wings}
               wingPrograms={wingPrograms}
               students={students}
               selectedWingId={selectedWing.id}

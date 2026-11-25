@@ -1,5 +1,5 @@
 import React, { useMemo } from 'react';
-import { Calendar, Trophy, Users, Plus, FileText } from 'lucide-react';
+import { Calendar, Trophy, Users, Plus, FileText, Receipt, Wallet, TrendingUp, TrendingDown, BookOpen } from 'lucide-react';
 import {
   Hero,
   OverlapCard,
@@ -29,6 +29,8 @@ export const WingHomeScreen = ({
   currentUser,
   roleLabel,
   activeWingLabel,
+  isTreasurer = false,
+  treasuryStats = null,
   unreadCount = 0,
   membersCount = 0,
   upcomingPrograms = [],
@@ -87,7 +89,50 @@ export const WingHomeScreen = ({
         />
 
         <OverlapCard>
-          {todayProgram ? (
+          {isTreasurer ? (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex-1 min-w-0">
+                <span className="text-xs text-[#0E7C86] dark:text-teal-300 font-medium block mb-2">
+                  {tr('Central Treasury & Account Book', 'സെൻട്രൽ ട്രഷറി & അക്കൗണ്ട് ബുക്ക്')}
+                </span>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                      {tr('Reserve Balance', 'നീക്കിയിരിപ്പ്')}
+                    </span>
+                    <span className="text-lg font-semibold text-[#0E7C86] dark:text-teal-300 tabular-nums">
+                      ₹{(treasuryStats?.closingBalance || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                      {tr('Collections', 'വരവ്')}
+                    </span>
+                    <span className="text-lg font-medium text-emerald-600 dark:text-emerald-400 tabular-nums">
+                      ₹{(treasuryStats?.totalIncome || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                      {tr('Pending Dues', 'കുടിശ്ശിക')}
+                    </span>
+                    <span className="text-lg font-medium text-amber-600 dark:text-amber-400 tabular-nums">
+                      ₹{(treasuryStats?.pendingDues || 0).toLocaleString('en-IN')}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => onNavigateTab('finance', { financeTab: 'ledger' })}
+                className="min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer shadow-sm"
+              >
+                <Receipt className="w-4 h-4" />
+                <span>{tr('Account book', 'അക്കൗണ്ട് ബുക്ക്')}</span>
+              </button>
+            </div>
+          ) : todayProgram ? (
             <div className="space-y-3">
               {/* Plain stat numbers at a glance */}
               <div className="grid grid-cols-3 gap-2 pb-3 border-b border-[#E2E8F0] dark:border-white/[0.08] text-center">
@@ -252,6 +297,34 @@ export const WingHomeScreen = ({
           </Card>
         )}
 
+        {/* Central Treasury Desk (Prioritized for Treasurer) */}
+        {isTreasurer && (
+          <div className="space-y-3">
+            <SectionHeader
+              title={tr('Central Treasury & Finance', 'സെൻട്രൽ ട്രഷറി & ഫിനാൻസ്')}
+            />
+            <Card noPadding divided>
+              <ListRow
+                icon={Receipt}
+                iconTone="teal"
+                title={tr('Central Treasury Account Book', 'സെൻട്രൽ ട്രഷറി അക്കൗണ്ട് ബുക്ക്')}
+                subtitle={tr('Official cashbook ledger, receipts, vouchers & daily transactions', 'ഔദ്യോഗിക ലെഡ്ജർ, വൗച്ചറുകൾ, സ്റ്റേറ്റ്മെന്റ്')}
+                statusBadge={<Tag variant="teal">{tr('Ledger Active', 'ലെഡ്ജർ')}</Tag>}
+                trailingText={`${treasuryStats?.cleanTxnsCount || 0} entries`}
+                onClick={() => onNavigateTab('finance', { financeTab: 'ledger' })}
+              />
+              <ListRow
+                icon={Wallet}
+                iconTone="amber"
+                title={tr('Student Annual Subscriptions', 'വാർഷിക സബ്സ്ക്രിപ്ഷൻ')}
+                subtitle={tr('Target ₹1,000 per student annual subscription desk & receipts', 'വിദ്യാർത്ഥി വാർഷിക സബ്സ്ക്രിപ്ഷൻ കൗണ്ടർ')}
+                trailingText={`${treasuryStats?.subCount || 0} collected`}
+                onClick={() => onNavigateTab('finance', { financeTab: 'payments' })}
+              />
+            </Card>
+          </div>
+        )}
+
         {/* Minutes Shortcut */}
         {onOpenMinutes && (
           <Card noPadding>
@@ -294,49 +367,51 @@ export const WingHomeScreen = ({
           </div>
         )}
 
-        {/* 3. UPCOMING PROGRAMS */}
-        <div className="space-y-2.5">
-          <SectionHeader
-            title={tr('Upcoming programs', 'വരാനിരിക്കുന്ന പരിപാടികൾ')}
-            count={upcomingPrograms.length}
-            actionLabel={tr('View all', 'എല്ലാം കാണുക')}
-            onAction={() => onNavigateTab('programs')}
-          />
-
-          {upcomingPrograms.length === 0 ? (
-            <EmptyState
-              icon={Calendar}
-              title={tr('No upcoming programs scheduled', 'വരാനിരിക്കുന്ന പരിപാടികൾ ഇല്ല')}
-              actionLabel={canAddProgram ? tr('Add program', 'ചേർക്കുക') : ''}
-              onAction={canAddProgram ? onOpenAddProgram : undefined}
+        {/* 3. UPCOMING PROGRAMS (Omitted for Treasurer who focuses on Accounts) */}
+        {!isTreasurer && (
+          <div className="space-y-2.5">
+            <SectionHeader
+              title={tr('Upcoming programs', 'വരാനിരിക്കുന്ന പരിപാടികൾ')}
+              count={upcomingPrograms.length}
+              actionLabel={tr('View all', 'എല്ലാം കാണുക')}
+              onAction={() => onNavigateTab('programs')}
             />
-          ) : (
-            <Card noPadding divided>
-              {upcomingPrograms.slice(0, 4).map((prog, idx) => {
-                const wing = wingsMap[prog.wingId];
-                const regCount = Array.isArray(prog.registeredStudents) ? prog.registeredStudents.length : 0;
-                const statusTag = prog.spotRegistrationOpen ? (
-                  <Tag variant="teal">{tr('Spot open', 'സ്പോട്ട് ഓപ്പൺ')}</Tag>
-                ) : prog.isRegistrationOpen ? (
-                  <Tag variant="success">{tr('Open', 'തുറന്നു')}</Tag>
-                ) : null;
 
-                return (
-                  <ListRow
-                    key={prog.id || idx}
-                    dateBlock={formatDateBadge(prog.date)}
-                    title={prog.title}
-                    subtitle={[prog.time, prog.venue, wing?.shortName].filter(Boolean).join(' • ') || 'Campus event'}
-                    statusBadge={statusTag}
-                    trailingText={`${regCount} entries`}
-                    index={idx}
-                    onClick={() => onOpenProgramDetail(prog, 'entries')}
-                  />
-                );
-              })}
-            </Card>
-          )}
-        </div>
+            {upcomingPrograms.length === 0 ? (
+              <EmptyState
+                icon={Calendar}
+                title={tr('No upcoming programs scheduled', 'വരാനിരിക്കുന്ന പരിപാടികൾ ഇല്ല')}
+                actionLabel={canAddProgram ? tr('Add program', 'ചേർക്കുക') : ''}
+                onAction={canAddProgram ? onOpenAddProgram : undefined}
+              />
+            ) : (
+              <Card noPadding divided>
+                {upcomingPrograms.slice(0, 4).map((prog, idx) => {
+                  const wing = wingsMap[prog.wingId];
+                  const regCount = Array.isArray(prog.registeredStudents) ? prog.registeredStudents.length : 0;
+                  const statusTag = prog.spotRegistrationOpen ? (
+                    <Tag variant="teal">{tr('Spot open', 'സ്പോട്ട് ഓപ്പൺ')}</Tag>
+                  ) : prog.isRegistrationOpen ? (
+                    <Tag variant="success">{tr('Open', 'തുറന്നു')}</Tag>
+                  ) : null;
+
+                  return (
+                    <ListRow
+                      key={prog.id || idx}
+                      dateBlock={formatDateBadge(prog.date)}
+                      title={prog.title}
+                      subtitle={[prog.time, prog.venue, wing?.shortName].filter(Boolean).join(' • ') || 'Campus event'}
+                      statusBadge={statusTag}
+                      trailingText={`${regCount} entries`}
+                      index={idx}
+                      onClick={() => onOpenProgramDetail(prog, 'entries')}
+                    />
+                  );
+                })}
+              </Card>
+            )}
+          </div>
+        )}
 
         {/* 4. RECENT RESULTS */}
         {recentResultsPrograms.length > 0 && (

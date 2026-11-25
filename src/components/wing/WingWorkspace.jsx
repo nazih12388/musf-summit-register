@@ -6,7 +6,8 @@ import {
   getUserWingIds,
   hasPermission,
   isChairmanOrSecretary,
-  isTreasurerUser
+  isTreasurerUser,
+  resolvePositionKey
 } from '../../config/permissions';
 import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
 import { WingHomeScreen } from './WingHomeScreen';
@@ -37,6 +38,8 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     notifications = [],
     wingJoinRequests = [],
     settings = {},
+    accountBook = [],
+    subscriptions = [],
     addWingProgram,
     updateWing,
     updateWingProgram,
@@ -188,11 +191,72 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   const canPublishResults = hasPermission(currentUser, 'publishResults', permOpts);
   const canManageRequests = hasPermission(currentUser, 'manageJoinRequests', permOpts);
   const canPostNotice = hasPermission(currentUser, 'postWingNotices', permOpts);
+  const isTreasurer =
+    currentUser?.role !== 'admin' &&
+    (currentUser?.role === 'treasurer' ||
+      resolvePositionKey(currentUser, unionOfficials) === 'treasurer' ||
+      String(currentUser?.designation || '').toLowerCase().includes('treasur') ||
+      isTreasurerUser(currentUser, unionOfficials));
+
+  const treasuryStats = useMemo(() => {
+    const cleanAccountBook = (accountBook || []).filter(item => {
+      if (!item) return false;
+      if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'demo_1', 'demo_2'].includes(item.id)) return false;
+      if (item.id?.startsWith('demo') || item.isDemo) return false;
+      if (/demo|sample|dummy|test transaction/i.test(item.purpose || '')) return false;
+      if (/demo|sample|dummy|test/i.test(item.remarks || '')) return false;
+      return true;
+    });
+
+    const cleanSubscriptions = (subscriptions || []).filter(sub => {
+      if (!sub) return false;
+      if (['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(sub.id)) return false;
+      if (sub.id?.startsWith('demo') || sub.isDemo) return false;
+      if (/demo|sample|test/i.test(sub.remarks || '')) return false;
+      return true;
+    });
+
+    const openingBalance = Number(settings?.fundOpeningBalance) || 0;
+    const ledgerIncome = cleanAccountBook.reduce((acc, t) => acc + (t.type === 'INCOME' ? Number(t.amount || 0) : 0), 0);
+    const subIncome = cleanSubscriptions.reduce((acc, s) => acc + Number(s.amount || 0), 0);
+    const totalIncome = openingBalance + ledgerIncome + subIncome;
+    const totalExpense = cleanAccountBook.reduce((acc, t) => acc + (t.type === 'EXPENSE' || Number(t.expenseAmount) > 0 ? Number(t.amount || t.expenseAmount || 0) : 0), 0);
+    const closingBalance = totalIncome - totalExpense;
+
+    const totalTarget = (students || []).length * 1000;
+    const pendingDues = Math.max(0, totalTarget - subIncome);
+
+    return {
+      openingBalance,
+      totalIncome,
+      totalExpense,
+      closingBalance,
+      pendingDues,
+      cleanTxnsCount: cleanAccountBook.length,
+      subCount: cleanSubscriptions.length
+    };
+  }, [accountBook, subscriptions, settings?.fundOpeningBalance, students]);
+
+  const userWingIds = useMemo(() => getUserWingIds(currentUser, wings, unionOfficials), [currentUser, wings, unionOfficials]);
+  const isConvenerUser =
+    currentUser?.role === 'convener' ||
+    currentUser?.role === 'wing_convenor' ||
+    String(currentUser?.designation || '').toLowerCase().includes('conven') ||
+    userWingIds.length > 0;
+  const canManageMinutes =
+    currentUser?.role === 'admin' ||
+    isExecutive ||
+    canAddProgram ||
+    canPostNotice ||
+    isConvenerUser;
+
   const showFinance =
+    isTreasurer ||
     isTreasurerUser(currentUser, unionOfficials) ||
     hasPermission(currentUser, 'viewPayments', permOpts) ||
     hasPermission(currentUser, 'recordPayments', permOpts);
   const showLedgerBook =
+    isTreasurer ||
     isTreasurerUser(currentUser, unionOfficials) ||
     hasPermission(currentUser, 'viewPayments', { settings, unionOfficials }) === true ||
     hasPermission(currentUser, 'viewPayments', permOpts);
@@ -352,7 +416,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             canManageRequests={canManageRequests}
             canPostNotice={canPostNotice}
             canEditMembers={canManageRequests}
-            canManageMinutes={canAddProgram || canPostNotice || isExecutive}
+            canManageMinutes={canManageMinutes}
             canAccessSummit={canAccessSummit}
             actorName={actorName}
             onApproveJoinRequest={approveWingJoinRequest}
@@ -443,6 +507,8 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             currentUser={currentUser}
             roleLabel={roleLabel}
             activeWingLabel={activeWingLabel}
+            isTreasurer={isTreasurer}
+            treasuryStats={treasuryStats}
             unreadCount={unreadCount}
             membersCount={membersCount}
             upcomingPrograms={upcomingPrograms}

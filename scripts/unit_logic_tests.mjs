@@ -339,10 +339,28 @@ function runSpotRegistrationAndAccountTests() {
     false,
     'WingWorkspace contains no undefined currentWing reference'
   );
+
+  // 7. Minutes across all wings & Treasurer account dashboard assertions
+  const wingMinutesCode = readFileSync(new URL('../src/components/wing/WingMinutesSection.jsx', import.meta.url), 'utf8');
+  assert.ok(
+    wingMinutesCode.includes('matchesMeetingWing'),
+    'WingMinutesSection exports matchesMeetingWing for robust multi-wing matching'
+  );
+
+  const appContextCode = readFileSync(new URL('../src/context/AppContext.jsx', import.meta.url), 'utf8');
+  assert.ok(
+    appContextCode.includes('agenda: progData.agenda') && appContextCode.includes('decisions: progData.decisions') && appContextCode.includes('attendees:'),
+    'AppContext addWingProgram stores agenda, decisions, attendees for meeting minutes'
+  );
+
+  assert.ok(
+    wingHomeCode.includes('isTreasurer') && wingHomeCode.includes('Reserve Balance') && wingHomeCode.includes('Account book'),
+    'WingHomeScreen has dedicated Treasurer Account view instead of programs count'
+  );
 }
 
 runPermissionsTests();
 runPaymentsTests();
 runSecurityAndProjectSafetyTests();
 runSpotRegistrationAndAccountTests();
-console.log('PASS: All unit logic & static safety assertions passed (permissions, receipts/void math, spot vs online rules, unified Union account, projectId, Word/Summit/Minutes/Ledger wiring).');
+console.log('PASS: All unit logic & static safety assertions passed (permissions, receipts/void math, spot vs online rules, unified Union account, multi-wing minutes, treasurer account book, projectId, Word/Summit/Minutes/Ledger wiring).');

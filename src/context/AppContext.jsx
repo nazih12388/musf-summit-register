@@ -3422,14 +3422,19 @@ export const AppProvider = ({ children }) => {
         time: progData.time || '10:00 AM',
         type: progData.type || 'activity', // 'activity' | 'competition' | 'meeting'
         venue: progData.venue || '',
-        status: progData.status || 'upcoming',
-        description: progData.description || '',
-        report: progData.report || '',
+        status: progData.status || (progData.type === 'meeting' ? 'completed' : 'upcoming'),
+        description: progData.description || progData.agenda || '',
+        report: progData.report || progData.decisions || '',
+        agenda: progData.agenda || progData.description || '',
+        decisions: progData.decisions || progData.report || '',
+        attendees: Array.isArray(progData.attendees) ? progData.attendees : [],
+        attendeesText: progData.attendeesText || (Array.isArray(progData.attendees) ? progData.attendees.join(', ') : ''),
+        isConfidential: progData.isConfidential !== undefined ? Boolean(progData.isConfidential) : true,
         winners: progData.winners || null,
         winnersDraft: progData.winnersDraft || null,
         resultsPublished: Boolean(progData.resultsPublished),
-        isRegistrationOpen: progData.isRegistrationOpen !== undefined ? Boolean(progData.isRegistrationOpen) : true,
-        spotRegistrationOpen: Boolean(progData.spotRegistrationOpen),
+        isRegistrationOpen: progData.type === 'meeting' ? false : (progData.isRegistrationOpen !== undefined ? Boolean(progData.isRegistrationOpen) : true),
+        spotRegistrationOpen: progData.type === 'meeting' ? false : Boolean(progData.spotRegistrationOpen),
         attendanceLocked: Boolean(progData.attendanceLocked),
         allowedSections: Array.isArray(progData.allowedSections) ? progData.allowedSections : [],
         maxRegistrations: Number(progData.maxRegistrations) || 0,
@@ -3445,17 +3450,19 @@ export const AppProvider = ({ children }) => {
       const wingName = targetWing?.name || targetWing?.shortName || 'Union Wing';
       addAuditLog(actor, 'ADD_WING_PROGRAM', `Added ${newProg.type} "${newProg.title}" under ${wingName}`);
 
-      try {
-        const typeLabel = newProg.type === 'competition' ? 'Competition' : 'Program';
-        sendNotification(
-          'all',
-          `[${wingName}] New ${typeLabel}: ${newProg.title}`,
-          `${newProg.title} organized by ${wingName} is scheduled on ${newProg.date} at ${newProg.venue || 'Campus Auditorium'}. ${newProg.isRegistrationOpen ? 'Registration is now open on your dashboard!' : ''}`,
-          'broadcast',
-          { wingId: newProg.wingId, programId: newProg.id, type: newProg.type, linkTab: 'programs' }
-        );
-      } catch (e) {
-        console.warn('Wing program notification dispatch skipped:', e);
+      if (newProg.type !== 'meeting') {
+        try {
+          const typeLabel = newProg.type === 'competition' ? 'Competition' : 'Program';
+          sendNotification(
+            'all',
+            `[${wingName}] New ${typeLabel}: ${newProg.title}`,
+            `${newProg.title} organized by ${wingName} is scheduled on ${newProg.date} at ${newProg.venue || 'Campus Auditorium'}. ${newProg.isRegistrationOpen ? 'Registration is now open on your dashboard!' : ''}`,
+            'broadcast',
+            { wingId: newProg.wingId, programId: newProg.id, type: newProg.type, linkTab: 'programs' }
+          );
+        } catch (e) {
+          console.warn('Wing program notification dispatch skipped:', e);
+        }
       }
 
       return newProg;

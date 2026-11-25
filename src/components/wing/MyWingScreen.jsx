@@ -11,7 +11,7 @@ import {
   Sheet,
   EmptyState
 } from '@/components/ui';
-import { WingMinutesSection } from './WingMinutesSection';
+import { WingMinutesSection, matchesMeetingWing } from './WingMinutesSection';
 import { SummitRegisterModule } from '../admin/SummitRegisterModule';
 import { isFineArtsWing } from '../../utils/wingHelper';
 import { toTitleCase } from '@/utils/format';
@@ -157,12 +157,13 @@ export const MyWingScreen = ({
   }, [students, wings, addTargetWingId, selectedWingId, visibleWings, memberSearch]);
 
   const [minutesCreateNonce, setMinutesCreateNonce] = useState(0);
+  const wingsMap = useMemo(() => Object.fromEntries((wings || []).map((w) => [w.id, w])), [wings]);
   const minutesCount = useMemo(
     () =>
       (wingPrograms || []).filter(
-        (p) => p.type === 'meeting' && (selectedWingId === 'all' || p.wingId === selectedWingId)
+        (p) => p.type === 'meeting' && matchesMeetingWing(p.wingId, selectedWingId, wingsMap)
       ).length,
-    [wingPrograms, selectedWingId]
+    [wingPrograms, selectedWingId, wingsMap]
   );
 
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
@@ -305,7 +306,7 @@ export const MyWingScreen = ({
         {/* Segment: Meeting Minutes */}
         {activeSegment === 'minutes' && (
           <WingMinutesSection
-            wings={visibleWings}
+            wings={wings}
             wingPrograms={wingPrograms}
             students={students}
             selectedWingId={selectedWingId}
