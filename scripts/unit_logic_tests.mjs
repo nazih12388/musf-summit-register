@@ -270,6 +270,17 @@ function runSpotRegistrationAndAccountTests() {
   const adminPeopleCode = readFileSync(new URL('../src/components/admin/AdminPeopleScreen.jsx', import.meta.url), 'utf8');
   assert.ok(adminPeopleCode.includes('BulkClassChangeModal'), 'AdminPeopleScreen wires up BulkClassChangeModal');
 
+  const bulkModalCode = readFileSync(new URL('../src/components/admin/BulkClassChangeModal.jsx', import.meta.url), 'utf8');
+  assert.equal(
+    /[\u0D00-\u0D7F]/.test(bulkModalCode),
+    false,
+    'BulkClassChangeModal contains zero Malayalam characters (full English)'
+  );
+  assert.ok(
+    bulkModalCode.includes('handleFromClassChange') && bulkModalCode.includes('allAvailableClasses'),
+    'BulkClassChangeModal includes safe class selection handler and allAvailableClasses discovery'
+  );
+
   const adminMoreCode = readFileSync(new URL('../src/components/admin/AdminMoreScreen.jsx', import.meta.url), 'utf8');
   assert.ok(adminMoreCode.includes('fundOpeningBalance'), 'AdminMoreScreen settings wires up fundOpeningBalance');
 

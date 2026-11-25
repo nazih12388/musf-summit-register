@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
@@ -52,17 +52,50 @@ export const BulkClassChangeModal = ({
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
 
+  // Discover all available classes across registered classes and enrolled students
+  const allAvailableClasses = useMemo(() => {
+    const list = [...classes];
+    const knownIds = new Set(list.map(c => c.id));
+    const knownNames = new Set(list.map(c => String(c.name || '').toLowerCase()));
+
+    students.forEach(s => {
+      if (s.classId && !knownIds.has(s.classId) && !knownNames.has(String(s.classId).toLowerCase())) {
+        list.push({ id: s.classId, name: s.className || s.classId, sectionId: s.sectionId || 'aliya' });
+        knownIds.add(s.classId);
+        knownNames.add(String(s.classId).toLowerCase());
+      } else if (s.className && !knownIds.has(s.className) && !knownNames.has(String(s.className).toLowerCase())) {
+        list.push({ id: s.className, name: s.className, sectionId: s.sectionId || 'aliya' });
+        knownIds.add(s.className);
+        knownNames.add(String(s.className).toLowerCase());
+      }
+    });
+    return list;
+  }, [classes, students]);
+
   // Maps
-  const classesMap = useMemo(() => Object.fromEntries(classes.map(c => [c.id, c])), [classes]);
+  const classesMap = useMemo(() => Object.fromEntries(allAvailableClasses.map(c => [c.id, c])), [allAvailableClasses]);
   const fieldsMap = useMemo(() => Object.fromEntries(fields.map(f => [f.id, f])), [fields]);
   const aliyaFields = useMemo(() => fields.filter(f => f.sectionId === 'aliya'), [fields]);
 
-  // Initialize defaults on open or class change
+  // Robust student class matching (matches by ID, className or name)
+  const isStudentInClass = (s, targetCId) => {
+    if (!s || !targetCId) return false;
+    if (s.classId === targetCId) return true;
+    if (s.className === targetCId) return true;
+    const cObj = classesMap[targetCId];
+    if (cObj && (s.classId === cObj.name || s.className === cObj.name)) return true;
+    return false;
+  };
+
+  // Track previous isOpen state so initialization happens ONLY ONCE per modal opening
+  const prevIsOpenRef = useRef(false);
+
   useEffect(() => {
-    if (isOpen) {
-      if (classes.length > 0) {
-        const defaultFrom = classes[0]?.id || '';
-        const defaultTo = classes[1]?.id || classes[0]?.id || '';
+    if (isOpen && !prevIsOpenRef.current) {
+      if (allAvailableClasses.length > 0) {
+        // Pick initial fromClass and toClass
+        const defaultFrom = allAvailableClasses[0]?.id || '';
+        const defaultTo = allAvailableClasses[1]?.id || allAvailableClasses[0]?.id || '';
         setFromClassId(defaultFrom);
         setToClassId(defaultTo);
         setCustomTargetClassId(defaultTo);
@@ -74,21 +107,34 @@ export const BulkClassChangeModal = ({
         setActiveTab('byClass');
       }
     }
-  }, [isOpen, classes, preSelectedStudentIds]);
+    prevIsOpenRef.current = isOpen;
+  }, [isOpen, allAvailableClasses, preSelectedStudentIds]);
 
   // Students in selected 'fromClass'
   const studentsInFromClass = useMemo(() => {
     if (!fromClassId) return [];
-    return students.filter(s => s.classId === fromClassId);
-  }, [students, fromClassId]);
+    return students.filter(s => isStudentInClass(s, fromClassId));
+  }, [students, fromClassId, classesMap]);
 
   // When fromClass changes, select all students in that class by default
   useEffect(() => {
     if (fromClassId) {
-      const allIds = students.filter(s => s.classId === fromClassId).map(s => s.id);
+      const allIds = students.filter(s => isStudentInClass(s, fromClassId)).map(s => s.id);
       setSelectedInClass(allIds);
     }
   }, [fromClassId, students]);
+
+  // Safe handler for changing fromClass without getting locked
+  const handleFromClassChange = (newFromClassId) => {
+    setFromClassId(newFromClassId);
+    // If destination class was same as source class, advance to a different class
+    if (toClassId === newFromClassId) {
+      const altClass = allAvailableClasses.find(c => c.id !== newFromClassId);
+      if (altClass) {
+        setToClassId(altClass.id);
+      }
+    }
+  };
 
   // Target class metadata
   const targetClass = classesMap[toClassId];
@@ -119,7 +165,8 @@ export const BulkClassChangeModal = ({
       if (!s) return false;
       const matchSearch = !q ||
         String(s.name || '').toLowerCase().includes(q) ||
-        String(s.cicNo || '').toLowerCase().includes(q);
+        String(s.cicNo || '').toLowerCase().includes(q) ||
+        String(s.className || '').toLowerCase().includes(q);
       return matchSearch;
     });
   }, [students, customSearch]);
@@ -202,16 +249,16 @@ export const BulkClassChangeModal = ({
         isOpen={isOpen}
         onClose={onClose}
         title={
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-xl bg-purple-600/10 text-purple-600 flex items-center justify-center shrink-0">
               <ArrowRightLeft className="w-4 h-4" />
             </div>
             <div>
               <span className="block text-sm sm:text-base font-bold text-slate-800 dark:text-white">
-                Bulk Class Promotion & Transfer
+                Bulk Student Class Promotion &amp; Transfer
               </span>
               <span className="block text-[11px] font-normal text-slate-500 dark:text-slate-400">
-                ബാച്ച് / ക്ലാസ്സ് അടിസ്ഥാനത്തിൽ കൂട്ടത്തോടെ മാറ്റാം
+                Upgrade an entire batch or transfer selected students to their next academic class
               </span>
             </div>
           </div>
@@ -227,11 +274,11 @@ export const BulkClassChangeModal = ({
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                 activeTab === 'byClass'
                   ? 'bg-purple-600 text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <GraduationCap className="w-4 h-4" />
-              <span>By Class / Promotion (മുഴുവൻ ബാച്ച്)</span>
+              <span>By Class / Full Batch Promotion</span>
             </button>
 
             <button
@@ -240,12 +287,12 @@ export const BulkClassChangeModal = ({
               className={`px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 cursor-pointer ${
                 activeTab === 'selected'
                   ? 'bg-purple-600 text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
               }`}
             >
               <Users className="w-4 h-4" />
               <span>
-                Selected Students ({customSelectedIds.length})
+                Custom Selected Students ({customSelectedIds.length})
               </span>
             </button>
           </div>
@@ -259,18 +306,18 @@ export const BulkClassChangeModal = ({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-amber-500" />
-                    <span>Current Class (നിലവിലെ ക്ലാസ്സ്)</span>
+                    <span>Current Class (Source)</span>
                   </label>
                   <select
                     value={fromClassId}
-                    onChange={(e) => setFromClassId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    onChange={(e) => handleFromClassChange(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer"
                   >
-                    {classes.map(c => {
-                      const count = students.filter(s => s.classId === c.id).length;
+                    {allAvailableClasses.map(c => {
+                      const count = students.filter(s => isStudentInClass(s, c.id)).length;
                       return (
                         <option key={c.id} value={c.id}>
-                          {c.name} ({count} Students)
+                          {c.name} ({count} {count === 1 ? 'Student' : 'Students'})
                         </option>
                       );
                     })}
@@ -281,16 +328,16 @@ export const BulkClassChangeModal = ({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                     <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                    <span>Target Class (മാറ്റേണ്ട പുതിയ ക്ലാസ്സ്)</span>
+                    <span>Target Class (Destination)</span>
                   </label>
                   <select
                     value={toClassId}
                     onChange={(e) => setToClassId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer"
                   >
-                    {classes.map(c => (
+                    {allAvailableClasses.map(c => (
                       <option key={c.id} value={c.id} disabled={c.id === fromClassId}>
-                        {c.name} {c.id === fromClassId ? '(Current Class)' : ''}
+                        {c.name} {c.id === fromClassId ? '(Current Class - Cannot be same)' : ''}
                       </option>
                     ))}
                   </select>
@@ -301,12 +348,12 @@ export const BulkClassChangeModal = ({
                   <div className="sm:col-span-2 pt-2 border-t border-purple-200/60 dark:border-purple-900/60 space-y-1.5">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                       <BookOpen className="w-3.5 h-3.5 text-purple-600" />
-                      <span>Aliya Specialization / Field (ഓപ്ഷണൽ)</span>
+                      <span>Specialization / Academic Field (Optional)</span>
                     </label>
                     <select
                       value={targetFieldId}
                       onChange={(e) => setTargetFieldId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer"
                     >
                       <option value="">Keep current field or auto-assign Communicative</option>
                       {aliyaFields.map(f => (
@@ -325,7 +372,7 @@ export const BulkClassChangeModal = ({
                   <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                     <Users className="w-4 h-4 text-purple-600" />
                     <span>
-                      Students in {classesMap[fromClassId]?.name || fromClassId} ({studentsInFromClass.length})
+                      Enrolled Students in {classesMap[fromClassId]?.name || fromClassId} ({studentsInFromClass.length})
                     </span>
                   </span>
 
@@ -383,7 +430,7 @@ export const BulkClassChangeModal = ({
                           </div>
 
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-white/70 dark:bg-slate-700 text-slate-600 dark:text-slate-300 shrink-0">
-                            {student.className || classesMap[student.classId]?.name || 'Current'}
+                            {classesMap[student.classId]?.name || student.className || 'Current Class'}
                           </span>
                         </div>
                       );
@@ -407,7 +454,7 @@ export const BulkClassChangeModal = ({
                 >
                   <ArrowRightLeft className="w-4 h-4" />
                   <span>
-                    Transfer {selectedInClass.length} Students to {classesMap[toClassId]?.name}
+                    Transfer {selectedInClass.length} Students to {classesMap[toClassId]?.name || toClassId}
                   </span>
                 </button>
               </div>
@@ -422,14 +469,14 @@ export const BulkClassChangeModal = ({
                 <div className="space-y-1.5">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                     <GraduationCap className="w-4 h-4 text-purple-600" />
-                    <span>New Target Class for Selected Students</span>
+                    <span>Target Class for Selected Students</span>
                   </label>
                   <select
                     value={customTargetClassId}
                     onChange={(e) => setCustomTargetClassId(e.target.value)}
-                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="w-full px-3 py-2 rounded-xl text-xs font-semibold bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer"
                   >
-                    {classes.map(c => (
+                    {allAvailableClasses.map(c => (
                       <option key={c.id} value={c.id}>
                         {c.name}
                       </option>
@@ -440,12 +487,12 @@ export const BulkClassChangeModal = ({
                 {isCustomTargetAliya && (
                   <div className="space-y-1.5 pt-2 border-t border-purple-200/60 dark:border-purple-900/60">
                     <label className="text-xs font-bold text-slate-700 dark:text-slate-200">
-                      Aliya Specialization / Field (Optional)
+                      Specialization / Academic Field (Optional)
                     </label>
                     <select
                       value={targetFieldId}
                       onChange={(e) => setTargetFieldId(e.target.value)}
-                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500 cursor-pointer"
                     >
                       <option value="">Keep current field or auto-assign</option>
                       {aliyaFields.map(f => (
@@ -481,7 +528,7 @@ export const BulkClassChangeModal = ({
                     type="text"
                     value={customSearch}
                     onChange={(e) => setCustomSearch(e.target.value)}
-                    placeholder="Search name or CIC number to add to selection..."
+                    placeholder="Search by student name, class, or CIC number..."
                     className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-purple-500"
                   />
                 </div>
@@ -510,7 +557,7 @@ export const BulkClassChangeModal = ({
                               {student.name}
                             </span>
                             <span className="ml-2 font-mono text-[10px] text-slate-400">
-                              #{student.cicNo}
+                              #{student.cicNo || 'No CIC'}
                             </span>
                           </div>
                         </div>
@@ -528,7 +575,7 @@ export const BulkClassChangeModal = ({
               <div className="pt-2 flex items-center justify-between border-t border-slate-200 dark:border-slate-800">
                 <div className="text-xs text-slate-500">
                   <span className="font-bold text-purple-600">{customSelectedIds.length}</span> students will be moved to{' '}
-                  <span className="font-bold">{classesMap[customTargetClassId]?.name}</span>
+                  <span className="font-bold">{classesMap[customTargetClassId]?.name || customTargetClassId}</span>
                 </div>
 
                 <button

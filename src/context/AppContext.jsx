@@ -2212,7 +2212,7 @@ export const AppProvider = ({ children }) => {
     };
 
     const bulkChangeStudentClass = (studentIds, targetClassId, targetFieldId = null, actor = 'admin') => {
-      const targetClass = classesMap[targetClassId];
+      const targetClass = classesMap[targetClassId] || (classes || []).find(c => c.id === targetClassId || c.name === targetClassId) || { id: targetClassId, name: targetClassId };
       if (!targetClass || !Array.isArray(studentIds) || studentIds.length === 0) return 0;
 
       const targetSectionId = targetClass.sectionId || (['c1', 'c2'].includes(targetClassId) ? 'thamheediyya' : 'aliya');
