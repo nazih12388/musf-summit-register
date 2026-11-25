@@ -133,9 +133,9 @@ export const WingProgramsScreen = ({
   };
 
   const hasSummitAccess =
-    canAccessSummit ||
-    (selectedWingId !== 'all' && (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))) ||
-    (wings || []).some(isFineArtsWing);
+    selectedWingId !== 'all'
+      ? (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))
+      : (currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings));
   const effectiveMode = hasSummitAccess ? programMode : 'wing';
 
   return (

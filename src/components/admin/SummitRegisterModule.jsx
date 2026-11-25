@@ -38,17 +38,14 @@ export const SummitRegisterModule = ({ onBack }) => {
   const { t, tr } = useLanguage();
   const { currentUser } = useAuth();
   const { summits = [], programs = [], programLibrary = [], students = [], teams = [], wings = [], unionOfficials = [] } = useApp();
-  const [subTab, setSubTab] = useState('summits');
-
-  // Permission Check: Admin, Fine Arts Wing Members, and Union Executive Council
+  // Permission Check: Strictly Admin and Fine Arts Wing Members ONLY
   const isAdmin = currentUser?.role === 'admin';
-  const isFineArtsMember =
-    isAdmin ||
-    currentUser?.role === 'executive' ||
-    currentUser?.role === 'convener' ||
-    isFineArtsWingConvener(currentUser, wings, unionOfficials);
+  const isFineArtsMember = isFineArtsWingConvener(currentUser, wings, unionOfficials);
 
+  // Strictly ONLY Admin and Fine Arts Wing members have editing permission
   const canEditSummit = isAdmin || isFineArtsMember;
+
+  const [subTab, setSubTab] = useState(() => (canEditSummit ? 'summits' : 'scoreboard'));
 
   const unassignedCount = useMemo(() => {
     return students.filter(s => !s.teamId).length;

@@ -196,12 +196,11 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     isTreasurerUser(currentUser, unionOfficials) ||
     hasPermission(currentUser, 'viewPayments', { settings, unionOfficials }) === true ||
     hasPermission(currentUser, 'viewPayments', permOpts);
+  // Summit editing/management is strictly restricted to Admin & Fine Arts members only
   const canAccessSummit =
-    isExecutive ||
     currentUser?.role === 'admin' ||
     scopedWings.some(isFineArtsWing) ||
     availableSwitchWings.some(isFineArtsWing) ||
-    (wings || []).some(isFineArtsWing) ||
     isFineArtsWingConvener(currentUser, wings, unionOfficials);
 
   const handleOpenTab = (tabId, opts = {}) => {

@@ -187,6 +187,21 @@ function runSecurityAndProjectSafetyTests() {
     true,
     'Recognizes Fine Arts convener cleanly regardless of custom wing doc ID'
   );
+  assert.equal(
+    isFineArtsWingConvener({ role: 'convener', assignedWingId: 'sports', designation: 'Sports Convener' }, customFineArtsWings, []),
+    false,
+    'Non-Fine Arts convener (Sports) must NOT have Fine Arts Summit permissions'
+  );
+  assert.equal(
+    isFineArtsWingConvener({ role: 'official', designation: 'Media Secretary' }, customFineArtsWings, []),
+    false,
+    'Non-Fine Arts official (Media) must NOT have Fine Arts Summit permissions'
+  );
+  assert.equal(
+    isFineArtsWingConvener({ role: 'student', username: 'student_1' }, customFineArtsWings, []),
+    false,
+    'General student must NOT have Fine Arts Summit permissions'
+  );
 }
 
 function runSpotRegistrationAndAccountTests() {

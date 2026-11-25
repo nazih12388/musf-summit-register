@@ -112,8 +112,8 @@ export const resolveConvenerWing = (user, wings = [], unionOfficials = []) => {
     };
   }
 
-  // 4. Default fallback: first wing if available, or generic wing
-  return (wings && wings[0]) || {
+  // 4. Default fallback: generic unprivileged wing (never default to wings[0] as that granted Fine Arts permissions to everyone)
+  return {
     id: 'general',
     name: 'Union Wing',
     shortName: 'Wing',
@@ -143,12 +143,31 @@ export const isMandatoryWing = (wing) => {
 };
 
 export const isSportsWingConvener = (user, wings = [], unionOfficials = []) => {
-  const wing = resolveConvenerWing(user, wings, unionOfficials);
-  if (!wing) return false;
-  const id = String(wing.id || '').toLowerCase().trim();
-  const name = String(wing.name || '').toLowerCase().trim();
-  const code = String(wing.code || '').toLowerCase().trim();
-  return id === 'sports' || id === 'sports-wing' || code === 'sgw' || name.includes('sport');
+  if (!user) return false;
+  if (user.role === 'admin') return true;
+
+  const wId = String(user.wingId || user.assignedWingId || '').toLowerCase().trim();
+  const wIds = Array.isArray(user.wingIds) ? user.wingIds.map((id) => String(id).toLowerCase().trim()) : [];
+  if (wId === 'sports' || wId === 'sports-wing' || wIds.includes('sports')) return true;
+
+  const desig = String(user.designation || '').toLowerCase();
+  if (desig.includes('sport') || desig.includes('sgw')) return true;
+
+  const matchingOfficial = (unionOfficials || []).find(
+    (o) =>
+      (o.username && o.username.toLowerCase() === user.username?.toLowerCase()) ||
+      (o.id && o.id === user.id) ||
+      (o.studentId && (o.studentId === user.id || o.studentId === user.studentId)) ||
+      (o.cicNo && (o.cicNo === user.cicNo || o.cicNo === user.username))
+  );
+  if (matchingOfficial) {
+    const offWId = String(matchingOfficial.wingId || matchingOfficial.assignedWingId || '').toLowerCase().trim();
+    if (offWId === 'sports' || offWId === 'sports-wing') return true;
+    const offDesig = String(matchingOfficial.designation || '').toLowerCase();
+    if (offDesig.includes('sport') || offDesig.includes('sgw')) return true;
+  }
+
+  return false;
 };
 
 export const isFineArtsWing = (wing) => {
@@ -178,18 +197,74 @@ export const isFineArtsWing = (wing) => {
 
 export const isFineArtsWingConvener = (user, wings = [], unionOfficials = []) => {
   if (!user) return false;
-  if (user.role === 'admin' || user.role === 'executive') return true;
-  const desig = String(user.designation || '').toLowerCase();
-  const username = String(user.username || '').toLowerCase();
+  // Admin always has oversight authority
+  if (user.role === 'admin') return true;
+
+  // 1. Check direct wing association on user
+  const wId = String(user.wingId || user.assignedWingId || '').toLowerCase().trim();
+  const wIds = Array.isArray(user.wingIds)
+    ? user.wingIds.map((id) => String(id).toLowerCase().trim())
+    : [];
+  const assignedWIds = Array.isArray(user.assignedWingIds)
+    ? user.assignedWingIds.map((id) => String(id).toLowerCase().trim())
+    : [];
+
   if (
-    desig.includes('fine') ||
-    desig.includes('art') ||
-    desig.includes('summit') ||
-    username.includes('fine') ||
-    username.includes('art')
+    wId === 'fine_arts' ||
+    wId === 'fine-arts' ||
+    wIds.includes('fine_arts') ||
+    wIds.includes('fine-arts') ||
+    assignedWIds.includes('fine_arts') ||
+    assignedWIds.includes('fine-arts')
   ) {
     return true;
   }
-  const wing = resolveConvenerWing(user, wings, unionOfficials);
-  return isFineArtsWing(wing);
+
+  // 2. Check user.wings array (e.g. enrolled student or member)
+  if (Array.isArray(user.wings) && user.wings.some(isFineArtsWing)) {
+    return true;
+  }
+
+  // 3. Match official record from unionOfficials
+  const matchingOfficial = (unionOfficials || []).find(
+    (o) =>
+      (o.username && o.username.toLowerCase() === user.username?.toLowerCase()) ||
+      (o.id && o.id === user.id) ||
+      (o.studentId && (o.studentId === user.id || o.studentId === user.studentId)) ||
+      (o.cicNo && (o.cicNo === user.cicNo || o.cicNo === user.username))
+  );
+
+  if (matchingOfficial) {
+    const offWId = String(matchingOfficial.wingId || matchingOfficial.assignedWingId || '').toLowerCase().trim();
+    const offWIds = Array.isArray(matchingOfficial.assignedWingIds)
+      ? matchingOfficial.assignedWingIds.map((id) => String(id).toLowerCase().trim())
+      : [];
+    if (
+      offWId === 'fine_arts' ||
+      offWId === 'fine-arts' ||
+      offWIds.includes('fine_arts') ||
+      offWIds.includes('fine-arts')
+    ) {
+      return true;
+    }
+
+    const offDesig = String(matchingOfficial.designation || '').toLowerCase();
+    if (offDesig.includes('fine') || offDesig.includes('art') || offDesig.includes('summit')) {
+      return true;
+    }
+  }
+
+  // 4. Keyword checks on designation and username
+  const desig = String(user.designation || '').toLowerCase();
+  const username = String(user.username || '').toLowerCase();
+  if (
+    desig.includes('fine art') ||
+    desig.includes('summit') ||
+    username.includes('fine_art') ||
+    username.includes('finearts')
+  ) {
+    return true;
+  }
+
+  return false;
 };

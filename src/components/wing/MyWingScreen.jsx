@@ -166,10 +166,8 @@ export const MyWingScreen = ({
 
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
   const isFineArts =
-    canAccessSummit ||
     Boolean(currentWingObj && isFineArtsWing(currentWingObj)) ||
-    (visibleWings || []).some(isFineArtsWing) ||
-    (wings || []).some(isFineArtsWing);
+    (selectedWingId === 'all' && (canAccessSummit || isFineArtsWingConvener(currentUser, wings)));
 
   return (
     <div className="space-y-6 pb-8 select-none">
