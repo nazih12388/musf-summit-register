@@ -1,0 +1,507 @@
+import React, { useState, useMemo } from 'react';
+import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2 } from 'lucide-react';
+import {
+  Hero,
+  Card,
+  ListRow,
+  Tag,
+  IconTile,
+  SectionHeader,
+  SegmentedControl,
+  Sheet,
+  EmptyState
+} from '@/components/ui';
+import { toTitleCase } from '@/utils/format';
+import { useLanguage } from '../../context/LanguageContext';
+
+export const MyWingScreen = ({
+  wings = [],
+  students = [],
+  classesMap = {},
+  wingPrograms = [],
+  unionOfficials = [],
+  notices = [],
+  pendingJoinRequests = [],
+  selectedWingId = 'all',
+  activeSegment = 'members',
+  onSegmentChange,
+  wingSwitcher = null,
+  canManageRequests = false,
+  canPostNotice = false,
+  canEditMembers = false,
+  actorName = 'Official',
+  onApproveJoinRequest,
+  onDeclineJoinRequest,
+  onAddWingMember,
+  onRemoveWingMember,
+  onAddNotice
+}) => {
+  const { tr } = useLanguage();
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [addTargetWingId, setAddTargetWingId] = useState('');
+
+  const [isNoticeOpen, setIsNoticeOpen] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeBody, setNoticeBody] = useState('');
+  const [noticeWingId, setNoticeWingId] = useState('');
+
+  const visibleWings = useMemo(() => {
+    if (selectedWingId === 'all') return wings;
+    return (wings || []).filter((w) => w.id === selectedWingId);
+  }, [wings, selectedWingId]);
+
+  const studentsMap = useMemo(
+    () => Object.fromEntries((students || []).map((s) => [s.id, s])),
+    [students]
+  );
+
+  // Build unique member list across visible wings + compute wing attendance % per student
+  const membersList = useMemo(() => {
+    const memberMap = new Map();
+    visibleWings.forEach((w) => {
+      const mIds = Array.isArray(w.memberIds) ? w.memberIds : [];
+      mIds.forEach((id) => {
+        const st = studentsMap[id];
+        if (!st) return;
+        if (!memberMap.has(id)) {
+          memberMap.set(id, { ...st, wings: [w] });
+        } else {
+          memberMap.get(id).wings.push(w);
+        }
+      });
+    });
+
+    const visibleWingIds = new Set(visibleWings.map((w) => w.id));
+    return Array.from(memberMap.values())
+      .map((member) => {
+        let participated = 0;
+        let present = 0;
+        (wingPrograms || []).forEach((p) => {
+          if (!visibleWingIds.has(p.wingId) || p.type === 'meeting') return;
+          const reg = (p.registeredStudents || []).find(
+            (r) => r.studentId === member.id || (member.cicNo && r.cicNo === member.cicNo)
+          );
+          if (reg && reg.attended !== null && reg.attended !== undefined) {
+            participated += 1;
+            if (reg.attended === true) present += 1;
+          }
+        });
+        const attendancePct = participated > 0 ? Math.round((present / participated) * 100) : null;
+        return { ...member, attendancePct, participatedCount: participated };
+      })
+      .filter((m) => {
+        if (!searchQuery.trim()) return true;
+        const q = searchQuery.toLowerCase();
+        return (
+          (m.name || '').toLowerCase().includes(q) ||
+          String(m.cicNo || '').toLowerCase().includes(q)
+        );
+      });
+  }, [visibleWings, studentsMap, wingPrograms, searchQuery]);
+
+  const wingNotices = useMemo(() => {
+    const ids = new Set(visibleWings.map((w) => w.id));
+    return (notices || [])
+      .filter((n) => (selectedWingId === 'all' ? true : ids.has(n.wingId) || !n.wingId))
+      .sort((a, b) => String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || '')));
+  }, [notices, visibleWings, selectedWingId]);
+
+  const handleCreateNotice = async (e) => {
+    e.preventDefault();
+    if (!noticeTitle.trim() || !noticeBody.trim()) return;
+    const wId =
+      noticeWingId ||
+      (selectedWingId !== 'all' ? selectedWingId : visibleWings[0]?.id || 'general');
+    await onAddNotice?.(
+      {
+        title: noticeTitle.trim(),
+        message: noticeBody.trim(),
+        wingId: wId,
+        date: new Date().toISOString().split('T')[0]
+      },
+      actorName
+    );
+    setNoticeTitle('');
+    setNoticeBody('');
+    setIsNoticeOpen(false);
+  };
+
+  const candidateStudents = useMemo(() => {
+    const targetWingId =
+      addTargetWingId ||
+      (selectedWingId !== 'all' ? selectedWingId : visibleWings[0]?.id || '');
+    const targetWing = (wings || []).find((w) => w.id === targetWingId);
+    const existingIds = new Set(targetWing?.memberIds || []);
+    const q = memberSearch.toLowerCase().trim();
+    return (students || [])
+      .filter((s) => !existingIds.has(s.id))
+      .filter(
+        (s) =>
+          !q ||
+          (s.name || '').toLowerCase().includes(q) ||
+          String(s.cicNo || '').toLowerCase().includes(q)
+      )
+      .slice(0, 25);
+  }, [students, wings, addTargetWingId, selectedWingId, visibleWings, memberSearch]);
+
+  const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
+
+  return (
+    <div className="space-y-6 pb-8 select-none">
+      <Hero
+        variant="inner"
+        hasOverlap={false}
+        title={currentWingObj ? currentWingObj.name : tr('Union Wings', 'യൂണിയൻ വിംഗുകൾ')}
+        subtitle={tr('Members, join requests, wing notices & attendance rate', 'വിംഗ് അംഗങ്ങളും അപേക്ഷകളും')}
+        action={
+          activeSegment === 'notices' && canPostNotice ? (
+            <button
+              type="button"
+              onClick={() => setIsNoticeOpen(true)}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{tr('Post notice', 'അറിയിപ്പ്')}</span>
+            </button>
+          ) : activeSegment === 'members' && canEditMembers && visibleWings.length > 0 ? (
+            <button
+              type="button"
+              onClick={() => {
+                setAddTargetWingId(visibleWings[0]?.id || '');
+                setIsAddMemberOpen(true);
+              }}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>{tr('Add', 'ചേർക്കുക')}</span>
+            </button>
+          ) : null
+        }
+      />
+
+      <div className="px-4 sm:px-6 space-y-5">
+        {wingSwitcher}
+
+        <SegmentedControl
+          layoutIdPrefix="myWingSeg"
+          value={activeSegment}
+          onChange={onSegmentChange}
+          options={[
+            { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
+            { id: 'requests', label: tr('Requests', 'അപേക്ഷകൾ'), count: pendingJoinRequests.length },
+            { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
+            { id: 'info', label: tr('Wing info', 'വിവരം') }
+          ]}
+        />
+
+        {/* Segment 1: Members + Participation Attendance % */}
+        {activeSegment === 'members' && (
+          <div className="space-y-3">
+            <div className="relative">
+              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder={tr('Search member name or CIC...', 'അംഗത്തെ തിരയുക...')}
+                className="w-full pl-9 pr-4 py-2.5 min-h-[44px] rounded-[12px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-[13px] text-[#0F2A4A] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0E7C86]"
+              />
+            </div>
+
+            {membersList.length === 0 ? (
+              <EmptyState
+                icon={Users}
+                title={tr('No members enrolled in this wing yet', 'ഈ വിംഗിൽ അംഗങ്ങളില്ല')}
+              />
+            ) : (
+              <Card noPadding divided>
+                {membersList.map((member, idx) => {
+                  const clName = classesMap[member.classId]?.name || member.className || '';
+                  return (
+                    <ListRow
+                      key={member.id || idx}
+                      avatarName={member.name}
+                      avatarPhoto={member.photoUrl}
+                      title={toTitleCase(member.name)}
+                      subtitle={[member.cicNo ? `CIC ${member.cicNo}` : null, clName]
+                        .filter(Boolean)
+                        .join(' • ')}
+                      tags={
+                        selectedWingId === 'all'
+                          ? member.wings.slice(0, 1).map((w) => (
+                              <Tag key={w.id} variant="grey">
+                                {w.shortName || w.name}
+                              </Tag>
+                            ))
+                          : []
+                      }
+                      trailingText={
+                        member.attendancePct !== null ? `${member.attendancePct}% att.` : '—'
+                      }
+                      showChevron={false}
+                      action={
+                        canEditMembers && currentWingObj ? (
+                          <button
+                            type="button"
+                            onClick={() => onRemoveWingMember?.(currentWingObj.id, member.id, actorName)}
+                            className="w-9 h-9 rounded-[8px] text-slate-400 hover:text-[#DC2626] hover:bg-[#FDECEC] dark:hover:bg-rose-500/15 flex items-center justify-center cursor-pointer"
+                            title="Remove member"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        ) : null
+                      }
+                      index={idx}
+                    />
+                  );
+                })}
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* Segment 2: Join Requests */}
+        {activeSegment === 'requests' && (
+          <div className="space-y-3">
+            <SectionHeader
+              title={tr('Pending join requests', 'പരിഗണനയിലുള്ള അപേക്ഷകൾ')}
+              count={pendingJoinRequests.length}
+            />
+            {pendingJoinRequests.length === 0 ? (
+              <EmptyState
+                icon={UserPlus}
+                title={tr('No pending join requests', 'പുതിയ അപേക്ഷകൾ ഒന്നുമില്ല')}
+              />
+            ) : (
+              <Card noPadding divided>
+                {pendingJoinRequests.map((req, idx) => {
+                  const wing = (wings || []).find((w) => w.id === req.wingId);
+                  return (
+                    <ListRow
+                      key={req.id || idx}
+                      avatarName={req.studentName}
+                      title={toTitleCase(req.studentName)}
+                      subtitle={[req.cicNo ? `CIC ${req.cicNo}` : null, req.className, wing?.shortName]
+                        .filter(Boolean)
+                        .join(' • ')}
+                      showChevron={false}
+                      action={
+                        canManageRequests ? (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onDeclineJoinRequest?.(req.id, '', actorName)}
+                              className="min-h-[44px] px-3 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#DC2626] dark:text-rose-300 text-xs font-medium flex items-center gap-1 cursor-pointer"
+                            >
+                              <X className="w-4 h-4" />
+                              <span>{tr('Decline', 'നിരസിക്കുക')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onApproveJoinRequest?.(req.id, actorName)}
+                              className="min-h-[44px] px-3 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium flex items-center gap-1 cursor-pointer"
+                            >
+                              <Check className="w-4 h-4" />
+                              <span>{tr('Approve', 'അംഗീകരിക്കുക')}</span>
+                            </button>
+                          </div>
+                        ) : (
+                          <Tag variant="warning">{tr('Pending', 'കാത്തിരിക്കുന്നു')}</Tag>
+                        )
+                      }
+                      index={idx}
+                    />
+                  );
+                })}
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* Segment 3: Wing Notices */}
+        {activeSegment === 'notices' && (
+          <div className="space-y-3">
+            <SectionHeader title={tr('Wing circulars & notices', 'വിംഗ് അറിയിപ്പുകൾ')} count={wingNotices.length} />
+            {wingNotices.length === 0 ? (
+              <EmptyState
+                icon={Megaphone}
+                title={tr('No notices posted for this wing yet', 'അറിയിപ്പുകൾ ഒന്നും പോസ്റ്റ് ചെയ്തിട്ടില്ല')}
+                actionLabel={canPostNotice ? tr('Post notice', 'പോസ്റ്റ് ചെയ്യുക') : ''}
+                onAction={canPostNotice ? () => setIsNoticeOpen(true) : undefined}
+              />
+            ) : (
+              <Card noPadding divided>
+                {wingNotices.map((n, idx) => {
+                  const wing = (wings || []).find((w) => w.id === n.wingId);
+                  return (
+                    <ListRow
+                      key={n.id || idx}
+                      icon={Megaphone}
+                      iconTone="amber"
+                      title={n.title}
+                      subtitle={n.message || n.content}
+                      tags={wing ? [<Tag key="w" variant="grey">{wing.shortName || wing.name}</Tag>] : []}
+                      trailingText={n.date || ''}
+                      showChevron={false}
+                      index={idx}
+                    />
+                  );
+                })}
+              </Card>
+            )}
+          </div>
+        )}
+
+        {/* Segment 4: Wing Info & Officials */}
+        {activeSegment === 'info' && (
+          <div className="space-y-4">
+            {visibleWings.length === 0 ? (
+              <EmptyState icon={Folder} title={tr('No wing information available', 'വിംഗ് വിവരങ്ങൾ ലഭ്യമല്ല')} />
+            ) : (
+              visibleWings.map((w) => {
+                const officials = (unionOfficials || []).filter((o) => o.assignedWingId === w.id);
+                return (
+                  <Card key={w.id} className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <IconTile icon={Folder} tone="teal" />
+                        <div>
+                          <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100">
+                            {w.name}
+                          </h3>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                            {w.code || w.shortName} • {(w.memberIds || []).length} members
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                    {w.description && (
+                      <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {w.description}
+                      </p>
+                    )}
+                    {officials.length > 0 && (
+                      <div className="pt-2 border-t border-[#E2E8F0] dark:border-white/[0.08] flex flex-wrap gap-2">
+                        {officials.map((off) => (
+                          <Tag key={off.id} variant="teal">
+                            {toTitleCase(off.name)} ({off.designation})
+                          </Tag>
+                        ))}
+                      </div>
+                    )}
+                  </Card>
+                );
+              })
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Add Member Sheet */}
+      <Sheet
+        isOpen={isAddMemberOpen}
+        onClose={() => setIsAddMemberOpen(false)}
+        title={tr('Add wing member', 'അംഗത്തെ ചേർക്കുക')}
+        subtitle={visibleWings.find((w) => w.id === addTargetWingId)?.name || ''}
+      >
+        <div className="space-y-3">
+          {visibleWings.length > 1 && (
+            <select
+              value={addTargetWingId}
+              onChange={(e) => setAddTargetWingId(e.target.value)}
+              className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
+            >
+              {visibleWings.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <input
+            type="text"
+            value={memberSearch}
+            onChange={(e) => setMemberSearch(e.target.value)}
+            placeholder={tr('Search student name or CIC...', 'വിദ്യാർത്ഥിയെ തിരയുക...')}
+            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
+          />
+          {candidateStudents.length === 0 ? (
+            <EmptyState title={tr('No eligible students found', 'വിദ്യാർത്ഥികളെ കണ്ടെത്തിയില്ല')} />
+          ) : (
+            <Card noPadding divided>
+              {candidateStudents.map((st) => (
+                <ListRow
+                  key={st.id}
+                  avatarName={st.name}
+                  title={toTitleCase(st.name)}
+                  subtitle={`CIC ${st.cicNo || '—'} • ${classesMap[st.classId]?.name || ''}`}
+                  showChevron={false}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onAddWingMember?.(addTargetWingId || visibleWings[0]?.id, st.id, actorName);
+                      }}
+                      className="min-h-[36px] px-3 rounded-[8px] bg-[#0E7C86] text-white text-xs font-medium cursor-pointer"
+                    >
+                      {tr('Add', 'ചേർക്കുക')}
+                    </button>
+                  }
+                />
+              ))}
+            </Card>
+          )}
+        </div>
+      </Sheet>
+
+      {/* Post Wing Notice Sheet */}
+      <Sheet
+        isOpen={isNoticeOpen}
+        onClose={() => setIsNoticeOpen(false)}
+        title={tr('Post wing notice', 'അറിയിപ്പ് പോസ്റ്റ് ചെയ്യുക')}
+      >
+        <form onSubmit={handleCreateNotice} className="space-y-3">
+          {visibleWings.length > 1 && (
+            <select
+              value={noticeWingId || visibleWings[0]?.id}
+              onChange={(e) => setNoticeWingId(e.target.value)}
+              className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
+            >
+              {visibleWings.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+          )}
+          <input
+            type="text"
+            required
+            value={noticeTitle}
+            onChange={(e) => setNoticeTitle(e.target.value)}
+            placeholder={tr('Notice title', 'അറിയിപ്പ് തലക്കെട്ട്')}
+            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
+          />
+          <textarea
+            rows={4}
+            required
+            value={noticeBody}
+            onChange={(e) => setNoticeBody(e.target.value)}
+            placeholder={tr('Write message...', 'വിവരങ്ങൾ എഴുതുക...')}
+            className="w-full px-3.5 py-2.5 rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
+          />
+          <button
+            type="submit"
+            className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium cursor-pointer"
+          >
+            {tr('Publish notice', 'പ്രസിദ്ധീകരിക്കുക')}
+          </button>
+        </form>
+      </Sheet>
+    </div>
+  );
+};
+
+export default MyWingScreen;

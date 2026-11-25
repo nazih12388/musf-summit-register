@@ -1,8 +1,8 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useApp } from './AppContext';
-import { STORAGE_KEYS, auth, db, getAuthInitError, COLLECTIONS, isLocalPreview, isFirebaseAuthEnabled } from '../services/firebase';
-import { verifyPassword, hashPassword } from '../utils/crypto';
-import { INITIAL_ADMINS, HASHED_PASSWORDS } from '../services/initialData';
+import { STORAGE_KEYS, auth, db, getAuthInitError, COLLECTIONS, isLocalPreview, isFirebaseAuthEnabled, isEmulatorMode } from '../services/firebase';
+import { verifyPassword } from '../utils/crypto';
+import { INITIAL_ADMINS, HASHED_PASSWORDS, INITIAL_STUDENTS, INITIAL_UNION_OFFICIALS } from '../services/initialData';
 import {
   signInWithEmailAndPassword,
   signOut,
@@ -168,8 +168,8 @@ export const AuthProvider = ({ children }) => {
     if (!currentUser) return;
     if (currentUser.role === 'admin' || currentUser.username === 'MUSF') return;
 
-    const officialPool = (unionOfficials && unionOfficials.length > 0) ? unionOfficials : INITIAL_UNION_OFFICIALS;
-    const studentPool = (students && students.length > 0) ? students : INITIAL_STUDENTS;
+    const officialPool = (unionOfficials && unionOfficials.length > 0) ? unionOfficials : (isEmulatorMode ? INITIAL_UNION_OFFICIALS : []);
+    const studentPool = (students && students.length > 0) ? students : (isEmulatorMode ? INITIAL_STUDENTS : []);
 
     // Find official match
     const officialMatch = officialPool.find(o =>
@@ -211,6 +211,8 @@ export const AuthProvider = ({ children }) => {
             availableRoles: expectedRoles,
             unionRole: unionRole,
             unionOfficial: officialMatch,
+            positionId: officialMatch.positionId || prev.positionId || null,
+            assignedWingIds: officialMatch.assignedWingIds || (officialMatch.assignedWingId && officialMatch.assignedWingId !== 'all' ? [officialMatch.assignedWingId] : []),
             studentData: studentMatch || prev.studentData || null
           };
         });
@@ -269,8 +271,21 @@ export const AuthProvider = ({ children }) => {
           name: 'MUSF Admin',
           username: 'MUSF',
           role: 'admin',
+          positionId: 'admin',
           designation: 'Central Administrator'
         };
+        if (db) {
+          setDoc(doc(db, COLLECTIONS.USERS, 'admin'), {
+            id: 'admin_general',
+            username: 'MUSF',
+            name: 'MUSF Admin',
+            role: 'admin',
+            positionId: 'admin',
+            designation: 'Central Administrator',
+            email: 'admin@musf.app',
+            updatedAt: new Date().toISOString()
+          }, { merge: true }).catch(() => {});
+        }
         setCurrentUser(userObj);
         if (typeof addAuditLog === 'function') {
           addAuditLog(userObj.username, 'LOGIN', `MUSF Admin signed in successfully`);
@@ -283,8 +298,8 @@ export const AuthProvider = ({ children }) => {
 
     // 2. Check Regular Students FIRST by CIC Number (Instant 0ms response with collegiate master roster)
     // Rule: Students log in using their CIC Number!
-    const studentPool = (students && students.length > 0) ? students : INITIAL_STUDENTS;
-    const officialPool = (unionOfficials && unionOfficials.length > 0) ? unionOfficials : INITIAL_UNION_OFFICIALS;
+    const studentPool = (students && students.length > 0) ? students : (isEmulatorMode ? INITIAL_STUDENTS : []);
+    const officialPool = (unionOfficials && unionOfficials.length > 0) ? unionOfficials : (isEmulatorMode ? INITIAL_UNION_OFFICIALS : []);
 
     const student = studentPool.find(s => 
       (s.cicNo && String(s.cicNo).toLowerCase().trim() === trimmedUser) ||
@@ -472,7 +487,9 @@ export const AuthProvider = ({ children }) => {
             isLeader: studentMatch.isLeader
           } : null,
           designation: official.designation,
+          positionId: official.positionId || null,
           assignedWingId: isOfficialExec ? 'all' : (official.assignedWingId || null),
+          assignedWingIds: official.assignedWingIds || (official.assignedWingId && official.assignedWingId !== 'all' ? [official.assignedWingId] : []),
           wingId: isOfficialExec ? 'all' : (official.assignedWingId || null),
           category: official.category,
           cicNo: official.cicNo || studentMatch?.cicNo,

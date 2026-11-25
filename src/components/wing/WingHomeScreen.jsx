@@ -1,0 +1,306 @@
+import React, { useMemo } from 'react';
+import { Calendar, Trophy, Users, Plus } from 'lucide-react';
+import {
+  Hero,
+  OverlapCard,
+  Card,
+  ListRow,
+  Tag,
+  IconTile,
+  MedalIcon,
+  SectionHeader,
+  EmptyState
+} from '@/components/ui';
+import { getTimeGreeting, toTitleCase } from '@/utils/format';
+import { useLanguage } from '../../context/LanguageContext';
+
+function formatDateBadge(dateStr) {
+  const d = dateStr ? new Date(dateStr) : null;
+  if (!d || Number.isNaN(d.getTime())) return { day: '—', month: 'Event' };
+  return {
+    day: String(d.getDate()).padStart(2, '0'),
+    month: d.toLocaleDateString('en-GB', { month: 'short' })
+  };
+}
+
+export const WingHomeScreen = ({
+  currentUser,
+  roleLabel,
+  activeWingLabel,
+  unreadCount = 0,
+  membersCount = 0,
+  upcomingPrograms = [],
+  todayProgram = null,
+  resultsDuePrograms = [],
+  recentResultsPrograms = [],
+  pendingJoinRequests = [],
+  wings = [],
+  wingSwitcher = null,
+  canAddProgram = false,
+  onOpenNotifications,
+  onOpenAddProgram,
+  onOpenProgramDetail,
+  onNavigateTab
+}) => {
+  const { lang, tr } = useLanguage();
+
+  const greetingText = useMemo(() => {
+    const en = getTimeGreeting();
+    if (lang !== 'ml') return en;
+    if (en.includes('morning')) return 'സുപ്രഭാതം,';
+    if (en.includes('afternoon')) return 'ശുഭ മധ്യാഹ്നം,';
+    return 'ശുഭ സായാഹ്നം,';
+  }, [lang]);
+
+  const subtitleLine = `${roleLabel} - ${activeWingLabel}`;
+  const wingsMap = useMemo(() => Object.fromEntries((wings || []).map((w) => [w.id, w])), [wings]);
+
+  const needsActionCount = resultsDuePrograms.length + pendingJoinRequests.length;
+
+  return (
+    <div className="space-y-6 pb-8 select-none">
+      {/* 1. TEAL HERO + OVERLAPPING CARD */}
+      <div>
+        <Hero
+          variant="home"
+          appTitle="MUSF Union"
+          greeting={greetingText}
+          name={currentUser?.name || 'Member'}
+          subtitleLine={subtitleLine}
+          photoUrl={currentUser?.photoUrl || currentUser?.photo}
+          unreadCount={unreadCount}
+          onOpenNotifications={onOpenNotifications}
+        />
+
+        <OverlapCard>
+          {todayProgram ? (
+            <div className="space-y-3">
+              {/* Plain stat numbers at a glance */}
+              <div className="grid grid-cols-3 gap-2 pb-3 border-b border-[#E2E8F0] dark:border-white/[0.08] text-center">
+                <div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                    {tr('Members', 'അംഗങ്ങൾ')}
+                  </span>
+                  <span className="text-lg font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums">
+                    {membersCount}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                    {tr('Upcoming', 'വരാനിരിക്കുന്നവ')}
+                  </span>
+                  <span className="text-lg font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums">
+                    {upcomingPrograms.length}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                    {tr('Results due', 'ഫലങ്ങൾ')}
+                  </span>
+                  <span className="text-lg font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums">
+                    {resultsDuePrograms.length}
+                  </span>
+                </div>
+              </div>
+
+              {/* Happening now */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <IconTile icon={Calendar} tone="teal" />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Tag variant="success" showDot>
+                        {tr('Happening now', 'ഇപ്പോൾ നടക്കുന്നത്')}
+                      </Tag>
+                    </div>
+                    <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate mt-0.5">
+                      {todayProgram.title}
+                    </h3>
+                    <p className="text-[13px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                      {[todayProgram.time, todayProgram.venue].filter(Boolean).join(' • ') || 'Scheduled today'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onOpenProgramDetail(todayProgram, 'spot')}
+                    className="flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium cursor-pointer"
+                  >
+                    {tr('Spot register', 'സ്പോട്ട് രജിസ്റ്റർ')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onOpenProgramDetail(todayProgram, 'attendance')}
+                    className="flex-1 sm:flex-initial min-h-[44px] px-3.5 py-2 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-100 text-[13px] font-medium cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                  >
+                    {tr('Attendance', 'ഹാജർ')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="flex-1 min-w-0">
+                <span className="text-xs text-[#0E7C86] dark:text-teal-300 font-medium block mb-2">
+                  {tr('Wing at a glance', 'വിംഗ് വിവരങ്ങൾ')}
+                </span>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                      {tr('Members', 'അംഗങ്ങൾ')}
+                    </span>
+                    <span className="text-lg font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums">
+                      {membersCount}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                      {tr('Upcoming', 'വരാനിരിക്കുന്നവ')}
+                    </span>
+                    <span className="text-lg font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums">
+                      {upcomingPrograms.length}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500 dark:text-slate-400 block">
+                      {tr('Results due', 'ഫലങ്ങൾ')}
+                    </span>
+                    <span className="text-lg font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums">
+                      {resultsDuePrograms.length}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {canAddProgram && (
+                <button
+                  type="button"
+                  onClick={onOpenAddProgram}
+                  className="min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{tr('Add program', 'പരിപാടി ചേർക്കുക')}</span>
+                </button>
+              )}
+            </div>
+          )}
+        </OverlapCard>
+      </div>
+
+      <div className="px-4 sm:px-6 space-y-6">
+        {/* Multi-wing / Chairman-Secretary Switcher */}
+        {wingSwitcher}
+
+        {/* 2. NEEDS ACTION (Hidden at zero) */}
+        {needsActionCount > 0 && (
+          <div className="space-y-2.5">
+            <SectionHeader title={tr('Needs action', 'ശ്രദ്ധിക്കേണ്ടവ')} count={needsActionCount} />
+            <Card noPadding divided>
+              {resultsDuePrograms.length > 0 && (
+                <ListRow
+                  icon={Trophy}
+                  iconTone="amber"
+                  title={tr('Enter competition results', 'മത്സര ഫലങ്ങൾ നൽകുക')}
+                  subtitle={`${resultsDuePrograms.length} program${resultsDuePrograms.length > 1 ? 's' : ''} awaiting results`}
+                  statusBadge={<Tag variant="warning">{resultsDuePrograms.length} due</Tag>}
+                  onClick={() => onNavigateTab('results')}
+                />
+              )}
+              {pendingJoinRequests.length > 0 && (
+                <ListRow
+                  icon={Users}
+                  iconTone="teal"
+                  title={tr('Wing join requests', 'വിംഗ് അപേക്ഷകൾ')}
+                  subtitle={`${pendingJoinRequests.length} student request${pendingJoinRequests.length > 1 ? 's' : ''} pending review`}
+                  statusBadge={<Tag variant="teal">{pendingJoinRequests.length} pending</Tag>}
+                  onClick={() => onNavigateTab('my_wing', { segment: 'requests' })}
+                />
+              )}
+            </Card>
+          </div>
+        )}
+
+        {/* 3. UPCOMING PROGRAMS */}
+        <div className="space-y-2.5">
+          <SectionHeader
+            title={tr('Upcoming programs', 'വരാനിരിക്കുന്ന പരിപാടികൾ')}
+            count={upcomingPrograms.length}
+            actionLabel={tr('View all', 'എല്ലാം കാണുക')}
+            onAction={() => onNavigateTab('programs')}
+          />
+
+          {upcomingPrograms.length === 0 ? (
+            <EmptyState
+              icon={Calendar}
+              title={tr('No upcoming programs scheduled', 'വരാനിരിക്കുന്ന പരിപാടികൾ ഇല്ല')}
+              actionLabel={canAddProgram ? tr('Add program', 'ചേർക്കുക') : ''}
+              onAction={canAddProgram ? onOpenAddProgram : undefined}
+            />
+          ) : (
+            <Card noPadding divided>
+              {upcomingPrograms.slice(0, 4).map((prog, idx) => {
+                const wing = wingsMap[prog.wingId];
+                const regCount = Array.isArray(prog.registeredStudents) ? prog.registeredStudents.length : 0;
+                const statusTag = prog.spotRegistrationOpen ? (
+                  <Tag variant="teal">{tr('Spot open', 'സ്പോട്ട് ഓപ്പൺ')}</Tag>
+                ) : prog.isRegistrationOpen ? (
+                  <Tag variant="success">{tr('Open', 'തുറന്നു')}</Tag>
+                ) : null;
+
+                return (
+                  <ListRow
+                    key={prog.id || idx}
+                    dateBlock={formatDateBadge(prog.date)}
+                    title={prog.title}
+                    subtitle={[prog.time, prog.venue, wing?.shortName].filter(Boolean).join(' • ') || 'Campus event'}
+                    statusBadge={statusTag}
+                    trailingText={`${regCount} entries`}
+                    index={idx}
+                    onClick={() => onOpenProgramDetail(prog, 'entries')}
+                  />
+                );
+              })}
+            </Card>
+          )}
+        </div>
+
+        {/* 4. RECENT RESULTS */}
+        {recentResultsPrograms.length > 0 && (
+          <div className="space-y-2.5">
+            <SectionHeader
+              title={tr('Recent results', 'സമീപകാല ഫലങ്ങൾ')}
+              count={recentResultsPrograms.length}
+              actionLabel={tr('All results', 'എല്ലാം')}
+              onAction={() => onNavigateTab('results')}
+            />
+            <Card noPadding divided>
+              {recentResultsPrograms.slice(0, 3).map((prog, idx) => {
+                const firstName =
+                  prog.winners?.firstPlaces?.[0]?.name ||
+                  prog.winners?.firstPlace?.name ||
+                  'Winners declared';
+                const wing = wingsMap[prog.wingId];
+
+                return (
+                  <ListRow
+                    key={prog.id || idx}
+                    leading={<MedalIcon rank={1} />}
+                    title={prog.title}
+                    subtitle={`1st: ${toTitleCase(firstName)}${wing ? ` • ${wing.shortName || wing.name}` : ''}`}
+                    statusBadge={<Tag variant="success">{tr('Published', 'പ്രസിദ്ധീകരിച്ചു')}</Tag>}
+                    index={idx}
+                    onClick={() => onOpenProgramDetail(prog, 'results')}
+                  />
+                );
+              })}
+            </Card>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default WingHomeScreen;

@@ -395,6 +395,19 @@ All 14 screenshots (7 roles × 2 viewports: 390px mobile and 1280px desktop) cap
 
 ---
 
+## Wing, Chairman, Secretary, Admin, Spot Registration, Attendance & Payments
+**Branch Baseline Tag**: `pre-wing-admin` (`fc54855`)
+
+### Step 1: Wing Member, Convenor, Chairman & Secretary Views
+**Date**: November 25, 2026  
+**Status**: Completed Locally & Committed
+- Added `src/config/permissions.js` with default positions (`Treasurer`, `Chairman`, `General Secretary`, `Vice Chairman`, `Joint Secretary`, `Wing Convenor`, `Wing Member`, `Admin`, `Student`) and custom permissions matrix helpers (`hasPermission`, `getUserWingIds`).
+- Configured `firebase.js` & `AppContext.jsx` so production starts with empty demo arrays (seed runs only in emulator mode) and scoped listeners load `wingJoinRequests`, `fees`, `dues`, `payments` (`limit(20)`), and `auditLogs` (`limit(50)`).
+- Created reusable `DataTable` (`@/components/ui/DataTable.jsx`) and shared Wing/Executive workspace (`src/components/wing/`: `WingWorkspace.jsx`, `WingHomeScreen.jsx`, `MyWingScreen.jsx`, `WingProgramsScreen.jsx`, `ProgramDetailScreen.jsx`, `WingResultsScreen.jsx`, `WingMeScreen.jsx`).
+- Bottom bar / Sidebar: `Home`, `My wing` (join requests badge), `Programs`, `Results` (results due badge), `Me`; multi-wing switcher and Chairman/Secretary `All wings` filter wired cleanly.
+
+---
+
 ## Redesign Step 1: Design System, Reusable Primitives & Role Shell
 **Date**: November 25, 2026  
 **Status**: Completed Locally & Deployed to Hosting  

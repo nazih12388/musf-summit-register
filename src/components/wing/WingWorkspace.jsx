@@ -1,0 +1,393 @@
+import React, { useState, useMemo } from 'react';
+import { AppShell } from '@/components/ui';
+import { useApp } from '../../context/AppContext';
+import { useAuth } from '../../context/AuthContext';
+import {
+  getUserWingIds,
+  hasPermission,
+  isChairmanOrSecretary,
+  isTreasurerUser
+} from '../../config/permissions';
+import { WingHomeScreen } from './WingHomeScreen';
+import { MyWingScreen } from './MyWingScreen';
+import { WingProgramsScreen } from './WingProgramsScreen';
+import { ProgramDetailScreen } from './ProgramDetailScreen';
+import { WingResultsScreen } from './WingResultsScreen';
+import { WingMeScreen } from './WingMeScreen';
+import { NoticesScreen } from '../student/screens/NoticesScreen';
+
+export const WingWorkspace = ({ activeTab, setActiveTab, isDark, setIsDark }) => {
+  const { currentUser, logout, switchRole } = useAuth();
+  const {
+    wings = [],
+    wingPrograms = [],
+    students = [],
+    sections = [],
+    classesMap = {},
+    unionOfficials = [],
+    notices = [],
+    notifications = [],
+    wingJoinRequests = [],
+    settings = {},
+    addWingProgram,
+    updateWingProgram,
+    toggleSpotRegistration,
+    spotRegisterStudent,
+    undoSpotRegistration,
+    markWingProgramAttendance,
+    markAllWingProgramAttendance,
+    toggleProgramAttendanceLock,
+    saveCompetitionResults,
+    approveWingJoinRequest,
+    declineWingJoinRequest,
+    addWingMember,
+    removeWingMember,
+    addNotice,
+    markNotificationRead
+  } = useApp();
+
+  const isExecutive =
+    currentUser?.role === 'executive' || isChairmanOrSecretary(currentUser, unionOfficials);
+  const roleKey = currentUser?.role === 'executive' ? 'executive' : 'convener';
+  const roleLabel = currentUser?.designation || (isExecutive ? 'Executive Council' : 'Wing Member');
+
+  const assignedWingIds = useMemo(
+    () => getUserWingIds(currentUser, wings, unionOfficials),
+    [currentUser, wings, unionOfficials]
+  );
+
+  // Scoped wing switcher: Executives see 'all' + all wings; Multi-wing members see 'all' (their wings) + theirs
+  const availableSwitchWings = useMemo(() => {
+    if (isExecutive || hasPermission(currentUser, 'editAllWings', { settings, unionOfficials })) {
+      return wings;
+    }
+    return (wings || []).filter((w) => assignedWingIds.includes(w.id));
+  }, [isExecutive, currentUser, settings, unionOfficials, wings, assignedWingIds]);
+
+  const [selectedWingId, setSelectedWingId] = useState(() =>
+    isExecutive ? 'all' : availableSwitchWings[0]?.id || 'all'
+  );
+  const [internalTab, setInternalTab] = useState('home'); // home | my_wing | programs | results | me | notices
+  const [myWingSegment, setMyWingSegment] = useState('members');
+  const [detailProgramId, setDetailProgramId] = useState(null);
+  const [detailInitialTab, setDetailInitialTab] = useState('entries');
+  const [todayStr] = useState(() => new Date().toISOString().split('T')[0]);
+
+  // Keep wing filter valid when wings load
+  const effectiveSelectedWingId = useMemo(() => {
+    if (selectedWingId === 'all') {
+      if (isExecutive || availableSwitchWings.length > 1) return 'all';
+      return availableSwitchWings[0]?.id || 'all';
+    }
+    if (availableSwitchWings.some((w) => w.id === selectedWingId)) return selectedWingId;
+    return isExecutive ? 'all' : availableSwitchWings[0]?.id || 'all';
+  }, [selectedWingId, isExecutive, availableSwitchWings]);
+
+  const scopedWings = useMemo(() => {
+    if (effectiveSelectedWingId === 'all') return availableSwitchWings;
+    return (availableSwitchWings || []).filter((w) => w.id === effectiveSelectedWingId);
+  }, [effectiveSelectedWingId, availableSwitchWings]);
+
+  const scopedWingIds = useMemo(() => new Set(scopedWings.map((w) => w.id)), [scopedWings]);
+
+  const activeWingLabel = useMemo(() => {
+    if (effectiveSelectedWingId === 'all') return 'All wings';
+    return scopedWings[0]?.shortName || scopedWings[0]?.name || 'Union Wing';
+  }, [effectiveSelectedWingId, scopedWings]);
+
+  const scopedPrograms = useMemo(
+    () =>
+      (wingPrograms || []).filter((p) =>
+        p.type !== 'meeting' && (effectiveSelectedWingId === 'all' ? scopedWingIds.has(p.wingId) || isExecutive : p.wingId === effectiveSelectedWingId)
+      ),
+    [wingPrograms, effectiveSelectedWingId, scopedWingIds, isExecutive]
+  );
+
+  const upcomingPrograms = useMemo(
+    () =>
+      scopedPrograms
+        .filter((p) => p.status !== 'completed' && (!p.date || p.date >= todayStr))
+        .sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))),
+    [scopedPrograms, todayStr]
+  );
+
+  const todayProgram = useMemo(
+    () => scopedPrograms.find((p) => p.date === todayStr && p.status !== 'completed') || null,
+    [scopedPrograms, todayStr]
+  );
+
+  const resultsDuePrograms = useMemo(
+    () =>
+      scopedPrograms.filter(
+        (p) =>
+          p.type === 'competition' &&
+          !p.resultsPublished &&
+          !p.winners?.firstPlace &&
+          !p.winners?.firstPlaces?.length
+      ),
+    [scopedPrograms]
+  );
+
+  const recentResultsPrograms = useMemo(
+    () =>
+      scopedPrograms.filter(
+        (p) => p.resultsPublished || p.winners?.firstPlace || p.winners?.firstPlaces?.length
+      ),
+    [scopedPrograms]
+  );
+
+  const pendingJoinRequests = useMemo(
+    () =>
+      (wingJoinRequests || []).filter(
+        (r) => r.status === 'pending' && (isExecutive || scopedWingIds.has(r.wingId))
+      ),
+    [wingJoinRequests, isExecutive, scopedWingIds]
+  );
+
+  const membersCount = useMemo(() => {
+    const uniq = new Set();
+    scopedWings.forEach((w) => {
+      (w.memberIds || []).forEach((id) => uniq.add(id));
+    });
+    return uniq.size;
+  }, [scopedWings]);
+
+  const unreadCount = useMemo(() => {
+    return (notifications || []).filter((n) => {
+      const readBy = Array.isArray(n.readBy) ? n.readBy : [];
+      return !n.read && !readBy.includes(currentUser?.id);
+    }).length;
+  }, [notifications, currentUser]);
+
+  const permTargetWingId = effectiveSelectedWingId === 'all' ? null : effectiveSelectedWingId;
+  const permOpts = { settings, unionOfficials, wings, wingId: permTargetWingId };
+  const canAddProgram = hasPermission(currentUser, 'managePrograms', permOpts);
+  const canToggleSpot = hasPermission(currentUser, 'spotRegisterToggle', permOpts);
+  const canSpotRegister = hasPermission(currentUser, 'spotRegistration', permOpts);
+  const canMarkAttendance = hasPermission(currentUser, 'markAttendance', permOpts);
+  const canOverrideAttendance = hasPermission(currentUser, 'overrideLockedAttendance', permOpts);
+  const canEnterResults = hasPermission(currentUser, 'enterResults', permOpts);
+  const canPublishResults = hasPermission(currentUser, 'publishResults', permOpts);
+  const canManageRequests = hasPermission(currentUser, 'manageJoinRequests', permOpts);
+  const canPostNotice = hasPermission(currentUser, 'postWingNotices', permOpts);
+  const showFinance =
+    isTreasurerUser(currentUser, unionOfficials) ||
+    hasPermission(currentUser, 'viewPayments', permOpts) ||
+    hasPermission(currentUser, 'recordPayments', permOpts);
+
+  const handleOpenTab = (tabId, opts = {}) => {
+    setDetailProgramId(null);
+    if (opts.segment) setMyWingSegment(opts.segment);
+    setInternalTab(tabId);
+    if (typeof setActiveTab === 'function') setActiveTab(tabId);
+  };
+
+  const handleOpenProgramDetail = (prog, targetTab = 'entries') => {
+    if (!prog) return;
+    setDetailProgramId(prog.id);
+    setDetailInitialTab(targetTab);
+    setInternalTab('programs');
+  };
+
+  // Multi-wing / Chairman-Secretary Switcher strip
+  const showSwitcher = isExecutive || availableSwitchWings.length > 1;
+  const wingSwitcher = showSwitcher ? (
+    <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+      <button
+        type="button"
+        onClick={() => setSelectedWingId('all')}
+        className={`min-h-[36px] px-3 py-1 rounded-[10px] text-xs font-medium whitespace-nowrap cursor-pointer ${
+          effectiveSelectedWingId === 'all'
+            ? 'bg-[#0E7C86] text-white'
+            : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+        }`}
+      >
+        {isExecutive ? 'All wings' : 'All my wings'}
+      </button>
+      {availableSwitchWings.map((w) => (
+        <button
+          key={w.id}
+          type="button"
+          onClick={() => setSelectedWingId(w.id)}
+          className={`min-h-[36px] px-3 py-1 rounded-[10px] text-xs font-medium whitespace-nowrap cursor-pointer ${
+            effectiveSelectedWingId === w.id
+              ? 'bg-[#0E7C86] text-white'
+              : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          {w.shortName || w.name}
+        </button>
+      ))}
+    </div>
+  ) : null;
+
+  const activeDetailProgram = useMemo(
+    () => (detailProgramId ? (wingPrograms || []).find((p) => p.id === detailProgramId) || null : null),
+    [detailProgramId, wingPrograms]
+  );
+
+  const actorName = currentUser?.name || currentUser?.username || 'Official';
+  const badges = {
+    pendingJoinRequests: pendingJoinRequests.length > 0 ? pendingJoinRequests.length : undefined,
+    resultsDue: resultsDuePrograms.length > 0 ? resultsDuePrograms.length : undefined
+  };
+
+  const renderScreen = () => {
+    if (internalTab === 'notices') {
+      return (
+        <NoticesScreen
+          notices={notices}
+          notifications={notifications}
+          wings={wings}
+          currentUser={currentUser}
+          onBack={() => handleOpenTab('home')}
+          markNotificationRead={markNotificationRead}
+        />
+      );
+    }
+
+    if (internalTab === 'programs' && activeDetailProgram) {
+      const progWing = (wings || []).find((w) => w.id === activeDetailProgram.wingId);
+      const progOpts = { settings, unionOfficials, wings, wingId: activeDetailProgram.wingId };
+      return (
+        <ProgramDetailScreen
+          key={`${activeDetailProgram.id}_${detailInitialTab}`}
+          program={activeDetailProgram}
+          wing={progWing}
+          wings={wings}
+          students={students}
+          classesMap={classesMap}
+          sections={sections}
+          initialTab={detailInitialTab}
+          canManageProgram={hasPermission(currentUser, 'managePrograms', progOpts)}
+          canToggleSpot={hasPermission(currentUser, 'spotRegisterToggle', progOpts)}
+          canSpotRegister={hasPermission(currentUser, 'spotRegistration', progOpts)}
+          canMarkAttendance={hasPermission(currentUser, 'markAttendance', progOpts)}
+          canOverrideAttendance={hasPermission(currentUser, 'overrideLockedAttendance', progOpts)}
+          canEnterResults={hasPermission(currentUser, 'enterResults', progOpts)}
+          canPublishResults={hasPermission(currentUser, 'publishResults', progOpts)}
+          actorName={actorName}
+          onBack={() => setDetailProgramId(null)}
+          onUpdateProgram={updateWingProgram}
+          onToggleSpot={toggleSpotRegistration}
+          onUndoSpot={undoSpotRegistration}
+          onMarkAttendance={markWingProgramAttendance}
+          onMarkAllPresent={markAllWingProgramAttendance}
+          onToggleAttendanceLock={toggleProgramAttendanceLock}
+          onSaveResults={saveCompetitionResults}
+        />
+      );
+    }
+
+    switch (internalTab) {
+      case 'my_wing':
+        return (
+          <MyWingScreen
+            wings={availableSwitchWings}
+            students={students}
+            classesMap={classesMap}
+            wingPrograms={wingPrograms}
+            unionOfficials={unionOfficials}
+            notices={notices}
+            pendingJoinRequests={pendingJoinRequests}
+            selectedWingId={effectiveSelectedWingId}
+            activeSegment={myWingSegment}
+            onSegmentChange={setMyWingSegment}
+            wingSwitcher={wingSwitcher}
+            canManageRequests={canManageRequests}
+            canPostNotice={canPostNotice}
+            canEditMembers={canManageRequests}
+            actorName={actorName}
+            onApproveJoinRequest={approveWingJoinRequest}
+            onDeclineJoinRequest={declineWingJoinRequest}
+            onAddWingMember={addWingMember}
+            onRemoveWingMember={removeWingMember}
+            onAddNotice={addNotice}
+          />
+        );
+
+      case 'programs':
+        return (
+          <WingProgramsScreen
+            wingPrograms={wingPrograms}
+            wings={availableSwitchWings}
+            sections={sections}
+            selectedWingId={effectiveSelectedWingId}
+            canManagePrograms={canAddProgram}
+            canToggleSpot={canToggleSpot}
+            actorName={actorName}
+            wingSwitcher={wingSwitcher}
+            onSelectProgram={handleOpenProgramDetail}
+            onAddProgram={addWingProgram}
+          />
+        );
+
+      case 'results':
+        return (
+          <WingResultsScreen
+            wingPrograms={scopedPrograms}
+            wings={wings}
+            students={students}
+            selectedWingId={effectiveSelectedWingId}
+            canEnterResults={canEnterResults}
+            canPublishResults={canPublishResults}
+            actorName={actorName}
+            wingSwitcher={wingSwitcher}
+            onSaveCompetitionResults={saveCompetitionResults}
+          />
+        );
+
+      case 'me':
+        return (
+          <WingMeScreen
+            currentUser={currentUser}
+            roleLabel={roleLabel}
+            activeWingLabel={activeWingLabel}
+            isDark={isDark}
+            setIsDark={setIsDark}
+            showFinanceEntry={showFinance}
+            onSwitchRole={switchRole}
+            onLogout={logout}
+          />
+        );
+
+      case 'home':
+      default:
+        return (
+          <WingHomeScreen
+            currentUser={currentUser}
+            roleLabel={roleLabel}
+            activeWingLabel={activeWingLabel}
+            unreadCount={unreadCount}
+            membersCount={membersCount}
+            upcomingPrograms={upcomingPrograms}
+            todayProgram={todayProgram}
+            resultsDuePrograms={resultsDuePrograms}
+            recentResultsPrograms={recentResultsPrograms}
+            pendingJoinRequests={pendingJoinRequests}
+            wings={wings}
+            wingSwitcher={wingSwitcher}
+            canAddProgram={canAddProgram}
+            onOpenNotifications={() => handleOpenTab('notices')}
+            onOpenAddProgram={() => handleOpenTab('programs')}
+            onOpenProgramDetail={handleOpenProgramDetail}
+            onNavigateTab={handleOpenTab}
+          />
+        );
+    }
+  };
+
+  return (
+    <AppShell
+      role={roleKey}
+      activeTab={internalTab === 'notices' ? 'home' : internalTab}
+      onTabChange={(id) => handleOpenTab(id)}
+      badges={badges}
+      appTitle="MUSF Union"
+    >
+      {renderScreen()}
+    </AppShell>
+  );
+};
+
+export default WingWorkspace;

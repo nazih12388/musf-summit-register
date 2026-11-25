@@ -137,14 +137,14 @@ export const ROLE_NAV_CONFIG = {
         label: 'Programs',
         labelMl: 'പരിപാടികൾ',
         icon: Calendar,
-        features: ['manage_wing_programs', 'wing_specialist_operations']
+        features: ['manage_wing_programs', 'program_detail_hub', 'spot_registration', 'program_attendance']
       },
       {
         id: 'results',
         label: 'Results',
         labelMl: 'ഫലങ്ങൾ',
         icon: Trophy,
-        badgeKey: 'unpublishedWingResults',
+        badgeKey: 'resultsDue',
         features: ['enter_wing_results', 'publish_wing_results']
       },
       {
@@ -154,6 +154,7 @@ export const ROLE_NAV_CONFIG = {
         icon: User,
         features: [
           'profile',
+          'treasurer_finance',
           'role_switcher',
           'settings_language',
           'settings_dark_mode',
@@ -177,26 +178,26 @@ export const ROLE_NAV_CONFIG = {
         features: ['executive_greeting', 'executive_needs_attention', 'union_snapshot']
       },
       {
-        id: 'wings',
-        label: 'Wings',
+        id: 'my_wing',
+        label: 'My wing',
         labelMl: 'വിംഗുകൾ',
         icon: Folder,
         badgeKey: 'pendingJoinRequests',
-        features: ['all_wings_directory_edit', 'council_minutes']
+        features: ['all_wings_directory_edit', 'wing_join_requests', 'wing_notices']
       },
       {
         id: 'programs',
         label: 'Programs',
         labelMl: 'പരിപാടികൾ',
         icon: Calendar,
-        features: ['all_wings_programs_manage']
+        features: ['all_wings_programs_manage', 'program_detail_hub', 'spot_registration', 'program_attendance']
       },
       {
         id: 'results',
         label: 'Results',
         labelMl: 'ഫലങ്ങൾ',
         icon: Trophy,
-        badgeKey: 'unpublishedResults',
+        badgeKey: 'resultsDue',
         features: ['all_wings_results_publish']
       },
       {

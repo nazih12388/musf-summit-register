@@ -64,18 +64,8 @@ export function AppContent() {
       if (lastAuthUserIdRef.current !== currentAuthKey) {
         lastAuthUserIdRef.current = currentAuthKey;
         if (currentUser.role === 'admin') setActiveTab('dashboard');
-        else if (currentUser.role === 'executive') setActiveTab('overview');
-        else if (currentUser.role === 'convener') {
-          const isFineArts = isFineArtsWingConvener(currentUser, wings, unionOfficials);
-          const isSports = isSportsWingConvener(currentUser, wings, unionOfficials);
-          if (isFineArts) {
-            setActiveTab('summit_register');
-          } else if (isSports) {
-            setActiveTab('college_sports');
-          } else {
-            setActiveTab('dashboard');
-          }
-        }
+        else if (currentUser.role === 'executive') setActiveTab('home');
+        else if (currentUser.role === 'convener') setActiveTab('home');
         else if (currentUser.role === 'leader') setActiveTab('overview');
         else if (currentUser.role === 'judge') setActiveTab('evaluation');
         else if (currentUser.role === 'student') setActiveTab('home');
@@ -136,16 +126,34 @@ export function AppContent() {
           isDark={isDark}
           setIsDark={setIsDark}
         />
-      ) : currentUser.role === 'student' ? (
+      ) : currentUser.role === 'student' || currentUser.role === 'convener' || currentUser.role === 'executive' ? (
         <>
           <QuotaBanner />
           <ErrorBoundary onReset={() => setActiveTab('home')}>
-            <StudentDashboard
-              activeTab={activeTab}
-              setActiveTab={setActiveTab}
-              isDark={isDark}
-              setIsDark={setIsDark}
-            />
+            {currentUser.role === 'student' && (
+              <StudentDashboard
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                isDark={isDark}
+                setIsDark={setIsDark}
+              />
+            )}
+            {currentUser.role === 'convener' && (
+              <WingConvenerDashboard
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                isDark={isDark}
+                setIsDark={setIsDark}
+              />
+            )}
+            {currentUser.role === 'executive' && (
+              <UnionExecutiveDashboard
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                isDark={isDark}
+                setIsDark={setIsDark}
+              />
+            )}
           </ErrorBoundary>
           <WriteErrorToast />
           <BroadcastNotificationPopup setActiveTab={setActiveTab} />

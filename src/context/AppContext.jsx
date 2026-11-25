@@ -34,9 +34,15 @@ import {
   setDoc,
   getDoc,
   getDocs,
-  deleteDoc
+  deleteDoc,
+  query,
+  where,
+  orderBy,
+  limit
 } from 'firebase/firestore';
-import { db, STORAGE_KEYS, COLLECTIONS } from '../services/firebase';
+import { db, STORAGE_KEYS, COLLECTIONS, isEmulatorMode } from '../services/firebase';
+import { DEFAULT_PERMISSIONS_MATRIX, DEFAULT_POSITIONS } from '../config/permissions';
+import { formatReceiptNumber, getNextReceiptSequence } from '../services/paymentsService';
 import {
   saveDoc,
   removeDoc,
@@ -85,20 +91,26 @@ export const DEFAULT_MANDATORY_WINGS = [
 const AppContext = createContext();
 
 export const AppProvider = ({ children }) => {
-  // Shared collegiate collections (Single Source of Truth: Firebase Firestore via onSnapshot)
-  const [sections, setSections] = useState(INITIAL_SECTIONS);
-  const [classes, setClasses] = useState(INITIAL_CLASSES);
-  const [teams, setTeams] = useState(INITIAL_TEAMS);
-  const [fields, setFields] = useState(INITIAL_FIELDS);
-  const [programLibrary, setProgramLibrary] = useState(INITIAL_PROGRAM_LIBRARY);
-  const [categories, setCategories] = useState(INITIAL_CATEGORIES);
-  const [settings, setSettings] = useState(INITIAL_SETTINGS);
+  // Structural config defaults (empty demo arrays in production; seeded only in emulator)
+  const [sections, setSections] = useState(isEmulatorMode ? INITIAL_SECTIONS : []);
+  const [classes, setClasses] = useState(isEmulatorMode ? INITIAL_CLASSES : []);
+  const [teams, setTeams] = useState(isEmulatorMode ? INITIAL_TEAMS : []);
+  const [fields, setFields] = useState(isEmulatorMode ? INITIAL_FIELDS : []);
+  const [programLibrary, setProgramLibrary] = useState(isEmulatorMode ? INITIAL_PROGRAM_LIBRARY : []);
+  const [categories, setCategories] = useState(isEmulatorMode ? INITIAL_CATEGORIES : []);
+  const [settings, setSettings] = useState({
+    ...INITIAL_SETTINGS,
+    academicYear: INITIAL_SETTINGS?.academicYear || '2026–2027',
+    permissionsMatrix: DEFAULT_PERMISSIONS_MATRIX,
+    positions: DEFAULT_POSITIONS,
+    receiptCounter: 0
+  });
 
-  // Collegiate Master Datasets (with live Firestore onSnapshot streaming)
-  const [summits, setSummits] = useState(INITIAL_SUMMITS);
-  const [students, setStudents] = useState(INITIAL_STUDENTS);
+  // Collegiate Master Datasets (live Firestore onSnapshot; production starts empty)
+  const [summits, setSummits] = useState(isEmulatorMode ? INITIAL_SUMMITS : []);
+  const [students, setStudents] = useState(isEmulatorMode ? INITIAL_STUDENTS : []);
   const [archivedStudents, setArchivedStudents] = useState([]);
-  const [programs, setPrograms] = useState(INITIAL_PROGRAMS);
+  const [programs, setPrograms] = useState(isEmulatorMode ? INITIAL_PROGRAMS : []);
   const [entries, setEntries] = useState([]);
   const [marks, setMarks] = useState([]);
   const [attendance, setAttendance] = useState([]);
@@ -107,18 +119,24 @@ export const AppProvider = ({ children }) => {
   const [auditLogs, setAuditLogs] = useState([]);
   const [reportHistory, setReportHistory] = useState([]);
   const [certificates, setCertificates] = useState([]);
-  const [judges, setJudges] = useState(INITIAL_JUDGES);
+  const [judges, setJudges] = useState(isEmulatorMode ? INITIAL_JUDGES : []);
 
-  // Multi-Wing Union Hierarchy State (Guaranteed Core Wings: Fine Arts & Sports)
-  const [wings, setWings] = useState(DEFAULT_MANDATORY_WINGS);
-  const [unionOfficials, setUnionOfficials] = useState(INITIAL_UNION_OFFICIALS);
+  // Multi-Wing Union Hierarchy & Finance State
+  const [wings, setWings] = useState(isEmulatorMode ? DEFAULT_MANDATORY_WINGS : []);
+  const [unionOfficials, setUnionOfficials] = useState(isEmulatorMode ? INITIAL_UNION_OFFICIALS : []);
   const [wingPrograms, setWingPrograms] = useState([]);
+  const [wingJoinRequests, setWingJoinRequests] = useState([]);
   const [instagramPosts, setInstagramPosts] = useState([]);
   const [banners, setBanners] = useState([]);
   const [sportsGroups, setSportsGroups] = useState([]);
   const [sportsFixtures, setSportsFixtures] = useState([]);
-  const [accountBook, setAccountBook] = useState(INITIAL_ACCOUNT_BOOK);
-  const [subscriptions, setSubscriptions] = useState(INITIAL_SUBSCRIPTIONS);
+  const [accountBook, setAccountBook] = useState(isEmulatorMode ? INITIAL_ACCOUNT_BOOK : []);
+  const [subscriptions, setSubscriptions] = useState(isEmulatorMode ? INITIAL_SUBSCRIPTIONS : []);
+  const [fees, setFees] = useState([]);
+  const [dues, setDues] = useState([]);
+  const [payments, setPayments] = useState([]);
+  const [paymentLimit, setPaymentLimit] = useState(20);
+  const [auditLimit, setAuditLimit] = useState(50);
 
   // User state for logged-in session (only session is stored in localStorage)
   const [activeUser, setActiveUser] = useState(() => {
@@ -328,7 +346,9 @@ export const AppProvider = ({ children }) => {
       }
     };
 
-    seedFirestoreIfEmpty();
+    if (isEmulatorMode) {
+      seedFirestoreIfEmpty();
+    }
 
     const bindCollection = (colName, setter, fallbackDefault = null, transformFn = null) => {
       try {
@@ -338,7 +358,7 @@ export const AppProvider = ({ children }) => {
           if (typeof transformFn === 'function') {
             docs = transformFn(docs);
           }
-          if (docs.length === 0 && fallbackDefault && fallbackDefault.length > 0) {
+          if (docs.length === 0 && isEmulatorMode && fallbackDefault && fallbackDefault.length > 0) {
             return;
           }
           setter(prev => {
@@ -357,57 +377,23 @@ export const AppProvider = ({ children }) => {
       }
     };
 
-    // 1. Wings (Real-time listener + Safe Initialization for Fine Arts & Sports)
+    // 1. Wings (Real-time listener; seed default mandatory wings only in emulator mode)
     try {
       let wingsInitialized = false;
       const wingsColRef = collection(db, COLLECTIONS.WINGS);
       const unsubWings = onSnapshot(wingsColRef, (snapshot) => {
         let items = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
 
-        const hasFineArts = items.some(w => w.id === 'fine_arts' || w.id === 'fine-arts' || w.isSummitModule || w.name?.toLowerCase().includes('fine art'));
-        const hasSports = items.some(w => w.id === 'sports' || w.id === 'sports-wing' || w.name?.toLowerCase().includes('sport'));
-
-        if (!wingsInitialized) {
+        if (isEmulatorMode && !wingsInitialized) {
           wingsInitialized = true;
+          const hasFineArts = items.some(w => w.id === 'fine_arts' || w.id === 'fine-arts' || w.isSummitModule || w.name?.toLowerCase().includes('fine art'));
+          const hasSports = items.some(w => w.id === 'sports' || w.id === 'sports-wing' || w.name?.toLowerCase().includes('sport'));
           if (!hasFineArts) {
-            const defaultFineArts = {
-              id: 'fine_arts',
-              name: 'Fine Arts Wing',
-              shortName: 'Fine Arts',
-              code: 'FAW',
-              description: 'Arts, cultural summits, creative performances, master literary & stage competitions',
-              icon: 'Palette',
-              color: '#0E7C86',
-              isSummitModule: true,
-              isMandatory: true,
-              order: 1
-            };
-            setDoc(doc(db, COLLECTIONS.WINGS, 'fine_arts'), defaultFineArts, { merge: true }).catch(err => {
-              console.error('[Firestore Write Error] fine_arts wing:', err);
-            });
+            setDoc(doc(db, COLLECTIONS.WINGS, 'fine_arts'), DEFAULT_MANDATORY_WINGS[0], { merge: true }).catch(() => {});
           }
-
           if (!hasSports) {
-            const defaultSports = {
-              id: 'sports',
-              name: 'Sports & Games Wing',
-              shortName: 'Sports',
-              code: 'SGW',
-              description: 'Annual athletic meets, football, cricket, badminton, volleyball, and physical wellness',
-              icon: 'Trophy',
-              color: '#D97706',
-              isSummitModule: false,
-              isMandatory: true,
-              order: 4
-            };
-            setDoc(doc(db, COLLECTIONS.WINGS, 'sports'), defaultSports, { merge: true }).catch(err => {
-              console.error('[Firestore Write Error] sports wing:', err);
-            });
+            setDoc(doc(db, COLLECTIONS.WINGS, 'sports'), DEFAULT_MANDATORY_WINGS[1], { merge: true }).catch(() => {});
           }
-        }
-
-        if (items.length === 0) {
-          items = DEFAULT_MANDATORY_WINGS;
         }
 
         const sanitizedWings = items.map(w => {
@@ -420,12 +406,7 @@ export const AppProvider = ({ children }) => {
           return w;
         });
 
-        setWings(prev => {
-          if (prev.length === sanitizedWings.length && prev.every((w, i) => w.id === sanitizedWings[i]?.id)) {
-            return prev;
-          }
-          return sanitizedWings;
-        });
+        setWings(sanitizedWings);
       }, (err) => {
         console.warn('[Firestore Sync] Wings listener notice:', err);
       });
@@ -434,31 +415,7 @@ export const AppProvider = ({ children }) => {
       console.warn('[Firestore Sync] Wings setup notice:', e);
     }
 
-    // 2. Default Admin Safe Initialization in Firestore ('users/admin')
-    try {
-      const adminDocRef = doc(db, COLLECTIONS.USERS, 'admin');
-      getDoc(adminDocRef).then((adminSnap) => {
-        if (!adminSnap.exists()) {
-          setDoc(adminDocRef, {
-            id: 'admin_general',
-            username: 'MUSF',
-            name: 'MUSF Admin',
-            role: 'admin',
-            designation: 'Central Administrator',
-            email: 'admin@musf.app',
-            updatedAt: new Date().toISOString()
-          }, { merge: true }).catch(err => {
-            console.error('[Firestore Write Error] admin user doc:', err);
-          });
-        }
-      }).catch(err => {
-        console.error('[Firestore Error] adminDocRef:', err);
-      });
-    } catch (e) {
-      console.error('[Firestore Setup Error] Admin user doc:', e);
-    }
-
-    // 3. Bind all shared collections with collegiate defaults
+    // 2. Bind shared collections (production receives genuine empty arrays if Firestore is empty)
     bindCollection(COLLECTIONS.STUDENTS, setStudents, INITIAL_STUDENTS);
     bindCollection(COLLECTIONS.UNION_OFFICIALS, setUnionOfficials, INITIAL_UNION_OFFICIALS);
     bindCollection(COLLECTIONS.SUMMITS, setSummits, INITIAL_SUMMITS);
@@ -480,6 +437,8 @@ export const AppProvider = ({ children }) => {
       );
     });
     bindCollection(COLLECTIONS.WING_PROGRAMS, setWingPrograms);
+    bindCollection(COLLECTIONS.JOIN_REQUESTS, setWingJoinRequests);
+    bindCollection(COLLECTIONS.FEES, setFees);
     bindCollection(COLLECTIONS.SPORTS_GROUPS, setSportsGroups);
     bindCollection(COLLECTIONS.SPORTS_FIXTURES, setSportsFixtures);
     bindCollection(COLLECTIONS.BANNERS, setBanners);
@@ -510,7 +469,12 @@ export const AppProvider = ({ children }) => {
       const unsubSettings = onSnapshot(settingsDocRef, (snap) => {
         if (snap.exists()) {
           const data = snap.data();
-          setSettings(prev => ({ ...prev, ...data }));
+          setSettings(prev => ({
+            ...prev,
+            ...data,
+            permissionsMatrix: data.permissionsMatrix || prev.permissionsMatrix || DEFAULT_PERMISSIONS_MATRIX,
+            positions: Array.isArray(data.positions) && data.positions.length > 0 ? data.positions : (prev.positions || DEFAULT_POSITIONS)
+          }));
         }
       }, (err) => {
         console.warn('[Firestore Sync] Settings listener notice:', err);
@@ -526,6 +490,57 @@ export const AppProvider = ({ children }) => {
       });
     };
   }, []);
+
+  // Scoped low-read listeners for Payments (limit 20 + pagination), Dues, and Audit Logs (limit 50)
+  useEffect(() => {
+    if (!db || !activeUser) return;
+    const unsubs = [];
+
+    try {
+      const sId = activeUser.studentId || activeUser.id;
+      const isStudent = activeUser.role === 'student';
+
+      const paymentsQuery = isStudent && sId
+        ? query(collection(db, COLLECTIONS.PAYMENTS), where('studentId', '==', sId), limit(paymentLimit))
+        : query(collection(db, COLLECTIONS.PAYMENTS), orderBy('createdAt', 'desc'), limit(paymentLimit));
+
+      unsubs.push(onSnapshot(paymentsQuery, (snap) => {
+        const docs = snap.docs
+          .map(d => ({ ...d.data(), id: d.id }))
+          .sort((a, b) => String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || '')));
+        setPayments(docs);
+      }, (err) => {
+        console.warn('[Firestore Sync] Payments listener notice:', err?.message || err);
+      }));
+
+      const duesQuery = isStudent && sId
+        ? query(collection(db, COLLECTIONS.DUES), where('studentId', '==', sId))
+        : collection(db, COLLECTIONS.DUES);
+
+      unsubs.push(onSnapshot(duesQuery, (snap) => {
+        setDues(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+      }, (err) => {
+        console.warn('[Firestore Sync] Dues listener notice:', err?.message || err);
+      }));
+
+      if (!isStudent) {
+        const auditQuery = query(collection(db, COLLECTIONS.AUDIT_LOGS), orderBy('timestamp', 'desc'), limit(auditLimit));
+        unsubs.push(onSnapshot(auditQuery, (snap) => {
+          setAuditLogs(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+        }, (err) => {
+          console.warn('[Firestore Sync] Audit listener notice:', err?.message || err);
+        }));
+      }
+    } catch (e) {
+      console.warn('[Firestore Sync] Scoped listeners notice:', e);
+    }
+
+    return () => {
+      unsubs.forEach(u => {
+        try { if (typeof u === 'function') u(); } catch (_) {}
+      });
+    };
+  }, [activeUser?.id, activeUser?.role, activeUser?.studentId, paymentLimit, auditLimit]);
 
 
   // 1-Click Multi-Device Backup & Direct Sync Tools
@@ -3376,7 +3391,7 @@ export const AppProvider = ({ children }) => {
       addAuditLog(actor, 'REMOVE_OFFICIAL', `Removed official: ${off?.name} (${off?.designation})`);
     };
 
-    // WING PROGRAMS & COMPETITIONS
+    // WING PROGRAMS & COMPETITIONS (with Spot Registration, Attendance Lock & Result Draft/Publish + Ties)
     const addWingProgram = (progData, actor = 'Convener') => {
       const newProg = {
         id: `wp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
@@ -3390,8 +3405,15 @@ export const AppProvider = ({ children }) => {
         description: progData.description || '',
         report: progData.report || '',
         winners: progData.winners || null,
+        winnersDraft: progData.winnersDraft || null,
+        resultsPublished: Boolean(progData.resultsPublished),
         isRegistrationOpen: progData.isRegistrationOpen !== undefined ? Boolean(progData.isRegistrationOpen) : true,
+        spotRegistrationOpen: Boolean(progData.spotRegistrationOpen),
+        attendanceLocked: Boolean(progData.attendanceLocked),
+        allowedSections: Array.isArray(progData.allowedSections) ? progData.allowedSections : [],
         maxRegistrations: Number(progData.maxRegistrations) || 0,
+        maxPerWing: Number(progData.maxPerWing) || 0,
+        entryFee: Number(progData.entryFee) || 0,
         registeredStudents: Array.isArray(progData.registeredStudents) ? progData.registeredStudents : [],
         createdBy: actor,
         createdAt: new Date().toISOString()
@@ -3402,7 +3424,6 @@ export const AppProvider = ({ children }) => {
       const wingName = targetWing?.name || targetWing?.shortName || 'Union Wing';
       addAuditLog(actor, 'ADD_WING_PROGRAM', `Added ${newProg.type} "${newProg.title}" under ${wingName}`);
 
-      // Auto-dispatch broadcast notification to all students & dashboards
       try {
         const typeLabel = newProg.type === 'competition' ? 'Competition' : 'Program';
         sendNotification(
@@ -3422,7 +3443,14 @@ export const AppProvider = ({ children }) => {
     const updateWingProgram = (id, updates, actor = 'Convener') => {
       setWingPrograms(prev => prev.map(p => {
         if (p.id === id) {
-          const upd = { ...p, ...updates, updatedAt: new Date().toISOString() };
+          const nextStatus = updates.status ?? p.status;
+          const autoCloseSpot = nextStatus === 'completed' || nextStatus === 'locked';
+          const upd = {
+            ...p,
+            ...updates,
+            ...(autoCloseSpot ? { spotRegistrationOpen: false } : {}),
+            updatedAt: new Date().toISOString()
+          };
           saveDoc(COLLECTIONS.WING_PROGRAMS, id, upd);
           addAuditLog(actor, 'UPDATE_WING_PROGRAM', `Updated program "${upd.title}"`);
           return upd;
@@ -3451,12 +3479,27 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
+    const toggleSpotRegistration = (programId, nextOpen, actor = 'Convener') => {
+      setWingPrograms(prev => prev.map(p => {
+        if (p.id === programId) {
+          if (nextOpen && (p.status === 'completed' || p.status === 'locked')) {
+            return p;
+          }
+          const upd = { ...p, spotRegistrationOpen: Boolean(nextOpen), updatedAt: new Date().toISOString() };
+          saveDoc(COLLECTIONS.WING_PROGRAMS, programId, upd);
+          addAuditLog(actor, 'TOGGLE_SPOT_REGISTRATION', `Spot registration ${nextOpen ? 'OPENED' : 'CLOSED'} for "${p.title}"`);
+          return upd;
+        }
+        return p;
+      }));
+    };
+
     const registerForWingProgram = (programId, studentInfo) => {
       let updatedProgram = null;
       setWingPrograms(prev => prev.map(p => {
         if (p.id === programId) {
           const currentList = Array.isArray(p.registeredStudents) ? p.registeredStudents : [];
-          if (currentList.some(s => s.studentId === studentInfo.id || s.cicNo === studentInfo.cicNo)) {
+          if (currentList.some(s => s.studentId === studentInfo.id || (studentInfo.cicNo && s.cicNo === studentInfo.cicNo))) {
             return p;
           }
           const newReg = {
@@ -3466,8 +3509,9 @@ export const AppProvider = ({ children }) => {
             classId: studentInfo.classId || '',
             className: studentInfo.className || '',
             teamId: studentInfo.teamId || '',
+            source: 'online',
             registeredAt: new Date().toISOString(),
-            attended: null // null = pending, true = attended, false = absent
+            attended: null
           };
           const updatedList = [...currentList, newReg];
           updatedProgram = { ...p, registeredStudents: updatedList, updatedAt: new Date().toISOString() };
@@ -3478,6 +3522,162 @@ export const AppProvider = ({ children }) => {
         return p;
       }));
       return updatedProgram;
+    };
+
+    const spotRegisterStudent = async (
+      programId,
+      studentInfo,
+      {
+        actor = 'Convener',
+        collectNow = false,
+        paymentMode = 'cash',
+        paymentReference = '',
+        overrideLimit = false,
+        markPresentAlso = false
+      } = {}
+    ) => {
+      const prog = wingPrograms.find(p => p.id === programId);
+      if (!prog) throw new Error('Program not found.');
+      if (!prog.spotRegistrationOpen || prog.status === 'completed' || prog.status === 'locked') {
+        throw new Error('Spot registration is closed for this program.');
+      }
+
+      const studentClassObj = classes.find(c => c.id === studentInfo.classId);
+      const studentSectionId = studentInfo.sectionId || studentClassObj?.sectionId || '';
+      if (Array.isArray(prog.allowedSections) && prog.allowedSections.length > 0) {
+        if (!studentSectionId || !prog.allowedSections.includes(studentSectionId)) {
+          throw new Error('This student belongs to a section not allowed for this program.');
+        }
+      }
+
+      const currentList = Array.isArray(prog.registeredStudents) ? prog.registeredStudents : [];
+      if (currentList.some(r => r.studentId === studentInfo.id || (studentInfo.cicNo && r.cicNo === studentInfo.cicNo))) {
+        throw new Error('Student is already registered for this program.');
+      }
+
+      const cap = Number(prog.maxRegistrations) || 0;
+      const wingCap = Number(prog.maxPerWing) || 0;
+      const overProgCap = cap > 0 && currentList.length >= cap;
+      const studentWingCount = currentList.filter(r => r.wingId === prog.wingId || !r.wingId).length;
+      const overWingCap = wingCap > 0 && studentWingCount >= wingCap;
+
+      if ((overProgCap || overWingCap) && !overrideLimit) {
+        throw new Error(overProgCap ? 'Program participant limit reached.' : 'Per-wing limit reached.');
+      }
+
+      const feeAmount = Number(prog.entryFee) || 0;
+      const nowIso = new Date().toISOString();
+      let createdPayment = null;
+      let createdDue = null;
+
+      if (feeAmount > 0) {
+        if (collectNow) {
+          createdPayment = await recordPayment({
+            studentId: studentInfo.id,
+            studentName: studentInfo.name,
+            cicNo: studentInfo.cicNo || '',
+            className: studentClassObj?.name || studentInfo.className || '',
+            purpose: `${prog.title} entry fee`,
+            amount: feeAmount,
+            wingId: prog.wingId || '',
+            programId: prog.id,
+            mode: paymentMode || 'cash',
+            reference: paymentReference || '',
+            date: nowIso.split('T')[0],
+            actor
+          });
+        } else {
+          const dueId = `due_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+          createdDue = {
+            id: dueId,
+            feeId: `prog_${prog.id}`,
+            feeName: `${prog.title} entry fee`,
+            studentId: studentInfo.id,
+            studentName: studentInfo.name,
+            cicNo: studentInfo.cicNo || '',
+            wingId: prog.wingId || '',
+            programId: prog.id,
+            amount: feeAmount,
+            status: 'pending',
+            dueDate: prog.date || nowIso.split('T')[0],
+            createdBy: actor,
+            createdAt: nowIso
+          };
+          setDues(prev => [createdDue, ...prev]);
+          await saveDoc(COLLECTIONS.DUES, dueId, createdDue);
+        }
+      }
+
+      const newReg = {
+        studentId: studentInfo.id,
+        cicNo: studentInfo.cicNo || '',
+        name: studentInfo.name,
+        classId: studentInfo.classId || '',
+        className: studentClassObj?.name || studentInfo.className || '',
+        sectionId: studentSectionId,
+        teamId: studentInfo.teamId || '',
+        wingId: prog.wingId || '',
+        source: 'spot',
+        registeredBy: actor,
+        registeredAt: nowIso,
+        attended: markPresentAlso ? true : null,
+        markedAt: markPresentAlso ? nowIso : null,
+        markedBy: markPresentAlso ? actor : null,
+        entryFee: feeAmount,
+        paymentId: createdPayment?.id || null,
+        dueId: createdDue?.id || null
+      };
+
+      const updatedList = [...currentList, newReg];
+      const updatedProgram = { ...prog, registeredStudents: updatedList, updatedAt: nowIso };
+      setWingPrograms(prev => prev.map(p => (p.id === programId ? updatedProgram : p)));
+      await saveDoc(COLLECTIONS.WING_PROGRAMS, programId, updatedProgram);
+
+      if (overProgCap || overWingCap) {
+        addAuditLog(actor, 'SPOT_LIMIT_OVERRIDE', `Overrode participant limit to spot register ${studentInfo.name} (${studentInfo.cicNo}) in "${prog.title}"`);
+      } else {
+        addAuditLog(actor, 'SPOT_REGISTER', `Spot registered ${studentInfo.name} (${studentInfo.cicNo}) for "${prog.title}"${markPresentAlso ? ' + marked present' : ''}`);
+      }
+
+      try {
+        sendNotification(
+          studentInfo.id,
+          `Spot Registration Confirmed: ${prog.title}`,
+          `You were registered for ${prog.title}${prog.date ? ` (${prog.date})` : ''}${feeAmount > 0 ? (collectNow ? ` • Fee ₹${feeAmount} paid` : ` • Fee ₹${feeAmount} added to dues`) : ''}.`,
+          'notification',
+          { wingId: prog.wingId, programId: prog.id, linkTab: 'programs' }
+        );
+      } catch (_) {}
+
+      return { entry: newReg, payment: createdPayment, due: createdDue };
+    };
+
+    const undoSpotRegistration = async (programId, studentId, actor = 'Convener') => {
+      const prog = wingPrograms.find(p => p.id === programId);
+      if (!prog) throw new Error('Program not found.');
+      const currentList = Array.isArray(prog.registeredStudents) ? prog.registeredStudents : [];
+      const target = currentList.find(r => (r.studentId === studentId || r.cicNo === studentId) && r.source === 'spot');
+      if (!target) throw new Error('Spot entry not found.');
+
+      const elapsedMs = Date.now() - new Date(target.registeredAt || 0).getTime();
+      if (elapsedMs > 5 * 60 * 1000) {
+        throw new Error('Undo window expired (allowed for 5 minutes after registration).');
+      }
+
+      if (target.paymentId) {
+        await voidPayment(target.paymentId, 'Spot registration undone within 5 minutes', actor);
+      }
+      if (target.dueId) {
+        setDues(prev => prev.map(d => d.id === target.dueId ? { ...d, status: 'cancelled' } : d));
+        const dObj = dues.find(d => d.id === target.dueId);
+        if (dObj) await saveDoc(COLLECTIONS.DUES, target.dueId, { ...dObj, status: 'cancelled' });
+      }
+
+      const updatedList = currentList.filter(r => r.studentId !== target.studentId);
+      const upd = { ...prog, registeredStudents: updatedList, updatedAt: new Date().toISOString() };
+      setWingPrograms(prev => prev.map(p => (p.id === programId ? upd : p)));
+      await saveDoc(COLLECTIONS.WING_PROGRAMS, programId, upd);
+      addAuditLog(actor, 'UNDO_SPOT_REGISTER', `Undid spot registration for ${target.name} (${target.cicNo}) in "${prog.title}"`);
     };
 
     const cancelWingProgramRegistration = (programId, studentId) => {
@@ -3494,12 +3694,19 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
-    const markWingProgramAttendance = (programId, studentId, attendedStatus, actor = 'Convener') => {
+    const markWingProgramAttendance = (programId, studentId, attendedStatus, actor = 'Convener', { isOverride = false } = {}) => {
       setWingPrograms(prev => prev.map(p => {
         if (p.id === programId) {
+          if (p.attendanceLocked && !isOverride) {
+            return p;
+          }
           const currentList = Array.isArray(p.registeredStudents) ? p.registeredStudents : [];
+          let oldVal = null;
+          let targetName = studentId;
           const updatedList = currentList.map(s => {
             if (s.studentId === studentId || s.cicNo === studentId) {
+              oldVal = s.attended;
+              targetName = s.name || studentId;
               return {
                 ...s,
                 attended: attendedStatus,
@@ -3511,7 +3718,29 @@ export const AppProvider = ({ children }) => {
           });
           const upd = { ...p, registeredStudents: updatedList, updatedAt: new Date().toISOString() };
           saveDoc(COLLECTIONS.WING_PROGRAMS, programId, upd);
-          addAuditLog(actor, 'MARK_WING_ATTENDANCE', `Marked attendance in "${p.title}" for student ${studentId}: ${attendedStatus ? 'Attended' : 'Absent'}`);
+          const label = (val) => (val === true ? 'Present' : val === false ? 'Absent' : 'Not marked');
+          addAuditLog(
+            actor,
+            p.attendanceLocked ? 'OVERRIDE_LOCKED_ATTENDANCE' : 'MARK_WING_ATTENDANCE',
+            `${p.attendanceLocked ? '[LOCKED EDIT] ' : ''}Attendance in "${p.title}" for ${targetName}: ${label(oldVal)} -> ${label(attendedStatus)}`
+          );
+          return upd;
+        }
+        return p;
+      }));
+    };
+
+    const toggleProgramAttendanceLock = (programId, nextLocked, actor = 'Convener') => {
+      setWingPrograms(prev => prev.map(p => {
+        if (p.id === programId) {
+          const upd = {
+            ...p,
+            attendanceLocked: Boolean(nextLocked),
+            ...(nextLocked ? { spotRegistrationOpen: false } : {}),
+            updatedAt: new Date().toISOString()
+          };
+          saveDoc(COLLECTIONS.WING_PROGRAMS, programId, upd);
+          addAuditLog(actor, 'TOGGLE_ATTENDANCE_LOCK', `${nextLocked ? 'Locked' : 'Unlocked'} attendance for "${p.title}"`);
           return upd;
         }
         return p;
@@ -3521,6 +3750,7 @@ export const AppProvider = ({ children }) => {
     const markAllWingProgramAttendance = (programId, attendedStatus, actor = 'Convener') => {
       setWingPrograms(prev => prev.map(p => {
         if (p.id === programId) {
+          if (p.attendanceLocked) return p;
           const currentList = Array.isArray(p.registeredStudents) ? p.registeredStudents : [];
           const updatedList = currentList.map(s => ({
             ...s,
@@ -3530,47 +3760,184 @@ export const AppProvider = ({ children }) => {
           }));
           const upd = { ...p, registeredStudents: updatedList, updatedAt: new Date().toISOString() };
           saveDoc(COLLECTIONS.WING_PROGRAMS, programId, upd);
-          addAuditLog(actor, 'MARK_ALL_WING_ATTENDANCE', `Marked all (${updatedList.length}) students in "${p.title}" as ${attendedStatus ? 'Attended' : 'Absent'}`);
+          addAuditLog(actor, 'MARK_ALL_WING_ATTENDANCE', `Marked all (${updatedList.length}) students in "${p.title}" as ${attendedStatus ? 'Present' : 'Absent'}`);
           return upd;
         }
         return p;
       }));
     };
 
-    const saveCompetitionResults = (programId, winnersData, actor = 'Convener') => {
+    const saveCompetitionResults = (programId, winnersData, actor = 'Convener', { isDraft = false } = {}) => {
       let resolvedProg = null;
+      const firstArr = Array.isArray(winnersData?.firstPlaces)
+        ? winnersData.firstPlaces
+        : winnersData?.firstPlace
+          ? [winnersData.firstPlace]
+          : [];
+      const secondArr = Array.isArray(winnersData?.secondPlaces)
+        ? winnersData.secondPlaces
+        : winnersData?.secondPlace
+          ? [winnersData.secondPlace]
+          : [];
+      const thirdArr = Array.isArray(winnersData?.thirdPlaces)
+        ? winnersData.thirdPlaces
+        : winnersData?.thirdPlace
+          ? [winnersData.thirdPlace]
+          : [];
+
+      const normalizedWinners = {
+        ...winnersData,
+        firstPlaces: firstArr,
+        secondPlaces: secondArr,
+        thirdPlaces: thirdArr,
+        firstPlace: firstArr[0] || null,
+        secondPlace: secondArr[0] || null,
+        thirdPlace: thirdArr[0] || null
+      };
+
       setWingPrograms(prev => prev.map(p => {
         if (p.id === programId) {
           resolvedProg = p;
-          const upd = {
-            ...p,
-            winners: winnersData,
-            status: 'completed',
-            updatedAt: new Date().toISOString()
-          };
+          const upd = isDraft
+            ? {
+                ...p,
+                winnersDraft: normalizedWinners,
+                updatedAt: new Date().toISOString()
+              }
+            : {
+                ...p,
+                winners: normalizedWinners,
+                winnersDraft: null,
+                resultsPublished: true,
+                status: 'completed',
+                spotRegistrationOpen: false,
+                publishedAt: new Date().toISOString(),
+                publishedBy: actor,
+                updatedAt: new Date().toISOString()
+              };
           saveDoc(COLLECTIONS.WING_PROGRAMS, programId, upd);
-          addAuditLog(actor, 'SAVE_COMPETITION_RESULTS', `Recorded winners for competition "${p.title}"`);
+          addAuditLog(
+            actor,
+            isDraft ? 'SAVE_RESULTS_DRAFT' : 'PUBLISH_COMPETITION_RESULTS',
+            `${isDraft ? 'Saved draft results' : 'Published official results'} for "${p.title}"`
+          );
           return upd;
         }
         return p;
       }));
 
-      if (resolvedProg) {
+      if (resolvedProg && !isDraft) {
         try {
           const targetWing = wings.find(w => w.id === resolvedProg.wingId);
           const wingName = targetWing?.name || targetWing?.shortName || 'Union Wing';
-          const firstPrize = winnersData?.first?.studentName || winnersData?.first?.name || '';
+          const firstNames = firstArr.map(x => x.name || x.studentName).filter(Boolean).join(', ');
           sendNotification(
             'all',
-            `🏆 Results Announced: ${resolvedProg.title}`,
-            `Official results declared for ${resolvedProg.title} (${wingName}).${firstPrize ? ` 1st Prize won by ${firstPrize}!` : ''} Check the dashboard to view full results and merit honors.`,
+            `Results Published: ${resolvedProg.title}`,
+            `Official results declared for ${resolvedProg.title} (${wingName}).${firstNames ? ` 1st Prize: ${firstNames}.` : ''}`,
             'result',
-            { wingId: resolvedProg.wingId, programId: resolvedProg.id, linkTab: 'union_prizes' }
+            { wingId: resolvedProg.wingId, programId: resolvedProg.id, linkTab: 'prizes' }
           );
         } catch (e) {
           console.warn('Competition result notification dispatch skipped:', e);
         }
       }
+    };
+
+    // WING JOIN REQUESTS & WING MEMBERSHIP
+    const requestJoinWing = async (wingId, studentInfo, note = '') => {
+      if (!wingId || !studentInfo?.id) return null;
+      const existing = wingJoinRequests.find(
+        r => r.wingId === wingId && r.studentId === studentInfo.id && r.status === 'pending'
+      );
+      if (existing) return existing;
+      const reqDoc = {
+        id: `jr_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        wingId,
+        studentId: studentInfo.id,
+        studentName: studentInfo.name || 'Student',
+        cicNo: studentInfo.cicNo || '',
+        className: classesMap[studentInfo.classId]?.name || studentInfo.className || '',
+        note: note || '',
+        status: 'pending',
+        createdAt: new Date().toISOString()
+      };
+      setWingJoinRequests(prev => [reqDoc, ...prev]);
+      await saveDoc(COLLECTIONS.JOIN_REQUESTS, reqDoc.id, reqDoc);
+      addAuditLog(studentInfo.name || 'Student', 'REQUEST_JOIN_WING', `Requested to join wing ${wingId}`);
+      return reqDoc;
+    };
+
+    const approveWingJoinRequest = async (reqId, actor = 'Convener') => {
+      const req = wingJoinRequests.find(r => r.id === reqId);
+      if (!req) return;
+      const nowIso = new Date().toISOString();
+      const updatedReq = { ...req, status: 'approved', reviewedBy: actor, reviewedAt: nowIso };
+      setWingJoinRequests(prev => prev.map(r => (r.id === reqId ? updatedReq : r)));
+      await saveDoc(COLLECTIONS.JOIN_REQUESTS, reqId, updatedReq);
+
+      setWings(prev => prev.map(w => {
+        if (w.id === req.wingId) {
+          const members = Array.isArray(w.memberIds) ? w.memberIds : [];
+          if (!members.includes(req.studentId)) {
+            const upd = { ...w, memberIds: [...members, req.studentId], updatedAt: nowIso };
+            saveDoc(COLLECTIONS.WINGS, w.id, upd);
+            return upd;
+          }
+        }
+        return w;
+      }));
+
+      addAuditLog(actor, 'APPROVE_JOIN_REQUEST', `Approved ${req.studentName} (${req.cicNo}) for wing ${req.wingId}`);
+      try {
+        const wName = wings.find(w => w.id === req.wingId)?.name || 'Union Wing';
+        sendNotification(
+          req.studentId,
+          `Wing Membership Approved: ${wName}`,
+          `Your request to join ${wName} has been approved by ${actor}.`,
+          'notification',
+          { wingId: req.wingId, linkTab: 'wings' }
+        );
+      } catch (_) {}
+    };
+
+    const declineWingJoinRequest = async (reqId, reason = '', actor = 'Convener') => {
+      const req = wingJoinRequests.find(r => r.id === reqId);
+      if (!req) return;
+      const nowIso = new Date().toISOString();
+      const updatedReq = { ...req, status: 'declined', declineReason: reason, reviewedBy: actor, reviewedAt: nowIso };
+      setWingJoinRequests(prev => prev.map(r => (r.id === reqId ? updatedReq : r)));
+      await saveDoc(COLLECTIONS.JOIN_REQUESTS, reqId, updatedReq);
+      addAuditLog(actor, 'DECLINE_JOIN_REQUEST', `Declined ${req.studentName} (${req.cicNo}) for wing ${req.wingId}`);
+    };
+
+    const addWingMember = async (wingId, studentId, actor = 'Convener') => {
+      const nowIso = new Date().toISOString();
+      setWings(prev => prev.map(w => {
+        if (w.id === wingId) {
+          const members = Array.isArray(w.memberIds) ? w.memberIds : [];
+          if (members.includes(studentId)) return w;
+          const upd = { ...w, memberIds: [...members, studentId], updatedAt: nowIso };
+          saveDoc(COLLECTIONS.WINGS, wingId, upd);
+          addAuditLog(actor, 'ADD_WING_MEMBER', `Added member ${studentId} to wing ${w.name}`);
+          return upd;
+        }
+        return w;
+      }));
+    };
+
+    const removeWingMember = async (wingId, studentId, actor = 'Convener') => {
+      const nowIso = new Date().toISOString();
+      setWings(prev => prev.map(w => {
+        if (w.id === wingId) {
+          const members = Array.isArray(w.memberIds) ? w.memberIds : [];
+          const upd = { ...w, memberIds: members.filter(id => id !== studentId), updatedAt: nowIso };
+          saveDoc(COLLECTIONS.WINGS, wingId, upd);
+          addAuditLog(actor, 'REMOVE_WING_MEMBER', `Removed member ${studentId} from wing ${w.name}`);
+          return upd;
+        }
+        return w;
+      }));
     };
 
     // SPORTS GROUPS & SQUADS CRUD
@@ -4093,11 +4460,11 @@ export const AppProvider = ({ children }) => {
     const designateTreasurer = async (officialIdOrStudentId, actor = 'admin') => {
       const updatedOfficials = unionOfficials.map(o => {
         if (o.id === officialIdOrStudentId || o.studentId === officialIdOrStudentId) {
-          const upd = { ...o, designation: 'Treasurer', role: 'executive', category: 'executive' };
+          const upd = { ...o, designation: 'Treasurer', positionId: 'treasurer', role: 'executive', category: 'executive' };
           saveDoc(COLLECTIONS.UNION_OFFICIALS, o.id, upd);
           return upd;
         } else if (o.designation?.toLowerCase() === 'treasurer') {
-          const upd = { ...o, designation: 'Executive Member' };
+          const upd = { ...o, designation: 'Executive Member', positionId: 'executive_member' };
           saveDoc(COLLECTIONS.UNION_OFFICIALS, o.id, upd);
           return upd;
         }
@@ -4106,6 +4473,312 @@ export const AppProvider = ({ children }) => {
       setUnionOfficials(updatedOfficials);
       addAuditLog(actor, 'DESIGNATE_TREASURER', `Designated official ${officialIdOrStudentId} as Central Union Treasurer`);
     };
+
+    // =========================================================================
+    // RECORD-KEEPING PAYMENTS, DUES & FEES ENGINE (R-0001 sequential receipts)
+    // =========================================================================
+    const recordPayment = async ({
+      studentId,
+      studentName = 'Student',
+      cicNo = '',
+      className = '',
+      feeId = '',
+      dueId = '',
+      purpose = 'Union fee',
+      amount,
+      wingId = '',
+      programId = '',
+      summitId = '',
+      mode = 'cash',
+      reference = '',
+      date = '',
+      actor = 'Treasurer'
+    }) => {
+      const numAmount = Number(amount) || 0;
+      if (!studentId) throw new Error('Student is required to record a payment.');
+      if (numAmount <= 0) throw new Error('Payment amount must be greater than zero.');
+
+      const nextSeq = getNextReceiptSequence(payments, settings?.receiptCounter || 0);
+      const receiptNo = formatReceiptNumber(nextSeq);
+      const nowIso = new Date().toISOString();
+      const payDate = date || nowIso.split('T')[0];
+
+      const paymentDoc = {
+        id: `pay_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        receiptNo,
+        studentId,
+        studentName,
+        cicNo: cicNo || '',
+        className: className || '',
+        feeId: feeId || '',
+        dueId: dueId || '',
+        purpose,
+        amount: numAmount,
+        wingId: wingId || '',
+        programId: programId || '',
+        summitId: summitId || '',
+        mode,
+        reference: reference || '',
+        date: payDate,
+        collectedBy: actor,
+        status: 'paid',
+        voidReason: '',
+        voidedBy: '',
+        createdAt: nowIso
+      };
+
+      setPayments(prev => [paymentDoc, ...prev]);
+      await saveDoc(COLLECTIONS.PAYMENTS, paymentDoc.id, paymentDoc);
+
+      // Update receiptCounter monotonically in settings
+      setSettings(prev => {
+        const next = { ...prev, receiptCounter: Math.max(Number(prev?.receiptCounter) || 0, nextSeq) };
+        saveDoc(COLLECTIONS.SETTINGS, 'general', next);
+        return next;
+      });
+
+      // Settle matching due if present
+      const matchedDue = dueId
+        ? dues.find(d => d.id === dueId)
+        : feeId
+          ? dues.find(d => d.feeId === feeId && d.studentId === studentId && d.status === 'pending')
+          : null;
+
+      if (matchedDue) {
+        const paidDue = {
+          ...matchedDue,
+          status: 'paid',
+          paymentId: paymentDoc.id,
+          receiptNo,
+          paidAt: nowIso
+        };
+        setDues(prev => prev.map(d => (d.id === matchedDue.id ? paidDue : d)));
+        await saveDoc(COLLECTIONS.DUES, matchedDue.id, paidDue);
+      }
+
+      addAuditLog(actor, 'RECORD_PAYMENT', `Recorded ${mode.toUpperCase()} payment ₹${numAmount} (${receiptNo}) from ${studentName} (${cicNo}) for ${purpose}`);
+
+      try {
+        sendNotification(
+          studentId,
+          `Payment Receipt ${receiptNo}`,
+          `Received ₹${numAmount.toLocaleString('en-IN')} (${mode}) for ${purpose} on ${payDate}.`,
+          'notification',
+          { paymentId: paymentDoc.id, receiptNo, linkTab: 'payments' }
+        );
+      } catch (_) {}
+
+      return paymentDoc;
+    };
+
+    const bulkRecordPaymentsByClass = async ({
+      studentIds = [],
+      feeId = '',
+      purpose = 'Union fee',
+      amount = 0,
+      wingId = '',
+      mode = 'cash',
+      date = '',
+      actor = 'Treasurer'
+    }) => {
+      const results = [];
+      let seq = getNextReceiptSequence(payments, settings?.receiptCounter || 0);
+      const nowIso = new Date().toISOString();
+      const payDate = date || nowIso.split('T')[0];
+      const numAmount = Number(amount) || 0;
+
+      for (const sId of studentIds) {
+        const st = students.find(s => s.id === sId);
+        if (!st) continue;
+        const receiptNo = formatReceiptNumber(seq++);
+        const matchedDue = feeId
+          ? dues.find(d => d.feeId === feeId && d.studentId === sId && d.status === 'pending')
+          : null;
+
+        const docObj = {
+          id: `pay_${Date.now()}_${seq}_${Math.random().toString(36).substring(2, 5)}`,
+          receiptNo,
+          studentId: st.id,
+          studentName: st.name,
+          cicNo: st.cicNo || '',
+          className: classesMap[st.classId]?.name || '',
+          feeId: feeId || '',
+          dueId: matchedDue?.id || '',
+          purpose,
+          amount: numAmount,
+          wingId: wingId || '',
+          programId: '',
+          summitId: '',
+          mode,
+          reference: '',
+          date: payDate,
+          collectedBy: actor,
+          status: 'paid',
+          voidReason: '',
+          voidedBy: '',
+          createdAt: nowIso
+        };
+        results.push(docObj);
+        await saveDoc(COLLECTIONS.PAYMENTS, docObj.id, docObj);
+
+        if (matchedDue) {
+          const paidDue = { ...matchedDue, status: 'paid', paymentId: docObj.id, receiptNo, paidAt: nowIso };
+          setDues(prev => prev.map(d => (d.id === matchedDue.id ? paidDue : d)));
+          await saveDoc(COLLECTIONS.DUES, matchedDue.id, paidDue);
+        }
+      }
+
+      if (results.length > 0) {
+        setPayments(prev => [...results.reverse(), ...prev]);
+        setSettings(prev => {
+          const next = { ...prev, receiptCounter: seq - 1 };
+          saveDoc(COLLECTIONS.SETTINGS, 'general', next);
+          return next;
+        });
+        addAuditLog(actor, 'BULK_RECORD_PAYMENTS', `Recorded ${results.length} payments for "${purpose}" (₹${numAmount} each)`);
+      }
+
+      return results;
+    };
+
+    const voidPayment = async (paymentId, reason, actor = 'Admin', { replacementData = null } = {}) => {
+      if (!reason || !String(reason).trim()) {
+        throw new Error('A reason is required to void a payment record.');
+      }
+      const target = payments.find(p => p.id === paymentId);
+      if (!target) throw new Error('Payment record not found.');
+      if (target.status === 'void') throw new Error('Payment is already void.');
+
+      const nowIso = new Date().toISOString();
+      const voided = {
+        ...target,
+        status: 'void',
+        voidReason: String(reason).trim(),
+        voidedBy: actor,
+        voidedAt: nowIso
+      };
+
+      setPayments(prev => prev.map(p => (p.id === paymentId ? voided : p)));
+      await saveDoc(COLLECTIONS.PAYMENTS, paymentId, voided);
+
+      if (target.dueId) {
+        const linkedDue = dues.find(d => d.id === target.dueId);
+        if (linkedDue && !replacementData) {
+          const restoredDue = { ...linkedDue, status: 'pending', paymentId: '', receiptNo: '' };
+          setDues(prev => prev.map(d => (d.id === linkedDue.id ? restoredDue : d)));
+          await saveDoc(COLLECTIONS.DUES, linkedDue.id, restoredDue);
+        }
+      }
+
+      addAuditLog(actor, 'VOID_PAYMENT', `Voided payment ${target.receiptNo} (₹${target.amount}) for ${target.studentName}: ${reason}`);
+
+      let replacement = null;
+      if (replacementData) {
+        replacement = await recordPayment({
+          ...replacementData,
+          studentId: replacementData.studentId || target.studentId,
+          studentName: replacementData.studentName || target.studentName,
+          cicNo: replacementData.cicNo || target.cicNo,
+          dueId: replacementData.dueId || target.dueId,
+          feeId: replacementData.feeId || target.feeId,
+          actor
+        });
+      }
+
+      return { voided, replacement };
+    };
+
+    const createFee = async (feeData, targetStudentIds = [], actor = 'Admin') => {
+      const nowIso = new Date().toISOString();
+      const feeObj = {
+        id: `fee_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        name: feeData.name?.trim() || 'Union Fee',
+        amount: Number(feeData.amount) || 0,
+        scope: feeData.scope || 'union', // 'union' | 'wing' | 'program' | 'summit' | 'class'
+        wingId: feeData.wingId || '',
+        programId: feeData.programId || '',
+        summitId: feeData.summitId || '',
+        classId: feeData.classId || '',
+        dueDate: feeData.dueDate || '',
+        active: feeData.active !== false,
+        createdBy: actor,
+        createdAt: nowIso
+      };
+      setFees(prev => [feeObj, ...prev]);
+      await saveDoc(COLLECTIONS.FEES, feeObj.id, feeObj);
+      addAuditLog(actor, 'CREATE_FEE', `Created fee "${feeObj.name}" (₹${feeObj.amount}, scope: ${feeObj.scope})`);
+
+      if (Array.isArray(targetStudentIds) && targetStudentIds.length > 0) {
+        await assignFeeDues(feeObj, targetStudentIds, actor);
+      }
+      return feeObj;
+    };
+
+    const updateFee = async (feeId, updates, actor = 'Admin') => {
+      const target = fees.find(f => f.id === feeId);
+      if (!target) return;
+      const upd = { ...target, ...updates, updatedAt: new Date().toISOString() };
+      setFees(prev => prev.map(f => (f.id === feeId ? upd : f)));
+      await saveDoc(COLLECTIONS.FEES, feeId, upd);
+      addAuditLog(actor, 'UPDATE_FEE', `Updated fee "${upd.name}"`);
+    };
+
+    const assignFeeDues = async (feeObj, targetStudentIds = [], actor = 'Admin') => {
+      const nowIso = new Date().toISOString();
+      const created = [];
+      for (const sId of targetStudentIds) {
+        const already = dues.some(d => d.feeId === feeObj.id && d.studentId === sId && d.status !== 'cancelled');
+        if (already) continue;
+        const st = students.find(s => s.id === sId);
+        if (!st) continue;
+        const dueDoc = {
+          id: `due_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+          feeId: feeObj.id,
+          feeName: feeObj.name,
+          studentId: st.id,
+          studentName: st.name,
+          cicNo: st.cicNo || '',
+          classId: st.classId || '',
+          wingId: feeObj.wingId || '',
+          programId: feeObj.programId || '',
+          amount: Number(feeObj.amount) || 0,
+          status: 'pending',
+          dueDate: feeObj.dueDate || '',
+          createdBy: actor,
+          createdAt: nowIso
+        };
+        created.push(dueDoc);
+        await saveDoc(COLLECTIONS.DUES, dueDoc.id, dueDoc);
+      }
+      if (created.length > 0) {
+        setDues(prev => [...created, ...prev]);
+        addAuditLog(actor, 'ASSIGN_FEE_DUES', `Assigned "${feeObj.name}" dues to ${created.length} students`);
+      }
+      return created;
+    };
+
+    const sendDueReminder = (due, actor = 'Treasurer') => {
+      if (!due?.studentId) return;
+      sendNotification(
+        due.studentId,
+        `Fee Due Reminder: ${due.feeName || 'Union Fee'}`,
+        `A fee of ₹${Number(due.amount || 0).toLocaleString('en-IN')} for ${due.feeName || 'Union Fee'}${due.dueDate ? ` (due ${due.dueDate})` : ''} is pending. Kindly remit to the authorized collector.`,
+        'notification',
+        { dueId: due.id, linkTab: 'payments' }
+      );
+      addAuditLog(actor, 'SEND_DUE_REMINDER', `Sent fee due reminder to ${due.studentName} (₹${due.amount})`);
+    };
+
+    const updatePermissionsMatrix = (nextMatrix, actor = 'admin') => {
+      updateSettings({ permissionsMatrix: nextMatrix }, actor);
+    };
+
+    const updatePositions = (nextPositions, actor = 'admin') => {
+      updateSettings({ positions: nextPositions }, actor);
+    };
+
+    const loadMorePayments = () => setPaymentLimit(prev => prev + 20);
+    const loadMoreAuditLogs = () => setAuditLimit(prev => prev + 50);
 
     return (
       <AppContext.Provider value={{
@@ -4296,7 +4969,31 @@ export const AppProvider = ({ children }) => {
         recordStudentSubscription,
         updateStudentSubscription,
         deleteSubscriptionReceipt,
-        designateTreasurer
+        designateTreasurer,
+        wingJoinRequests,
+        requestJoinWing,
+        approveWingJoinRequest,
+        declineWingJoinRequest,
+        addWingMember,
+        removeWingMember,
+        toggleSpotRegistration,
+        spotRegisterStudent,
+        undoSpotRegistration,
+        toggleProgramAttendanceLock,
+        fees,
+        dues,
+        payments,
+        recordPayment,
+        bulkRecordPaymentsByClass,
+        voidPayment,
+        createFee,
+        updateFee,
+        assignFeeDues,
+        sendDueReminder,
+        loadMorePayments,
+        loadMoreAuditLogs,
+        updatePermissionsMatrix,
+        updatePositions
       }}>
         {children}
       </AppContext.Provider>

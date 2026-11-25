@@ -1,0 +1,222 @@
+import React, { useState } from 'react';
+import {
+  Globe,
+  Moon,
+  Sun,
+  SlidersHorizontal,
+  LogOut,
+  KeyRound,
+  ArrowRightLeft,
+  Wallet
+} from 'lucide-react';
+import { Hero, Card, ListRow, Tag, SectionHeader } from '@/components/ui';
+import { toTitleCase } from '@/utils/format';
+import { useReducedMotionPreference } from '@/utils/motion';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { ChangePasswordModal } from '../auth/ChangePasswordModal';
+import { useLanguage } from '../../context/LanguageContext';
+
+export const WingMeScreen = ({
+  currentUser,
+  roleLabel,
+  activeWingLabel,
+  isDark,
+  setIsDark,
+  showFinanceEntry = false,
+  onOpenFinance,
+  onSwitchRole,
+  onLogout
+}) => {
+  const { tr, lang, toggleLanguage } = useLanguage();
+  const { reduceMotion, toggleReduceMotion } = useReducedMotionPreference();
+  const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
+  const [changePwOpen, setChangePwOpen] = useState(false);
+
+  const localDark = isDark !== undefined ? isDark : document.documentElement.classList.contains('dark');
+
+  const handleToggleDark = () => {
+    const next = !localDark;
+    if (typeof setIsDark === 'function') {
+      setIsDark(next);
+    } else if (next) {
+      document.documentElement.classList.add('dark');
+      localStorage.setItem('musf_theme', 'dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+      localStorage.setItem('musf_theme', 'light');
+    }
+  };
+
+  const canSwitchToStudent =
+    Array.isArray(currentUser?.availableRoles) && currentUser.availableRoles.includes('student');
+
+  return (
+    <div className="space-y-6 pb-8 select-none">
+      <Hero
+        variant="inner"
+        hasOverlap={false}
+        title={tr('Me & Settings', 'ഞാനും ക്രമീകരണങ്ങളും')}
+        subtitle={`${toTitleCase(currentUser?.name || 'Official')} • ${roleLabel}`}
+      />
+
+      <div className="px-4 sm:px-6 space-y-6">
+        {/* Identity */}
+        <Card className="flex items-center gap-3.5">
+          {currentUser?.photoUrl ? (
+            <img
+              src={currentUser.photoUrl}
+              alt={currentUser.name}
+              className="w-14 h-14 rounded-full object-cover border border-[#E2E8F0] dark:border-white/[0.1] shrink-0"
+            />
+          ) : (
+            <div className="w-14 h-14 rounded-full bg-[#0E7C86] text-white font-medium text-lg flex items-center justify-center shrink-0">
+              {(currentUser?.name || 'O').charAt(0).toUpperCase()}
+            </div>
+          )}
+
+          <div className="min-w-0 space-y-1">
+            <h2 className="text-base font-medium text-[#0F2A4A] dark:text-slate-100 truncate">
+              {toTitleCase(currentUser?.name || 'Official')}
+            </h2>
+            <p className="text-[13px] text-slate-500 dark:text-slate-400 truncate">
+              {roleLabel} • {activeWingLabel}
+            </p>
+            {currentUser?.cicNo && <Tag variant="grey">CIC {currentUser.cicNo}</Tag>}
+          </div>
+        </Card>
+
+        {/* Finance / Treasurer Entry when permitted */}
+        {showFinanceEntry && onOpenFinance && (
+          <div className="space-y-2.5">
+            <SectionHeader title={tr('Finance & payments', 'ധനകാര്യ വിഭാഗം')} />
+            <Card noPadding divided>
+              <ListRow
+                icon={Wallet}
+                iconTone="teal"
+                title={tr('Union payments & receipts', 'പേയ്മെന്റുകളും രസീതുകളും')}
+                subtitle={tr('Collect fees, issue receipts & export reports', 'ഫീസ് ശേഖരണവും റിപ്പോർട്ടുകളും')}
+                onClick={onOpenFinance}
+              />
+            </Card>
+          </div>
+        )}
+
+        {/* Dual Role Switch */}
+        {canSwitchToStudent && (
+          <div className="space-y-2.5">
+            <SectionHeader title={tr('Switch account view', 'അക്കൗണ്ട് മാറ്റുക')} />
+            <Card noPadding divided>
+              <ListRow
+                icon={ArrowRightLeft}
+                iconTone="teal"
+                title={tr('Switch to Student dashboard', 'വിദ്യാർത്ഥി പേജിലേക്ക് മാറുക')}
+                subtitle={tr('View your programs, prizes & personal payments', 'സ്വന്തം പരിപാടികളും രസീതുകളും കാണുക')}
+                onClick={() => onSwitchRole?.('student')}
+              />
+            </Card>
+          </div>
+        )}
+
+        {/* Preferences */}
+        <div className="space-y-2.5">
+          <SectionHeader title={tr('Preferences', 'ക്രമീകരണങ്ങൾ')} />
+          <Card noPadding divided>
+            <ListRow
+              icon={Globe}
+              iconTone="teal"
+              title={tr('Language', 'ഭാഷ')}
+              subtitle={lang === 'ml' ? 'മലയാളം' : 'English'}
+              showChevron={false}
+              action={
+                <button
+                  type="button"
+                  onClick={toggleLanguage}
+                  className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.06] text-xs font-medium text-[#0F2A4A] dark:text-slate-200 cursor-pointer"
+                >
+                  {lang === 'ml' ? 'English' : 'മലയാളം'}
+                </button>
+              }
+            />
+
+            <ListRow
+              icon={localDark ? Sun : Moon}
+              iconTone="amber"
+              title={tr('Appearance', 'തീം')}
+              subtitle={localDark ? tr('Dark mode is active', 'ഡാർക്ക് മോഡ്') : tr('Light mode is active', 'ലൈറ്റ് മോഡ്')}
+              showChevron={false}
+              action={
+                <button
+                  type="button"
+                  onClick={handleToggleDark}
+                  className="px-3 py-1.5 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] bg-slate-50 dark:bg-white/[0.06] text-xs font-medium text-[#0F2A4A] dark:text-slate-200 cursor-pointer"
+                >
+                  {localDark ? tr('Switch to light', 'ലൈറ്റ്') : tr('Switch to dark', 'ഡാർക്ക്')}
+                </button>
+              }
+            />
+
+            <ListRow
+              icon={SlidersHorizontal}
+              iconTone="teal"
+              title={tr('Reduce animations', 'ആനിമേഷനുകൾ കുറയ്ക്കുക')}
+              subtitle={tr('Disables motion transforms app-wide', 'ചലനങ്ങൾ കുറയ്ക്കുന്നു')}
+              showChevron={false}
+              action={
+                <button
+                  type="button"
+                  onClick={toggleReduceMotion}
+                  className={`px-3 py-1.5 rounded-[8px] text-xs font-medium cursor-pointer ${
+                    reduceMotion
+                      ? 'bg-[#FEF3E2] text-[#D97706] dark:bg-amber-500/15 dark:text-amber-300'
+                      : 'bg-slate-100 text-[#0F2A4A] dark:bg-white/[0.06] dark:text-slate-200'
+                  }`}
+                >
+                  {reduceMotion ? tr('On', 'ഓൺ') : tr('Off', 'ഓഫ്')}
+                </button>
+              }
+            />
+
+            <ListRow
+              icon={KeyRound}
+              iconTone="grey"
+              title={tr('Change password', 'പാസ്‌വേഡ് മാറ്റുക')}
+              subtitle={tr('Update your portal password', 'പാസ്‌വേഡ് അപ്ഡേറ്റ് ചെയ്യുക')}
+              onClick={() => setChangePwOpen(true)}
+            />
+
+            <ListRow
+              icon={LogOut}
+              iconTone="red"
+              title={tr('Sign out', 'ലോഗൗട്ട്')}
+              subtitle={tr('End current official session', 'ലോഗൗട്ട് ചെയ്യുക')}
+              showChevron={false}
+              action={
+                <button
+                  type="button"
+                  onClick={() => setConfirmLogoutOpen(true)}
+                  className="px-3 py-1.5 rounded-[8px] bg-[#FDECEC] text-[#DC2626] dark:bg-rose-500/15 dark:text-rose-300 text-xs font-medium cursor-pointer"
+                >
+                  {tr('Sign out', 'ലോഗൗട്ട്')}
+                </button>
+              }
+            />
+          </Card>
+        </div>
+      </div>
+
+      <ChangePasswordModal isOpen={changePwOpen} onClose={() => setChangePwOpen(false)} />
+
+      <ConfirmDialog
+        isOpen={confirmLogoutOpen}
+        onClose={() => setConfirmLogoutOpen(false)}
+        onConfirm={() => onLogout?.()}
+        title={tr('Sign out', 'ലോഗൗട്ട്')}
+        message={tr('Are you sure you want to end this session?', 'ലോഗൗട്ട് ചെയ്യണോ?')}
+        confirmLabel={tr('Sign out', 'ലോഗൗട്ട്')}
+        isDestructive
+      />
+    </div>
+  );
+};
+
+export default WingMeScreen;

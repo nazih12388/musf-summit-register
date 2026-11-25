@@ -6,10 +6,11 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   initializeFirestore,
   getFirestore,
+  connectFirestoreEmulator,
   persistentLocalCache,
   persistentMultipleTabManager
 } from 'firebase/firestore';
-import { getAuth } from 'firebase/auth';
+import { getAuth, connectAuthEmulator } from 'firebase/auth';
 
 export const firebaseConfig = {
   apiKey: "AIzaSyCK9gj6fJkPxhWKxX2BNdNEuiKc-gr-f7g",
@@ -29,7 +30,7 @@ try {
   console.error('[Firebase] Primary App initialization error:', appErr);
   try {
     primaryApp = getApp();
-  } catch (e) {
+  } catch {
     primaryApp = null;
   }
 }
@@ -45,17 +46,19 @@ if (app) {
         tabManager: persistentMultipleTabManager()
       })
     });
-  } catch (e) {
+  } catch {
     try {
       firestoreDb = getFirestore(app);
-    } catch (e2) {
-      console.warn('[Firebase] Firestore fallback failed:', e2);
+    } catch {
       firestoreDb = null;
     }
   }
 }
 
 export const db = firestoreDb;
+
+// Check if explicitly running against local Firebase Emulators (never true in production)
+export const isEmulatorMode = import.meta.env?.VITE_USE_EMULATORS === 'true';
 
 // Check if running in local preview mode
 export const isLocalPreview = typeof window !== 'undefined' && (
@@ -64,10 +67,14 @@ export const isLocalPreview = typeof window !== 'undefined' && (
   Boolean(import.meta.env?.DEV)
 );
 
-// In local preview mode, Firebase Identity Toolkit / Authentication backend is NOT configured in the cloud console,
-// which causes HTTP 400 CONFIGURATION_NOT_FOUND errors on every auth request.
-// Only enable remote Firebase Auth if explicitly enabled via VITE_ENABLE_FIREBASE_AUTH (and not in local preview mode).
-export const isFirebaseAuthEnabled = !isLocalPreview && import.meta.env?.VITE_ENABLE_FIREBASE_AUTH === 'true';
+if (firestoreDb && isEmulatorMode && typeof window !== 'undefined') {
+  try {
+    connectFirestoreEmulator(firestoreDb, '127.0.0.1', 8080);
+  } catch {}
+}
+
+// Enable remote Firebase Auth in emulator mode or when explicitly enabled via env
+export const isFirebaseAuthEnabled = isEmulatorMode || (!isLocalPreview && import.meta.env?.VITE_ENABLE_FIREBASE_AUTH === 'true');
 
 // Safe initialization of Primary Auth
 let primaryAuth = null;
@@ -76,13 +83,18 @@ let authInitError = null;
 if (app && isFirebaseAuthEnabled) {
   try {
     primaryAuth = getAuth(app);
+    if (isEmulatorMode && typeof window !== 'undefined') {
+      try {
+        connectAuthEmulator(primaryAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
+      } catch {}
+    }
   } catch (err) {
     console.error('[Firebase] Auth initialization failed:', err);
     authInitError = err;
     primaryAuth = null;
   }
 } else if (isLocalPreview) {
-  // In local preview, authentication is handled cleanly via AppContext & Firestore state without console 400 errors
+  // In local preview without emulators, avoid Identity Toolkit HTTP 400 errors
   primaryAuth = null;
   authInitError = null;
 }
@@ -95,13 +107,19 @@ export const getAuthInitError = () => authInitError;
  * Used for creating new accounts (leaders, judges, students) WITHOUT logging out the current admin!
  */
 export const getSecondaryAuth = () => {
-  if (!isFirebaseAuthEnabled || isLocalPreview) return null;
+  if (!isFirebaseAuthEnabled || (isLocalPreview && !isEmulatorMode)) return null;
   const secondaryAppName = 'MUSFSecondaryAuthApp';
   let secondaryApp = getApps().find(a => a.name === secondaryAppName);
   if (!secondaryApp) {
     secondaryApp = initializeApp(firebaseConfig, secondaryAppName);
   }
-  return getAuth(secondaryApp);
+  const secAuth = getAuth(secondaryApp);
+  if (isEmulatorMode && typeof window !== 'undefined') {
+    try {
+      connectAuthEmulator(secAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
+    } catch {}
+  }
+  return secAuth;
 };
 
 export const isFirebaseConfigured = () => {
@@ -138,7 +156,12 @@ export const COLLECTIONS = {
   SPORTS_GROUPS: 'sportsGroups',
   SPORTS_FIXTURES: 'sportsFixtures',
   ACCOUNT_BOOK: 'accountBook',
-  SUBSCRIPTIONS: 'subscriptions'
+  SUBSCRIPTIONS: 'subscriptions',
+  FEES: 'fees',
+  DUES: 'dues',
+  PAYMENTS: 'payments',
+  JOIN_REQUESTS: 'wingJoinRequests',
+  POSITIONS: 'positions'
 };
 
 // Legacy storage keys retained strictly for backward migration & direct backup
