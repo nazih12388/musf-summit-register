@@ -398,6 +398,13 @@ All 14 screenshots (7 roles × 2 viewports: 390px mobile and 1280px desktop) cap
 ## Wing, Chairman, Secretary, Admin, Spot Registration, Attendance & Payments
 **Branch Baseline Tag**: `pre-wing-admin` (`fc54855`)
 
+### Step 3: Payments Engine, Student Payments & Finance Suite
+**Date**: November 25, 2026  
+**Status**: Completed Locally & Committed
+- Added `recordPayment`, `bulkRecordPaymentsByClass`, `voidPayment` (never deleting, requires reason + audit log, optional replacement receipt), `createFee`, `assignFeeDues`, and `sendDueReminder` to `AppContext.jsx` with sequential `R-0001` receipts and `limit(20)` pagination.
+- Added Wallet header button with pending-due indicator dot next to Bell on Student Home (`Hero.jsx`), opening `StudentPaymentsScreen.jsx` (annual Total Paid, Paid/Pending OverlapCard, next due, monthly grouped payment cards, PDF statement & receipt download).
+- Built `FinanceConsole.jsx` respecting permissions matrix (`recordPayments`, `viewPayments`, `managePayments`; Treasurer all, Wing Convenor own wing, Chairman/Secretary view-only) with single & bulk class recording, Fees/Dues + reminders, WhatsApp image/text receipt sharing, and day/wing/purpose/class + daily closing Excel/PDF reports.
+
 ### Step 2: Spot Registration, Program Attendance & QR Check-in
 **Date**: November 25, 2026  
 **Status**: Completed Locally & Committed

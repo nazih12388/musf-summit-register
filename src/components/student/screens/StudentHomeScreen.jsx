@@ -105,6 +105,8 @@ export const StudentHomeScreen = ({
   currentUser: propCurrentUser,
   onNavigate,
   onOpenNotifications,
+  onOpenWallet,
+  hasPendingDue = false,
   registerForWingProgram,
   cancelWingProgramRegistration
 }) => {
@@ -313,6 +315,8 @@ export const StudentHomeScreen = ({
           photoUrl={student?.photoUrl}
           unreadCount={unreadCount}
           onOpenNotifications={onOpenNotifications}
+          onOpenWallet={onOpenWallet}
+          hasPendingDue={hasPendingDue}
         />
 
         <OverlapCard>

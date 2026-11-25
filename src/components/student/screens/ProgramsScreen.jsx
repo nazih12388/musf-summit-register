@@ -266,7 +266,7 @@ export const ProgramsScreen = ({
                 />
               ) : (
                 <Card noPadding divided>
-                  {myRegisteredWingPrograms.map(({ program, wing }, idx) => (
+                  {myRegisteredWingPrograms.map(({ program, wing, registration }, idx) => (
                     <ListRow
                       key={program.id || idx}
                       dateBlock={formatDateBadge(program.date)}
@@ -275,9 +275,20 @@ export const ProgramsScreen = ({
                       tags={[
                         <Tag key="w" variant="teal">
                           {wing?.shortName || wing?.name || 'Union'}
-                        </Tag>
-                      ]}
-                      statusBadge={<Tag variant="success">{tr('Registered', 'രജിസ്റ്റർഡ്')}</Tag>}
+                        </Tag>,
+                        registration?.source === 'spot' ? (
+                          <Tag key="spot" variant="grey">Spot</Tag>
+                        ) : null
+                      ].filter(Boolean)}
+                      statusBadge={
+                        registration?.attended === true ? (
+                          <Tag variant="success">{tr('Present', 'ഹാജർ')}</Tag>
+                        ) : registration?.attended === false ? (
+                          <Tag variant="danger">{tr('Absent', 'ഇല്ല')}</Tag>
+                        ) : (
+                          <Tag variant="grey">{tr('Registered', 'രജിസ്റ്റർഡ്')}</Tag>
+                        )
+                      }
                       index={idx}
                       onClick={() => setSelectedProgram(program)}
                     />

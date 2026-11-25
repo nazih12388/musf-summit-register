@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Bell, ArrowLeft } from 'lucide-react';
+import { Bell, ArrowLeft, Wallet } from 'lucide-react';
 import { getTimeGreeting, toTitleCase } from '@/utils/format';
 import {
   EASING,
@@ -31,6 +31,8 @@ export const Hero = ({
   onBack,
   onOpenNotifications,
   unreadCount = 0,
+  onOpenWallet,
+  hasPendingDue = false,
   hasOverlap = true,
   className = ''
 }) => {
@@ -87,47 +89,67 @@ export const Hero = ({
       style={{ originY: 0 }}
       className={`relative w-full bg-[#0E7C86] dark:bg-[#094E54] text-white rounded-b-[24px] px-4 sm:px-6 pt-4 pb-12 overflow-hidden select-none ${className}`}
     >
-      {/* Menu-less Top Row: App title left, Bell with unread count right */}
+      {/* Menu-less Top Row: App title left, Wallet & Bell with unread count right */}
       <div className="flex items-center justify-between gap-3 pb-4">
         <span className="text-[15px] font-medium tracking-[-0.01em] text-white truncate">
           {appTitle}
         </span>
 
-        {onOpenNotifications && (
-          <motion.button
-            type="button"
-            onClick={onOpenNotifications}
-            aria-label={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
-            whileTap={reduceMotion ? undefined : { scale: 0.94 }}
-            className="relative w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
-          >
-            <motion.div
-              animate={
-                !reduceMotion && unreadCount > 0
-                  ? { rotate: [0, -16, 14, -10, 6, 0] }
-                  : undefined
-              }
-              transition={{ duration: 0.65, delay: 0.35 }}
+        <div className="flex items-center gap-2 shrink-0">
+          {onOpenWallet && (
+            <motion.button
+              type="button"
+              onClick={onOpenWallet}
+              aria-label={hasPendingDue ? 'Payments (pending due)' : 'Payments'}
+              whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+              className="relative w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
             >
-              <Bell className="w-5 h-5" />
-            </motion.div>
-
-            <AnimatePresence>
-              {unreadCount > 0 && (
-                <motion.span
-                  key={badgeText}
-                  initial={reduceMotion ? false : { scale: 0.5, opacity: 0 }}
-                  animate={{ scale: 1, opacity: 1 }}
-                  exit={{ scale: 0.5, opacity: 0 }}
-                  transition={SPRING_POP}
-                  className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-xs font-medium tabular-nums flex items-center justify-center border-2 border-[#0E7C86] dark:border-[#094E54] leading-none"
-                >
-                  {badgeText}
-                </motion.span>
+              <Wallet className="w-5 h-5" />
+              {hasPendingDue && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#DC2626] border-2 border-[#0E7C86] dark:border-[#094E54]"
+                />
               )}
-            </AnimatePresence>
-          </motion.button>
-        )}
+            </motion.button>
+          )}
+
+          {onOpenNotifications && (
+            <motion.button
+              type="button"
+              onClick={onOpenNotifications}
+              aria-label={unreadCount > 0 ? `${unreadCount} unread notifications` : 'Notifications'}
+              whileTap={reduceMotion ? undefined : { scale: 0.94 }}
+              className="relative w-10 h-10 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+            >
+              <motion.div
+                animate={
+                  !reduceMotion && unreadCount > 0
+                    ? { rotate: [0, -16, 14, -10, 6, 0] }
+                    : undefined
+                }
+                transition={{ duration: 0.65, delay: 0.35 }}
+              >
+                <Bell className="w-5 h-5" />
+              </motion.div>
+
+              <AnimatePresence>
+                {unreadCount > 0 && (
+                  <motion.span
+                    key={badgeText}
+                    initial={reduceMotion ? false : { scale: 0.5, opacity: 0 }}
+                    animate={{ scale: 1, opacity: 1 }}
+                    exit={{ scale: 0.5, opacity: 0 }}
+                    transition={SPRING_POP}
+                    className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#DC2626] text-white text-xs font-medium tabular-nums flex items-center justify-center border-2 border-[#0E7C86] dark:border-[#094E54] leading-none"
+                  >
+                    {badgeText}
+                  </motion.span>
+                )}
+              </AnimatePresence>
+            </motion.button>
+          )}
+        </div>
       </div>
 
       {/* Identity Row: Greeting, 26px medium Name, CIC - Class - Section, Round Avatar */}

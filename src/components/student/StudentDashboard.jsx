@@ -1,10 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { Printer, ShieldCheck } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { AppShell, Hero, EmptyState } from '@/components/ui';
-import { Modal } from '../common/Modal';
 
 // Canonical Student Screens
 import { StudentHomeScreen } from './screens/StudentHomeScreen';
@@ -13,6 +11,7 @@ import { ProgramsScreen } from './screens/ProgramsScreen';
 import { MyPrizesScreen } from './screens/MyPrizesScreen';
 import { NoticesScreen } from './screens/NoticesScreen';
 import { ProfileScreen } from './screens/ProfileScreen';
+import { StudentPaymentsScreen } from './screens/StudentPaymentsScreen';
 import { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
 
 export { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
@@ -45,7 +44,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     registerForWingProgram,
     cancelWingProgramRegistration,
     markNotificationRead,
-    subscriptions = []
+    payments = [],
+    dues = [],
+    settings = {}
   } = useApp();
 
   // Canonical tabs: home | wings | programs | prizes | me
@@ -56,7 +57,6 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   const [initialWingId, setInitialWingId] = useState(() => normalizeRoute(activeTab).initialWingId || null);
   const [programSegment, setProgramSegment] = useState(() => normalizeRoute(activeTab).programSegment || 'upcoming');
   const [prizeSegment, setPrizeSegment] = useState(() => normalizeRoute(activeTab).prizeSegment || 'prizes');
-  const [viewingReceipt, setViewingReceipt] = useState(null);
   const [todayStr] = useState(() => new Date().toISOString().split('T')[0]);
 
   function normalizeRoute(key, opts = {}) {
@@ -86,13 +86,18 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     }
     if (
       key === 'me' ||
-      key === 'profile' ||
+      key === 'profile'
+    ) {
+      return { tab: 'me' };
+    }
+    if (
+      key === 'payments' ||
       key === 'subscriptions' ||
       key === 'fees' ||
       key === 'subscription' ||
       key === 'treasury'
     ) {
-      return { tab: 'me' };
+      return { tab: 'payments' };
     }
     if (key === 'report' || key === 'personal_report' || key === 'activity_report') {
       return { tab: 'activity_report' };
@@ -155,29 +160,14 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     );
   }, [students, currentUser]);
 
-  const studentCic = student?.cicNo || currentUser?.cicNo || '';
-  const studentId = student?.id || currentUser?.studentId || '';
-
-  const myReceipts = useMemo(() => {
-    return (subscriptions || []).filter((sub) => {
-      const matchCic =
-        studentCic && (sub.studentCicNo === studentCic || sub.studentCic === studentCic);
-      const matchId = studentId && sub.studentId === studentId;
-      const matchName =
-        student?.name &&
-        sub.studentName &&
-        sub.studentName.toLowerCase().trim() === student.name.toLowerCase().trim();
-      return matchCic || matchId || matchName;
-    });
-  }, [subscriptions, studentCic, studentId, student]);
-
-  const totalPaid = useMemo(
-    () => myReceipts.reduce((sum, r) => sum + (Number(r.amount) || 0), 0),
-    [myReceipts]
-  );
-
-  const totalTarget = 1000;
-  const balanceDue = Math.max(0, totalTarget - totalPaid);
+  const hasPendingDue = useMemo(() => {
+    if (!student) return false;
+    return (dues || []).some(
+      (d) =>
+        (d.studentId === student.id || (student.cicNo && d.cicNo === student.cicNo)) &&
+        d.status === 'pending'
+    );
+  }, [dues, student]);
 
   const upcomingCount = useMemo(() => {
     return (wingPrograms || []).filter(
@@ -377,7 +367,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   }, [notifications, currentUser]);
 
   const activeShellTab =
-    internalTab === 'notices'
+    internalTab === 'notices' || internalTab === 'payments'
       ? 'home'
       : internalTab === 'activity_report'
         ? 'me'
@@ -467,13 +457,21 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             myProgramsList={myProgramsList}
             myUnionWins={myUnionWins}
             myCertificates={myCertificates}
-            myReceipts={myReceipts}
-            totalPaid={totalPaid}
-            balanceDue={balanceDue}
             isDark={isDark}
             setIsDark={setIsDark}
-            onViewReceipt={(rec) => setViewingReceipt(rec)}
             onOpenActivityReport={() => handleNavigate('activity_report')}
+            onBack={() => handleNavigate('home')}
+          />
+        );
+
+      case 'payments':
+        return (
+          <StudentPaymentsScreen
+            student={student}
+            payments={payments}
+            dues={dues}
+            wings={wings}
+            academicYear={settings?.academicYear || '2026–2027'}
             onBack={() => handleNavigate('home')}
           />
         );
@@ -530,6 +528,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             currentUser={currentUser}
             onNavigate={handleNavigate}
             onOpenNotifications={() => handleNavigate('notices')}
+            onOpenWallet={() => handleNavigate('payments')}
+            hasPendingDue={hasPendingDue}
             registerForWingProgram={registerForWingProgram}
             cancelWingProgramRegistration={cancelWingProgramRegistration}
           />
@@ -538,133 +538,15 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   };
 
   return (
-    <>
-      <AppShell
-        role="student"
-        activeTab={activeShellTab}
-        onTabChange={handleShellTabChange}
-        badges={studentBadges}
-        appTitle="MUSF Union"
-      >
-        {renderScreen()}
-      </AppShell>
-
-      {/* Printable Official MUSF Subscription Voucher Modal */}
-      {viewingReceipt && (
-        <Modal
-          isOpen={Boolean(viewingReceipt)}
-          onClose={() => setViewingReceipt(null)}
-          title="Official MUSF Subscription Receipt"
-        >
-          <div className="space-y-4 print:p-0">
-            <div className="p-5 sm:p-6 rounded-[12px] bg-[#F7FAFD] border border-[#0E7C86]/30 text-slate-800 space-y-4">
-              <div className="text-center pb-3 border-b border-slate-200 space-y-1">
-                <span className="text-xs text-[#0E7C86] font-medium block">
-                  Majlis Umariyya Students&apos; Federation (MUSF)
-                </span>
-                <h3 className="text-base font-semibold text-[#0F2A4A]">
-                  Official Union Subscription Receipt
-                </h3>
-                <p className="text-xs text-slate-500">
-                  Majlis Umariyya Wafy College • Puramannur
-                </p>
-              </div>
-
-              <div className="flex items-center justify-between text-xs pt-1">
-                <div>
-                  <span className="text-slate-500 block">Receipt no.</span>
-                  <span className="font-semibold text-slate-900 text-sm tabular-nums">
-                    #{viewingReceipt.receiptNo || viewingReceipt.id}
-                  </span>
-                </div>
-                <div className="text-right">
-                  <span className="text-slate-500 block">Date of issue</span>
-                  <span className="font-medium text-slate-800 tabular-nums">
-                    {viewingReceipt.date}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-3.5 rounded-[10px] bg-white border border-[#E2E8F0] space-y-2 text-xs">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Student name</span>
-                  <span className="font-medium text-slate-900">
-                    {viewingReceipt.studentName || student?.name}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">CIC number</span>
-                  <span className="font-medium text-slate-900 tabular-nums">
-                    {viewingReceipt.studentCic || student?.cicNo}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Months credited</span>
-                  <span className="font-medium text-[#0E7C86]">
-                    {Array.isArray(viewingReceipt.months)
-                      ? viewingReceipt.months.join(', ')
-                      : viewingReceipt.month}
-                  </span>
-                </div>
-              </div>
-
-              <div className="p-4 rounded-[10px] bg-[#E8F6EE] border border-[#16A34A]/20 flex items-center justify-between">
-                <div>
-                  <span className="text-xs text-[#16A34A] font-medium block">
-                    Amount received
-                  </span>
-                  <span className="text-xs text-slate-600">
-                    Rupees {Number(viewingReceipt.amount).toLocaleString('en-IN')} Only
-                  </span>
-                </div>
-                <span className="text-2xl font-semibold text-[#16A34A] tabular-nums">
-                  ₹{Number(viewingReceipt.amount).toLocaleString('en-IN')}
-                </span>
-              </div>
-
-              <div className="pt-3 flex items-end justify-between text-xs border-t border-slate-200">
-                <div className="space-y-1">
-                  <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded bg-[#E6F4F5] text-[#0E7C86] text-xs font-medium">
-                    <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Verified voucher</span>
-                  </div>
-                  <p className="text-xs text-slate-500">
-                    Payment: {viewingReceipt.paymentMethod || 'Cash'}
-                  </p>
-                </div>
-
-                <div className="text-right space-y-0.5">
-                  <span className="text-xs font-medium text-slate-900 block">
-                    {viewingReceipt.issuedBy || 'Union Treasurer'}
-                  </span>
-                  <span className="text-xs text-slate-500 block">
-                    Union Treasurer • MUSF
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setViewingReceipt(null)}
-                className="px-4 py-2 rounded-[10px] border border-[#E2E8F0] text-slate-700 text-xs font-medium hover:bg-slate-50 cursor-pointer"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                <span>Print Voucher</span>
-              </button>
-            </div>
-          </div>
-        </Modal>
-      )}
-    </>
+    <AppShell
+      role="student"
+      activeTab={activeShellTab}
+      onTabChange={handleShellTabChange}
+      badges={studentBadges}
+      appTitle="MUSF Union"
+    >
+      {renderScreen()}
+    </AppShell>
   );
 };
 

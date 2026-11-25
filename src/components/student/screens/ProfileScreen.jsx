@@ -5,12 +5,9 @@ import {
   Sun,
   SlidersHorizontal,
   LogOut,
-  Receipt,
-  Eye,
   FileText,
   Medal,
-  ArrowRightLeft,
-  Check
+  ArrowRightLeft
 } from 'lucide-react';
 import {
   Hero,
@@ -19,7 +16,6 @@ import {
   Tag,
   SectionHeader,
   Sheet,
-  EmptyState,
   StudentQrCard
 } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
@@ -38,12 +34,8 @@ export const ProfileScreen = ({
   myProgramsList = [],
   myUnionWins = [],
   myCertificates = [],
-  myReceipts = [],
-  totalPaid = 0,
-  balanceDue = 1000,
   isDark,
   setIsDark,
-  onViewReceipt,
   onOpenActivityReport,
   onBack
 }) => {
@@ -161,82 +153,7 @@ export const ProfileScreen = ({
         {/* 1b. Student QR Pass for Spot Desk & Attendance Check-in */}
         <StudentQrCard cicNo={student?.cicNo} studentName={toTitleCase(student?.name || '')} />
 
-        {/* 2. Union Subscription & Verified Receipts (Canonical Home) */}
-        <div className="space-y-2.5">
-          <SectionHeader
-            title={tr('Union subscription', 'യൂണിയൻ വരിസംഖ്യ')}
-            subtitle={tr('Annual ₹1,000 subscription & verified receipts', 'വാർഷിക വരിസംഖ്യയും രസീതുകളും')}
-            count={myReceipts.length}
-          />
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <Card className="flex items-center justify-between gap-3">
-              <div>
-                <span className="text-xs text-slate-500 dark:text-slate-400 block">
-                  {tr('Total paid', 'അടച്ച തുക')}
-                </span>
-                <span className="text-xl font-semibold text-[#16A34A] dark:text-emerald-300 tabular-nums mt-0.5 block">
-                  ₹{Number(totalPaid).toLocaleString('en-IN')}
-                </span>
-              </div>
-              <Tag variant="success" icon={Check}>
-                {myReceipts.length} {tr('receipts', 'രസീത്')}
-              </Tag>
-            </Card>
-
-            <Card className="flex items-center justify-between gap-3">
-              <div>
-                <span className="text-xs text-slate-500 dark:text-slate-400 block">
-                  {tr('Remaining due', 'ബാക്കി തുക')}
-                </span>
-                <span className="text-xl font-semibold text-[#0F2A4A] dark:text-slate-100 tabular-nums mt-0.5 block">
-                  ₹{Number(balanceDue).toLocaleString('en-IN')}
-                </span>
-              </div>
-              <Tag variant={balanceDue === 0 ? 'success' : 'warning'}>
-                {balanceDue === 0 ? tr('Cleared', 'പൂർത്തിയായി') : tr('Pending', 'ബാക്കി')}
-              </Tag>
-            </Card>
-          </div>
-
-          {myReceipts.length === 0 ? (
-            <EmptyState
-              icon={Receipt}
-              title={tr('No verified receipts unlocked yet', 'ഇതുവരെ രസീതുകൾ ലഭ്യമായിട്ടില്ല')}
-            />
-          ) : (
-            <Card noPadding divided>
-              {myReceipts.map((rec, idx) => (
-                <ListRow
-                  key={rec.id || idx}
-                  icon={Receipt}
-                  iconTone="teal"
-                  title={
-                    Array.isArray(rec.months)
-                      ? rec.months.join(', ')
-                      : rec.month || 'Subscription Receipt'
-                  }
-                  subtitle={`#${rec.receiptNo || rec.id} • ${rec.date || ''} • ${rec.paymentMethod || 'Cash'}`}
-                  trailingText={`₹${Number(rec.amount).toLocaleString('en-IN')}`}
-                  showChevron={false}
-                  action={
-                    <button
-                      type="button"
-                      onClick={() => onViewReceipt && onViewReceipt(rec)}
-                      className="px-2.5 py-1.5 rounded-[8px] bg-[#E6F4F5] dark:bg-[#0E7C86]/20 text-[#0E7C86] dark:text-teal-300 text-xs font-medium inline-flex items-center gap-1 cursor-pointer shrink-0"
-                    >
-                      <Eye className="w-3.5 h-3.5" />
-                      <span>{tr('Voucher', 'രസീത്')}</span>
-                    </button>
-                  }
-                  index={idx}
-                />
-              ))}
-            </Card>
-          )}
-        </div>
-
-        {/* 3. Engagement & Activity Report */}
+        {/* 2. Engagement & Activity Report */}
         <div className="space-y-2.5">
           <SectionHeader title={tr('Records & achievements', 'പ്രവർത്തന രേഖകൾ')} />
           <Card noPadding divided>

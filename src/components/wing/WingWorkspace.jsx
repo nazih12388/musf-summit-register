@@ -14,6 +14,7 @@ import { WingProgramsScreen } from './WingProgramsScreen';
 import { ProgramDetailScreen } from './ProgramDetailScreen';
 import { WingResultsScreen } from './WingResultsScreen';
 import { WingMeScreen } from './WingMeScreen';
+import { FinanceConsole } from '../finance/FinanceConsole';
 import { NoticesScreen } from '../student/screens/NoticesScreen';
 
 export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, setIsDark }) => {
@@ -231,6 +232,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   };
 
   const renderScreen = () => {
+    if (internalTab === 'finance') {
+      return <FinanceConsole onBack={() => handleOpenTab('me')} />;
+    }
+
     if (internalTab === 'notices') {
       return (
         <NoticesScreen
@@ -348,6 +353,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             isDark={isDark}
             setIsDark={setIsDark}
             showFinanceEntry={showFinance}
+            onOpenFinance={() => handleOpenTab('finance')}
             onSwitchRole={switchRole}
             onLogout={logout}
           />
@@ -382,7 +388,13 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   return (
     <AppShell
       role={roleKey}
-      activeTab={internalTab === 'notices' ? 'home' : internalTab}
+      activeTab={
+        internalTab === 'notices'
+          ? 'home'
+          : internalTab === 'finance'
+            ? 'me'
+            : internalTab
+      }
       onTabChange={(id) => handleOpenTab(id)}
       badges={badges}
       appTitle="MUSF Union"
