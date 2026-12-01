@@ -55,12 +55,47 @@ export const BulkImportStudentsModal = ({
     const errs = [];
     const valid = [];
 
-    rows.forEach((row, idx) => {
-      const name = String(row.name || row.Name || row['Student Name'] || '').trim();
-      const cicNo = String(row.cicNo || row.CIC || row['CIC No'] || row.cic || '').trim();
-      const classRaw = row.className || row.Class || row.class || row.classId || '';
-      const teamRaw = row.teamName || row.Team || row.House || row.teamId || '';
-      const phone = String(row.phone || row.Phone || row.Mobile || '').trim();
+    rows.forEach((rawRow, idx) => {
+      // Normalize keys (trim + lowercase) so "NAME ", "Full Name", "Student Name", etc. all match
+      const norm = {};
+      Object.keys(rawRow || {}).forEach((k) => {
+        norm[String(k).trim().toLowerCase()] = rawRow[k];
+      });
+
+      const pick = (...keys) => {
+        for (const k of keys) {
+          if (norm[k] !== undefined && String(norm[k]).trim() !== '') {
+            return String(norm[k]).trim();
+          }
+        }
+        return '';
+      };
+
+      let name = pick(
+        'name',
+        'student name',
+        'full name',
+        'fullname',
+        'student',
+        'candidate name',
+        'candidate',
+        'students name',
+        'student_name'
+      );
+
+      // Fallback: if header wasn't recognized, pick the first non-numeric text value in the row
+      if (!name) {
+        const vals = Object.values(rawRow || {})
+          .map((v) => String(v ?? '').trim())
+          .filter(Boolean);
+        const textVal = vals.find((v) => /[a-zA-Z\u0D00-\u0D7F]/.test(v) && !/^(sl\.?\s*no|no\.?|name|cic|class)$/i.test(v));
+        if (textVal) name = textVal;
+      }
+
+      const cicNo = pick('cicno', 'cic', 'cic no', 'cic number', 'cic_no', 'admn no', 'admission no', 'reg no', 'id');
+      const classRaw = pick('classname', 'class', 'classid', 'class_id', 'batch', 'std', 'division');
+      const teamRaw = pick('teamname', 'team', 'house', 'teamid', 'house name', 'group');
+      const phone = pick('phone', 'mobile', 'contact', 'phone no', 'mobile no', 'whatsapp');
 
       if (!name) {
         errs.push(`Row ${idx + 1}: Missing student name (skipped).`);
