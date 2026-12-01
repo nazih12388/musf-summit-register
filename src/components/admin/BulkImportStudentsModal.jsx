@@ -35,14 +35,22 @@ export const BulkImportStudentsModal = ({
 
   const resolveClassId = (rawClass) => {
     const q = String(rawClass || '').trim().toLowerCase();
-    if (!q) return classes[0]?.id || '';
+    if (!q) return classes[0]?.id || 'c1';
+    const normQ = q.replace(/\s+/g, '');
     const match = classes.find(
       (c) =>
         c.id?.toLowerCase() === q ||
         c.name?.toLowerCase() === q ||
-        c.name?.toLowerCase().replace(/\s+/g, '') === q.replace(/\s+/g, '')
+        c.name?.toLowerCase().replace(/\s+/g, '') === normQ
     );
-    return match ? match.id : classes[0]?.id || '';
+    if (match) return match.id;
+    // Fallback by class number (e.g., "Class 2", "2", "D2" -> "c2")
+    const numMatch = q.match(/([1-5])/);
+    if (numMatch) {
+      const byNum = classes.find((c) => c.id === `c${numMatch[1]}` || c.name?.includes(numMatch[1]));
+      return byNum ? byNum.id : `c${numMatch[1]}`;
+    }
+    return classes[0]?.id || 'c1';
   };
 
   const resolveTeamId = (rawTeam) => {
@@ -114,7 +122,8 @@ export const BulkImportStudentsModal = ({
         name,
         cicNo,
         classId,
-        section: clsObj?.section || 'thamheediyya',
+        className: clsObj?.name || classRaw || 'Class 1',
+        section: clsObj?.section || clsObj?.sectionId || 'thamheediyya',
         teamId,
         phone
       });
