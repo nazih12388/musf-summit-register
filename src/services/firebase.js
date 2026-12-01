@@ -13,13 +13,13 @@ import {
 import { getAuth, connectAuthEmulator } from 'firebase/auth';
 
 export const firebaseConfig = {
-  apiKey: "AIzaSyCK9gj6fJkPxhWKxX2BNdNEuiKc-gr-f7g",
-  authDomain: "musf-union-app.firebaseapp.com",
-  projectId: "musf-union-app",
-  storageBucket: "musf-union-app.firebasestorage.app",
-  messagingSenderId: "190418652181",
-  appId: "1:190418652181:web:6c8a49c1f60884c024521c",
-  measurementId: "G-FE49GZVGY7"
+  apiKey: "AIzaSyBmnBkjqOHO65RdMP3RmARuoTlySqZsDO0",
+  authDomain: "musf-wafy-union.firebaseapp.com",
+  projectId: "musf-wafy-union",
+  storageBucket: "musf-wafy-union.firebasestorage.app",
+  messagingSenderId: "445889651347",
+  appId: "1:445889651347:web:60695ca24786faf790e366",
+  measurementId: "G-6N1SMDDJSK"
 };
 
 // Safe initialization of Primary Firebase App

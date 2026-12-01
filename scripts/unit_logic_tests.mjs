@@ -104,7 +104,7 @@ function runPaymentsTests() {
 
 function runSecurityAndProjectSafetyTests() {
   const firebaseJs = readFileSync('src/services/firebase.js', 'utf8');
-  assert.ok(firebaseJs.includes('projectId: "musf-union-app"'), 'Must target musf-union-app');
+  assert.ok(firebaseJs.includes('projectId: "musf-wafy-union"'), 'Must target musf-wafy-union');
   assert.equal(firebaseJs.includes('musf-summit-reg'), false, 'Must NEVER reference musf-summit-reg');
 
   const rules = readFileSync('firestore.rules', 'utf8');
