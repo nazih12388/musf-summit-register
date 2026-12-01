@@ -1901,6 +1901,15 @@ export const AppProvider = ({ children }) => {
     };
 
     // STUDENTS CRUD
+    const deleteStudent = (id, actor = 'admin') => {
+      const target = students.find(s => s.id === id);
+      setStudents(prev => prev.filter(s => s.id !== id));
+      removeDoc(COLLECTIONS.STUDENTS, id);
+      if (target) {
+        addAuditLog(actor, 'DELETE_STUDENT', `Deleted student: ${target.name} (${target.cicNo || id})`);
+      }
+    };
+
     const addStudent = async (studentData, actor) => {
       const newId = 's_' + Date.now() + '_' + Math.floor(Math.random() * 1000);
       const password = studentData.password || studentData.cicNo || 'student123';
@@ -4882,6 +4891,7 @@ export const AppProvider = ({ children }) => {
         nominateStudentForProgram,
         removeStudentEntry,
         addStudent,
+        deleteStudent,
         updateStudent,
         removeStudent,
         restoreStudent,

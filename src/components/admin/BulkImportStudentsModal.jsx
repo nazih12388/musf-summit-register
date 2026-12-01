@@ -6,16 +6,19 @@ import { Modal } from '../common/Modal';
 export const BulkImportStudentsModal = ({
   isOpen,
   onClose,
+  students = [],
   classes = [],
   teams = [],
   actorName = 'admin',
   onBulkImportStudents,
+  onDeleteStudent,
   onSuccess
 }) => {
   const [mode, setMode] = useState('file'); // 'file' | 'paste'
   const [pasteText, setPasteText] = useState('');
   const [previewList, setPreviewList] = useState([]);
   const [errors, setErrors] = useState([]);
+  const [replaceExisting, setReplaceExisting] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
 
   const resetState = () => {
@@ -73,6 +76,7 @@ export const BulkImportStudentsModal = ({
 
       let name = pick(
         'name',
+        'name of student',
         'student name',
         'full name',
         'fullname',
@@ -95,7 +99,7 @@ export const BulkImportStudentsModal = ({
       const cicNo = pick('cicno', 'cic', 'cic no', 'cic number', 'cic_no', 'admn no', 'admission no', 'reg no', 'id');
       const classRaw = pick('classname', 'class', 'classid', 'class_id', 'batch', 'std', 'division');
       const teamRaw = pick('teamname', 'team', 'house', 'teamid', 'house name', 'group');
-      const phone = pick('phone', 'mobile', 'contact', 'phone no', 'mobile no', 'whatsapp');
+      const phone = pick('phone', 'mobile', 'mobile no', 'contact', 'phone no', 'whatsapp');
 
       if (!name) {
         errs.push(`Row ${idx + 1}: Missing student name (skipped).`);
@@ -158,6 +162,11 @@ export const BulkImportStudentsModal = ({
     if (previewList.length === 0 || isImporting) return;
     setIsImporting(true);
     try {
+      if (replaceExisting && Array.isArray(students) && students.length > 0 && onDeleteStudent) {
+        students.forEach((st) => {
+          if (st?.id) onDeleteStudent(st.id, actorName);
+        });
+      }
       const res = await onBulkImportStudents?.(previewList, actorName);
       const count = res?.importedCount ?? previewList.length;
       resetState();
@@ -282,6 +291,15 @@ export const BulkImportStudentsModal = ({
                 </tbody>
               </table>
             </div>
+            <label className="flex items-center gap-2 text-xs text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800/40 rounded-[10px] px-3 py-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={replaceExisting}
+                onChange={(e) => setReplaceExisting(e.target.checked)}
+                className="rounded border-rose-300 text-rose-600"
+              />
+              <span>Remove all {students.length} existing students before importing</span>
+            </label>
             <button
               type="button"
               disabled={isImporting}

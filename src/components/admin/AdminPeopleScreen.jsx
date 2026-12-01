@@ -718,10 +718,12 @@ export const AdminPeopleScreen = ({
       <BulkImportStudentsModal
         isOpen={bulkImportModalOpen}
         onClose={() => setBulkImportModalOpen(false)}
+        students={students}
         classes={classes}
         teams={teams}
         actorName={actorName}
         onBulkImportStudents={onBulkImportStudents}
+        onDeleteStudent={onDeleteStudent}
         onSuccess={(msg) => {
           setBulkSuccessToast(msg || 'Students imported successfully!');
           setTimeout(() => setBulkSuccessToast(''), 4500);
