@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { UserPlus, Shield, Trash2, Edit2, KeyRound, ArrowRightLeft, X } from 'lucide-react';
+import { UserPlus, Shield, Trash2, Edit2, KeyRound, ArrowRightLeft, X, Upload } from 'lucide-react';
 import {
   Hero,
   ListRow,
@@ -11,6 +11,7 @@ import {
 import { toTitleCase } from '@/utils/format';
 import { DEFAULT_POSITIONS } from '../../config/permissions';
 import { BulkClassChangeModal } from './BulkClassChangeModal';
+import { BulkImportStudentsModal } from './BulkImportStudentsModal';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const AdminPeopleScreen = ({
@@ -28,6 +29,7 @@ export const AdminPeopleScreen = ({
   onAddStudent,
   onUpdateStudent,
   onDeleteStudent,
+  onBulkImportStudents,
   onAppointOfficial,
   onUpdateOfficial,
   onRemoveOfficial
@@ -35,6 +37,7 @@ export const AdminPeopleScreen = ({
   const { tr } = useLanguage();
   const [segment, setSegment] = useState(initialSegment); // 'students' | 'officials'
   const [bulkClassModalOpen, setBulkClassModalOpen] = useState(false);
+  const [bulkImportModalOpen, setBulkImportModalOpen] = useState(false);
   const [bulkSuccessToast, setBulkSuccessToast] = useState('');
 
   const [studentSheetOpen, setStudentSheetOpen] = useState(initialOpenSheet === 'student');
@@ -319,7 +322,15 @@ export const AdminPeopleScreen = ({
         subtitle={tr('Students directory & appointed union office bearers', 'വിദ്യാർത്ഥികളും യൂണിയൻ ഭാരവാഹികളും')}
         action={
           segment === 'students' ? (
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <button
+                type="button"
+                onClick={() => setBulkImportModalOpen(true)}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>{tr('Bulk import', 'ബൾക്ക് ആഡ്')}</span>
+              </button>
               <button
                 type="button"
                 onClick={() => setBulkClassModalOpen(true)}
@@ -699,6 +710,20 @@ export const AdminPeopleScreen = ({
               `${count} വിദ്യാർത്ഥികളെ ${toName} ക്ലാസ്സിലേക്ക് മാറ്റി`
             )
           );
+          setTimeout(() => setBulkSuccessToast(''), 4500);
+        }}
+      />
+
+      {/* Bulk Import Students Modal */}
+      <BulkImportStudentsModal
+        isOpen={bulkImportModalOpen}
+        onClose={() => setBulkImportModalOpen(false)}
+        classes={classes}
+        teams={teams}
+        actorName={actorName}
+        onBulkImportStudents={onBulkImportStudents}
+        onSuccess={(msg) => {
+          setBulkSuccessToast(msg || 'Students imported successfully!');
           setTimeout(() => setBulkSuccessToast(''), 4500);
         }}
       />
