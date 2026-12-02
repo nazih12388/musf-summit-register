@@ -22,7 +22,8 @@ import {
   Calendar,
   Layers,
   Clock,
-  Shield
+  Shield,
+  Users
 } from 'lucide-react';
 
 export const CertificatesManager = () => {
