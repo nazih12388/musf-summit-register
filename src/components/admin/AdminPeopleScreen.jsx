@@ -145,6 +145,7 @@ export const AdminPeopleScreen = ({
       studentId: official.studentId || '',
       name: official.name || '',
       cicNo: official.cicNo || '',
+      username: official.username || '',
       positionId: official.positionId || 'wing_convenor',
       designation: official.designation || 'Union Official',
       assignedWingId: official.assignedWingId || wingList[0] || 'all',
@@ -228,6 +229,9 @@ export const AdminPeopleScreen = ({
       assignedWingIds: wingIds,
       phone: st?.phone || appointForm.phone.trim()
     };
+    if (appointForm.username && appointForm.username.trim()) {
+      payload.username = appointForm.username.trim();
+    }
     if (appointForm.password.trim()) {
       payload.password = appointForm.password.trim();
     } else if (!editingOfficial) {

@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>MUSF Union App — Illustrated User Manual</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+Malayalam:wght@400;600;700&display=swap" rel="stylesheet">
+  <style>
+    @page {
+      size: A4;
+      margin: 16mm 15mm 16mm 15mm;
+    }
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    body {
+      font-family: 'Inter', 'Noto Sans Malayalam', Arial, sans-serif;
+      color: #0F172A;
+      line-height: 1.55;
+      font-size: 10pt;
+      background: #FFFFFF;
+      margin: 0;
+      padding: 0;
+    }
+    .cover-page {
+      page-break-after: always;
+      text-align: center;
+      padding: 50px 20px 30px;
+    }
+    .emblem {
+      width: 96px;
+      height: 96px;
+      object-fit: contain;
+      border-radius: 18px;
+      margin-bottom: 18px;
+      box-shadow: 0 6px 20px rgba(15, 42, 74, 0.14);
+    }
+    .inst {
+      font-size: 13pt;
+      font-weight: 700;
+      color: #0F2A4A;
+      letter-spacing: 0.4px;
+    }
+    .union {
+      font-size: 17pt;
+      font-weight: 700;
+      color: #0E7C86;
+      margin: 6px 0 22px;
+    }
+    .pill {
+      display: inline-block;
+      padding: 6px 16px;
+      border-radius: 999px;
+      background: #E6FFFA;
+      color: #0E7C86;
+      font-weight: 600;
+      font-size: 10pt;
+      border: 1px solid #99F6E4;
+      margin-bottom: 24px;
+    }
+    .cover-title {
+      font-size: 25pt;
+      font-weight: 700;
+      color: #0F2A4A;
+      line-height: 1.25;
+      margin-bottom: 10px;
+    }
+    .cover-sub {
+      font-size: 11.5pt;
+      color: #475569;
+      margin-bottom: 36px;
+    }
+    .meta-box {
+      margin: 30px auto 0;
+      max-width: 400px;
+      padding: 16px 20px;
+      border-radius: 12px;
+      background: #F8FAFC;
+      border: 1px solid #E2E8F0;
+      text-align: left;
+    }
+    .meta-box table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 9.5pt;
+    }
+    .meta-box td {
+      padding: 5px 6px;
+    }
+    .meta-box td.k {
+      color: #64748B;
+      font-weight: 600;
+      width: 38%;
+    }
+    .meta-box td.v {
+      color: #0F172A;
+      font-weight: 700;
+    }
+    h2 {
+      font-size: 13.5pt;
+      color: #0F2A4A;
+      border-bottom: 2px solid #0E7C86;
+      padding-bottom: 5px;
+      margin-top: 24px;
+      margin-bottom: 10px;
+      page-break-after: avoid;
+    }
+    h3 {
+      font-size: 11pt;
+      color: #0E7C86;
+      margin-top: 14px;
+      margin-bottom: 6px;
+      page-break-after: avoid;
+    }
+    p, li {
+      margin-bottom: 6px;
+    }
+    ul, ol {
+      padding-left: 20px;
+      margin-top: 4px;
+      margin-bottom: 10px;
+    }
+    .screenshot-card {
+      margin: 14px 0 18px;
+      padding: 10px;
+      border: 1px solid #CBD5E1;
+      border-radius: 12px;
+      background: #F8FAFC;
+      text-align: center;
+      page-break-inside: avoid;
+    }
+    .screenshot-card img {
+      max-width: 100%;
+      max-height: 290px;
+      object-fit: contain;
+      border-radius: 8px;
+      border: 1px solid #E2E8F0;
+    }
+    .screenshot-caption {
+      font-size: 8.5pt;
+      color: #475569;
+      margin-top: 6px;
+      font-weight: 600;
+    }
+    .callout {
+      border-left: 4px solid #0E7C86;
+      background: #F0FDFA;
+      padding: 10px 14px;
+      border-radius: 0 8px 8px 0;
+      margin: 12px 0;
+      page-break-inside: avoid;
+    }
+    .callout.warn {
+      border-left-color: #DC2626;
+      background: #FEF2F2;
+    }
+    table.roles {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 16px;
+      font-size: 9pt;
+      page-break-inside: avoid;
+    }
+    table.roles th, table.roles td {
+      border: 1px solid #CBD5E1;
+      padding: 7px 9px;
+      text-align: left;
+    }
+    table.roles th {
+      background: #F1F5F9;
+      color: #0F2A4A;
+    }
+    .footer {
+      text-align: center;
+      margin-top: 28px;
+      padding-top: 12px;
+      border-top: 1px solid #E2E8F0;
+      font-size: 8.5pt;
+      color: #64748B;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- COVER PAGE -->
+  <div class="cover-page">
+    <img src="musf-official-emblem.png" alt="MUSF Emblem" class="emblem">
+    <div class="inst">Majlis Umariyya Wafy College, Puramannur</div>
+    <div class="union">MAJLIS UNION STUDENTS' FEDERATION (MUSF)</div>
+    <div class="pill">Official Illustrated User Manual &bull; Production Release</div>
+    <div class="cover-title">MUSF Union App<br>Complete User Guide</div>
+    <div class="cover-sub">
+      Step-by-step illustrated guide for Admin, Treasurer, Executives, Wing Convenors &amp; Students<br>
+      <span style="font-family:'Noto Sans Malayalam',sans-serif; font-size:10.5pt; color:#0E7C86;">അഡ്മിൻ, ട്രഷറർ, വിംഗ് കൺവീനർമാർ, വിദ്യാർത്ഥികൾ എന്നിവർക്കുള്ള സമ്പൂർണ്ണ സഹായി</span>
+    </div>
+
+    <div class="meta-box">
+      <table>
+        <tr><td class="k">Live Portal:</td><td class="v">https://musf-wafy-union.web.app/</td></tr>
+        <tr><td class="k">Platform:</td><td class="v">Web &amp; Mobile Responsive (PWA)</td></tr>
+        <tr><td class="k">Database:</td><td class="v">Cloud Firestore (Real-time Sync)</td></tr>
+        <tr><td class="k">Edition:</td><td class="v">December 2026 &bull; Version 3.0</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- 1. LOGIN & ROLES -->
+  <h2>1. Login &amp; Access Levels (ലോഗിൻ ചെയ്യുന്ന വിധം)</h2>
+  <p>Open <strong>https://musf-wafy-union.web.app/</strong> in any mobile or desktop browser. Every user signs in with their assigned credentials:</p>
+  <ul>
+    <li><strong>Students:</strong> Enter your college <strong>CIC Number</strong> as both Username and Password.</li>
+    <li><strong>Officials / Wing Convenors:</strong> Enter the Username and Password assigned by the Admin.</li>
+    <li><strong>Central Admin:</strong> Enter Admin master credentials.</li>
+  </ul>
+
+  <div class="screenshot-card">
+    <img src="manual_assets/login.png" alt="MUSF Login Screen">
+    <div class="screenshot-caption">Figure 1: Official MUSF Union App Sign-In Portal</div>
+  </div>
+
+  <table class="roles">
+    <thead>
+      <tr>
+        <th style="width:20%;">Role</th>
+        <th style="width:28%;">Who Uses It</th>
+        <th>Key Permissions</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td><strong>Admin</strong></td>
+        <td>Staff Advisors / IT Admin</td>
+        <td>Manage Students (Bulk Import), Appoint Officials &amp; Wing Convenors, Print Credentials, <strong>View-Only</strong> Ledger.</td>
+      </tr>
+      <tr>
+        <td><strong>Treasurer</strong></td>
+        <td>Union Treasurer</td>
+        <td><strong>Exclusive Ledger Editing</strong>: Add/Edit/Delete Income &amp; Expense, Opening Balance, Student Subscriptions &amp; Target Amount.</td>
+      </tr>
+      <tr>
+        <td><strong>Executives</strong></td>
+        <td>Chairman, Secretary, etc.</td>
+        <td>Multi-wing oversight, Meeting Minutes, Malayalam Official Reports, Notices.</td>
+      </tr>
+      <tr>
+        <td><strong>Wing Convenor / Member</strong></td>
+        <td>Designated Wing Team</td>
+        <td>Programs, Spot Registration, Attendance, Minutes, Wing Posters. <strong>Fine Arts Members</strong> have full Summit 101 access.</td>
+      </tr>
+      <tr>
+        <td><strong>Student</strong></td>
+        <td>All Enrolled Students</td>
+        <td>Self-registration for events, Certificates, Prizes, Fee Receipts. (All students are automatically members of all wings).</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <!-- 2. ADMIN DASHBOARD -->
+  <h2>2. Admin Control Center (അഡ്മിൻ ഡാഷ്ബോർഡ്)</h2>
+  <p>The Admin panel gives quick access to People, Wings, Programs, and Reports.</p>
+
+  <div class="screenshot-card">
+    <img src="manual_assets/admin.png" alt="Admin Mobile Dashboard">
+    <div class="screenshot-caption">Figure 2: Admin Dashboard — Overview, Quick Add &amp; Navigation</div>
+  </div>
+
+  <h3>2.1 Bulk Import Students &amp; Student Management</h3>
+  <ul>
+    <li>Go to <strong>People &rarr; Students</strong> and tap <strong>Bulk import</strong>.</li>
+    <li>Upload your Excel/CSV file (e.g., <code>ALL_STUDENTS_COMBINED.xlsx</code> with columns <em>Name of Student, CIC No, Class</em>) or paste rows directly.</li>
+    <li>Check <strong>"Remove all existing students before importing"</strong> if you want a clean replacement.</li>
+    <li>Each student is automatically placed into their exact class (Class 1–5) and can be edited or deleted anytime.</li>
+  </ul>
+
+  <h3>2.2 Appointing Officials, Wing Convenors &amp; Custom Designations</h3>
+  <ul>
+    <li>Go to <strong>People &rarr; Officials</strong>.</li>
+    <li>Tap <strong>Appoint Wing Convenor</strong> or <strong>Appoint Official</strong>.</li>
+    <li>Use <strong>+ Add Designation</strong> to create any custom designation (e.g., <em>Chairman, Treasurer, Sports Convenor, Assistant Convenor</em>) and select it from the dropdown.</li>
+    <li>Set or update the official's <strong>Username</strong> and <strong>Password</strong> directly.</li>
+    <li>Tap <strong>Print</strong> in the Officials header to print or save a PDF table of all officials with their <strong>Username &amp; Password</strong>.</li>
+  </ul>
+
+  <!-- 3. TREASURER & LEDGER -->
+  <h2>3. Central Treasury &amp; Account Book (അക്കൗണ്ട് ബുക്ക്)</h2>
+  <div class="callout warn">
+    <strong>Strict Audit Rule:</strong> Only the <strong>Treasurer</strong> can add, edit, or delete ledger entries, modify the Opening Balance, or collect Student Subscriptions. Admin accounts are strictly <strong>View-Only</strong>.
+  </div>
+  <ul>
+    <li><strong>Cashbook Ledger:</strong> Record Income and Expense entries by subcommittee (General, Fine Arts, Sports, Mess, etc.).</li>
+    <li><strong>Editable Student Subscription Target:</strong> In the <strong>Student Subscriptions</strong> tab, tap <strong>Edit</strong> on the Target card to set any annual fee amount (e.g., ₹500, ₹1,000, ₹1,500). All pending dues recalculate automatically.</li>
+    <li><strong>Quick Collect &amp; Receipts:</strong> Search by Name or CIC to collect fees and generate sequential receipts (<code>R-XXXX</code>).</li>
+  </ul>
+
+  <!-- 4. WINGS, MINUTES & POSTERS -->
+  <h2>4. Union Wings, Minutes &amp; Posters (വിംഗുകൾ)</h2>
+  <div class="screenshot-card">
+    <img src="manual_assets/wing.png" alt="Wing Workspace Screen">
+    <div class="screenshot-caption">Figure 3: Wing Workspace — Members, Minutes, Posters &amp; Programs</div>
+  </div>
+  <ul>
+    <li><strong>Meeting Minutes:</strong> Open <strong>My Wing &rarr; Minutes</strong> to record meeting agenda, attendees, and resolutions. Export as <strong>Print/PDF</strong> or <strong>Word (.docx)</strong>.</li>
+    <li><strong>Wing Posters:</strong> Open <strong>My Wing &rarr; Posters</strong> (or tap <strong>+ Upload poster</strong> on Home) to publish event flyers. Images are auto-compressed below 150 KB for fast mobile loading.</li>
+    <li><strong>Fine Arts Summit (101 Events):</strong> Fine Arts Wing members and convenors have full access to manage the 101 Summit events, house points, judging, and 3-tier attendance.</li>
+  </ul>
+
+  <!-- 5. EXECUTIVE & REPORTS -->
+  <h2>5. Executive Oversight &amp; Malayalam Reports</h2>
+  <div class="screenshot-card">
+    <img src="manual_assets/exec.png" alt="Executive View">
+    <div class="screenshot-caption">Figure 4: Executive Council Multi-Wing View &amp; Reporting</div>
+  </div>
+  <ul>
+    <li><strong>Official Malayalam Reports:</strong> Generate council-ready Malayalam reports per wing or for the entire union, complete with program summaries, minutes, and financial overview.</li>
+    <li><strong>Export Options:</strong> Print directly, save as PDF, or download as an editable Microsoft Word document.</li>
+  </ul>
+
+  <div class="footer">
+    <strong>MAJLIS UNION STUDENTS' FEDERATION (MUSF)</strong> &bull; Majlis Umariyya Wafy College, Puramannur<br>
+    Official Portal: https://musf-wafy-union.web.app/
+  </div>
+
+</body>
+</html>

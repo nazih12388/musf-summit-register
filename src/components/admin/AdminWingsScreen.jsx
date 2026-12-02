@@ -409,18 +409,18 @@ export const AdminWingsScreen = ({
                 >
                   Save wing settings
                 </button>
-                {!selectedWing.isMandatory && (
-                  <button
-                    type="button"
-                    onClick={() => {
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (window.confirm(`Delete wing "${selectedWing.name}"?`)) {
                       onDeleteWing?.(selectedWing.id, actorName);
                       setSelectedWingId(null);
-                    }}
-                    className="min-h-[44px] px-4 rounded-[10px] bg-[#FDECEC] text-[#DC2626] font-medium cursor-pointer"
-                  >
-                    Delete
-                  </button>
-                )}
+                    }
+                  }}
+                  className="min-h-[44px] px-4 rounded-[10px] bg-[#FDECEC] text-[#DC2626] font-medium cursor-pointer"
+                >
+                  Delete
+                </button>
               </div>
             </Card>
           )}
