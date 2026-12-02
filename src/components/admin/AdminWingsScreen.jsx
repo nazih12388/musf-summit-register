@@ -142,45 +142,23 @@ export const AdminWingsScreen = ({
 
           {detailTab === 'members' && (
             <div className="space-y-4">
-              <div className="flex gap-2">
-                <select
-                  value={addMemberStudentId}
-                  onChange={(e) => setAddMemberStudentId(e.target.value)}
-                  className="flex-1 px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-[13px]"
-                >
-                  <option value="">Add student to wing...</option>
-                  {students
-                    .filter((s) => !(selectedWing.memberIds || []).includes(s.id))
-                    .map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {toTitleCase(s.name)} ({s.cicNo || '—'})
-                      </option>
-                    ))}
-                </select>
-                <button
-                  type="button"
-                  disabled={!addMemberStudentId}
-                  onClick={() => {
-                    onAddWingMember?.(selectedWing.id, addMemberStudentId, actorName);
-                    setAddMemberStudentId('');
-                  }}
-                  className="min-h-[44px] px-4 rounded-[10px] bg-[#0E7C86] text-white text-[13px] font-medium cursor-pointer disabled:opacity-45"
-                >
-                  Add
-                </button>
-              </div>
-
-              {wingMembers.length === 0 ? (
-                <EmptyState title="No members in this wing yet" />
+              {(wingMembers.length > 0 ? wingMembers : students).length === 0 ? (
+                <EmptyState title="No students enrolled yet" />
               ) : (
                 <Card noPadding divided>
-                  {wingMembers.map((m) => (
+                  {(wingMembers.length > 0 ? wingMembers : students).map((m) => (
                     <ListRow
                       key={m.id}
                       avatarName={m.name}
                       title={toTitleCase(m.name)}
-                      subtitle={`CIC ${m.cicNo || '—'} • ${classesMap[m.classId]?.name || ''}`}
+                      subtitle={`CIC ${m.cicNo || '—'} • ${classesMap[m.classId]?.name || m.className || ''}`}
                       showChevron={false}
+                    />
+                  ))}
+                </Card>
+              )}
+            </div>
+          )}
                       action={
                         <button
                           type="button"
