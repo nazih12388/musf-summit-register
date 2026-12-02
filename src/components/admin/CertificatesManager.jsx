@@ -21,7 +21,8 @@ import {
   GraduationCap,
   Calendar,
   Layers,
-  Clock
+  Clock,
+  Shield
 } from 'lucide-react';
 
 export const CertificatesManager = () => {
