@@ -3297,24 +3297,9 @@ export const AppProvider = ({ children }) => {
 
     const deleteWing = (id, actor = 'admin') => {
       const w = wings.find(x => x.id === id);
-      const isMandatory = (
-        w?.isMandatory === true ||
-        w?.isSummitModule === true ||
-        w?.id === 'fine_arts' ||
-        w?.id === 'fine-arts' ||
-        w?.id === 'sports' ||
-        w?.id === 'sports-wing' ||
-        w?.code?.toLowerCase() === 'faw' ||
-        w?.code?.toLowerCase() === 'sgw' ||
-        w?.name?.toLowerCase().includes('fine art') ||
-        w?.name?.toLowerCase().includes('sport')
-      );
-      if (isMandatory) {
-        throw new Error('Fine Arts and Sports are mandatory core wings and cannot be deleted.');
-      }
       setWings(prev => prev.filter(x => x.id !== id));
       removeDoc(COLLECTIONS.WINGS, id);
-      addAuditLog(actor, 'DELETE_WING', `Deleted Union Wing: ${w?.name}`);
+      addAuditLog(actor, 'DELETE_WING', `Deleted Union Wing: ${w?.name || id}`);
     };
 
     // UNION OFFICE BEARERS / EXECUTIVE COMMITTEE
