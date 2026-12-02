@@ -92,7 +92,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   const [financeInitialTab, setFinanceInitialTab] = useState('payments');
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [bannerModalOpen, setBannerModalOpen] = useState(false);
-  const [myWingSegment, setMyWingSegment] = useState('members');
+  const [myWingSegment, setMyWingSegment] = useState('minutes');
   const [detailProgramId, setDetailProgramId] = useState(null);
   const [detailInitialTab, setDetailInitialTab] = useState('entries');
   const [todayStr] = useState(() => new Date().toISOString().split('T')[0]);

@@ -238,7 +238,6 @@ export const MyWingScreen = ({
           value={activeSegment}
           onChange={onSegmentChange}
           options={[
-            { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
             ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
             { id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount },
             { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), count: wingBanners.length },

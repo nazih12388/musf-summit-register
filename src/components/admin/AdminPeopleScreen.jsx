@@ -25,6 +25,8 @@ export const AdminPeopleScreen = ({
   wings = [],
   unionOfficials = [],
   positions = DEFAULT_POSITIONS,
+  settings = {},
+  onUpdateSettings,
   classesMap = {},
   actorName = 'admin',
   onAddStudent,
@@ -50,41 +52,46 @@ export const AdminPeopleScreen = ({
     return Array.from(map.values()).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
   }, [positions]);
 
-  const [customDesignations, setCustomDesignations] = useState(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem('musf_custom_designations') || '[]');
-      return Array.isArray(saved) ? saved : [];
-    } catch {
-      return [];
-    }
-  });
+  const customDesignations = useMemo(
+    () => (Array.isArray(settings?.customDesignations) ? settings.customDesignations : []),
+    [settings?.customDesignations]
+  );
   const [newDesignationInput, setNewDesignationInput] = useState('');
   const [showAddDesignation, setShowAddDesignation] = useState(false);
 
   const availableDesignations = useMemo(() => {
-    const set = new Set(['Treasurer', 'Chairman', 'Wing Convenor', 'Assistant Convenor', ...customDesignations]);
+    const set = new Set([
+      'Treasurer',
+      'Chairman',
+      'Leader',
+      'Assistant Leader',
+      'Wing Convenor',
+      'Assistant Convenor',
+      ...customDesignations
+    ]);
     (unionOfficials || []).forEach((o) => {
       if (o?.designation && o.designation !== 'Union Official') set.add(o.designation);
     });
     return Array.from(set);
   }, [customDesignations, unionOfficials]);
 
-  const handleAddCustomDesignation = () => {
+  const inferPositionFromDesignation = (val) => {
+    const lower = String(val || '').toLowerCase();
+    if (lower.includes('treasurer')) return 'treasurer';
+    if (lower.includes('chairman') && !lower.includes('vice')) return 'chairman';
+    if (lower.includes('assist') || lower.includes('joint')) return 'assistant_convenor';
+    if (lower.includes('conven') || lower.includes('wing') || lower.includes('leader')) return 'wing_convenor';
+    return 'executive';
+  };
+
+  const handleAddCustomDesignation = async () => {
     const val = newDesignationInput.trim();
     if (!val) return;
     const next = Array.from(new Set([...customDesignations, val]));
-    setCustomDesignations(next);
-    try {
-      localStorage.setItem('musf_custom_designations', JSON.stringify(next));
-    } catch {}
-    const lower = val.toLowerCase();
-    const inferredPos = lower.includes('treasurer')
-      ? 'treasurer'
-      : lower.includes('assist') || lower.includes('joint')
-      ? 'assistant_convenor'
-      : lower.includes('conven') || lower.includes('wing') || lower.includes('leader')
-      ? 'wing_convenor'
-      : 'executive';
+    if (typeof onUpdateSettings === 'function') {
+      await onUpdateSettings({ customDesignations: next }, actorName);
+    }
+    const inferredPos = inferPositionFromDesignation(val);
     setAppointForm((prev) => ({ ...prev, positionId: inferredPos, designation: val }));
     setNewDesignationInput('');
     setShowAddDesignation(false);
@@ -699,36 +706,66 @@ export const AdminPeopleScreen = ({
             />
           )}
 
-          <select
-            value={appointForm.positionId}
-            onChange={(e) => {
-              const pos = allPositions.find((p) => p.id === e.target.value);
-              setAppointForm({
-                ...appointForm,
-                positionId: e.target.value,
-                designation: pos?.category === 'executive' ? '' : (pos?.name || e.target.value)
-              });
-            }}
-            className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
-          >
-            {allPositions
-              .filter((p) => p.id !== 'admin')
-              .map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name}
-                </option>
-              ))}
-          </select>
+          <div className="space-y-2">
+            <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
+              Designation (Treasurer manages Union Fund &amp; Account Book)
+            </label>
+            <div className="flex items-center gap-2">
+              <select
+                value={appointForm.designation || ''}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  if (val === '__CUSTOM__') {
+                    setShowAddDesignation(true);
+                    return;
+                  }
+                  setAppointForm({
+                    ...appointForm,
+                    positionId: inferPositionFromDesignation(val),
+                    designation: val
+                  });
+                }}
+                className="flex-1 px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+              >
+                <option value="">Select Designation...</option>
+                {availableDesignations.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+                <option value="__CUSTOM__">+ Custom Designation...</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => setShowAddDesignation((v) => !v)}
+                className="min-h-[44px] px-3 rounded-[10px] bg-[#0E7C86]/10 text-[#0E7C86] dark:text-teal-300 text-xs font-medium whitespace-nowrap cursor-pointer"
+              >
+                + Custom
+              </button>
+            </div>
 
-          <input
-            type="text"
-            value={appointForm.designation || ''}
-            onChange={(e) => setAppointForm({ ...appointForm, designation: e.target.value })}
-            placeholder="Designation (e.g. Sports Convenor, Media Secretary)"
-            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
-          />
+            {showAddDesignation && (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newDesignationInput}
+                  onChange={(e) => setNewDesignationInput(e.target.value)}
+                  placeholder="Enter custom designation (e.g. Media Secretary)"
+                  className="flex-1 px-3.5 py-2 min-h-[40px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#0E7C86] text-[13px]"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddCustomDesignation}
+                  className="min-h-[40px] px-3.5 rounded-[10px] bg-[#0E7C86] text-white text-xs font-medium cursor-pointer"
+                >
+                  Save
+                </button>
+              </div>
+            )}
+          </div>
 
-          {allPositions.find((p) => p.id === appointForm.positionId)?.category === 'wing' && (
+          {(allPositions.find((p) => p.id === appointForm.positionId)?.category === 'wing' ||
+            /conven|wing|leader/i.test(appointForm.designation || '')) && (
             <div className="space-y-1.5">
               <span className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Assign wing(s) — select one or multiple
