@@ -242,7 +242,6 @@ export const MyWingScreen = ({
             ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
             { id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount },
             { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), count: wingBanners.length },
-            { id: 'requests', label: tr('Requests', 'അപേക്ഷകൾ'), count: pendingJoinRequests.length },
             { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
             { id: 'info', label: tr('Wing info', 'വിവരം') }
           ]}

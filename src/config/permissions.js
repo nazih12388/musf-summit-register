@@ -10,8 +10,10 @@ export const DEFAULT_POSITIONS = [
   { id: 'treasurer', name: 'Treasurer', category: 'executive', isDefault: true, order: 4 },
   { id: 'vice_chairman', name: 'Vice Chairman', category: 'executive', isDefault: true, order: 5 },
   { id: 'joint_secretary', name: 'Joint Secretary', category: 'executive', isDefault: true, order: 6 },
-  { id: 'wing_convenor', name: 'Wing Convenor', category: 'wing', isDefault: true, order: 7 },
-  { id: 'wing_member', name: 'Wing Member', category: 'wing', isDefault: true, order: 8 }
+  { id: 'executive', name: 'Executive Member', category: 'executive', isDefault: true, order: 7 },
+  { id: 'wing_convenor', name: 'Wing Convenor', category: 'wing', isDefault: true, order: 8 },
+  { id: 'assistant_convenor', name: 'Assistant Convenor', category: 'wing', isDefault: true, order: 9 },
+  { id: 'wing_member', name: 'Wing Member', category: 'wing', isDefault: true, order: 10 }
 ];
 
 export const PERMISSION_DEFINITIONS = [

@@ -2,7 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { isFineArtsWingConvener } from '../../utils/wingHelper';
+import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
+import { getUserWingIds } from '../../config/permissions';
 import { SummitManagement } from './SummitManagement';
 import { ProgramLibraryManagement } from './ProgramLibraryManagement';
 import { ProgramManagement } from './ProgramManagement';
@@ -38,9 +39,16 @@ export const SummitRegisterModule = ({ onBack }) => {
   const { t, tr } = useLanguage();
   const { currentUser } = useAuth();
   const { summits = [], programs = [], programLibrary = [], students = [], teams = [], wings = [], unionOfficials = [] } = useApp();
-  // Permission Check: Strictly Admin and Fine Arts Wing Members ONLY
+  // Permission Check: Strictly Admin and Fine Arts Wing Members/Officials ONLY
   const isAdmin = currentUser?.role === 'admin';
-  const isFineArtsMember = isFineArtsWingConvener(currentUser, wings, unionOfficials);
+  const userWingIds = getUserWingIds(currentUser, wings, unionOfficials);
+  const isFineArtsMember =
+    isFineArtsWingConvener(currentUser, wings, unionOfficials) ||
+    (wings || []).some((w) => isFineArtsWing(w) && (w.memberIds || []).includes(currentUser?.id)) ||
+    userWingIds.some((wId) => {
+      const w = (wings || []).find((x) => x.id === wId);
+      return isFineArtsWing(w) || String(wId).toLowerCase().includes('fine');
+    });
 
   // Strictly ONLY Admin and Fine Arts Wing members have editing permission
   const canEditSummit = isAdmin || isFineArtsMember;

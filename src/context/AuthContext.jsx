@@ -263,7 +263,6 @@ export const AuthProvider = ({ children }) => {
       const storedAdminHash = settings?.adminPasswordHashes?.['musf'] || settings?.adminPasswordHashes?.['admin'] || HASHED_PASSWORDS?.adminMUSF || 'b44b864666fcf3179e9de04aa48baf3193a9f82fa71ad607b7c436f670951ff3';
       const isPassCorrect = (candidatePass === 'MUSF') ||
                             (candidatePass.toUpperCase() === 'MUSF') ||
-                            (candidatePass === '1234') ||
                             (await verifyPassword(candidatePass, storedAdminHash));
       if (isPassCorrect) {
         const userObj = {
@@ -516,7 +515,6 @@ export const AuthProvider = ({ children }) => {
                               (wingMatch.convenerPassword && candidatePass === wingMatch.convenerPassword) ||
                               (candidatePass === 'MUSF') ||
                               (candidatePass.toUpperCase() === 'MUSF') ||
-                              (candidatePass === '1234') ||
                               (candidatePass === 'union123') ||
                               (wingMatch.passwordHash && await verifyPassword(candidatePass, wingMatch.passwordHash));
       if (isWingPassMatch) {
@@ -581,7 +579,7 @@ export const AuthProvider = ({ children }) => {
     );
     if (sportsGroupMatch) {
       const stLeader = studentPool.find(s => s.id === sportsGroupMatch.leaderId);
-      const isLeaderPass = (candidatePass === 'leader123') || (candidatePass === '1234') || (stLeader && candidatePass === stLeader.cicNo);
+      const isLeaderPass = (candidatePass === 'leader123') || (stLeader && candidatePass === stLeader.cicNo);
       if (isLeaderPass) {
         const userObj = {
           id: stLeader?.id || sportsGroupMatch.leaderId || sportsGroupMatch.id,
@@ -612,7 +610,6 @@ export const AuthProvider = ({ children }) => {
         if (userSnap.exists()) {
           const uData = userSnap.data();
           const isValidPass = (candidatePass === 'MUSF') ||
-                              (candidatePass === '1234') ||
                               (uData.password && candidatePass === uData.password) ||
                               (uData.initialPassword && candidatePass === uData.initialPassword) ||
                               (uData.passwordHash && await verifyPassword(candidatePass, uData.passwordHash));

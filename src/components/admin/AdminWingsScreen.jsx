@@ -136,7 +136,6 @@ export const AdminWingsScreen = ({
               { id: 'minutes', label: 'Minutes', count: wingMeetings.length },
               { id: 'posters', label: 'Posters', count: wingBanners.length },
               { id: 'results', label: 'Results', count: wingResults.length },
-              { id: 'requests', label: 'Requests', count: wingRequests.length },
               { id: 'settings', label: 'Settings' }
             ]}
           />
