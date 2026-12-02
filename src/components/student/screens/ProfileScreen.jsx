@@ -7,7 +7,8 @@ import {
   LogOut,
   FileText,
   Medal,
-  ArrowRightLeft
+  ArrowRightLeft,
+  Wallet
 } from 'lucide-react';
 import {
   Hero,
@@ -37,6 +38,8 @@ export const ProfileScreen = ({
   isDark,
   setIsDark,
   onOpenActivityReport,
+  onOpenWallet,
+  pendingFeeAmount = 0,
   onBack
 }) => {
   const { tr, lang, toggleLanguage } = useLanguage();
@@ -157,6 +160,24 @@ export const ProfileScreen = ({
         <div className="space-y-2.5">
           <SectionHeader title={tr('Records & achievements', 'പ്രവർത്തന രേഖകൾ')} />
           <Card noPadding divided>
+            {onOpenWallet && (
+              <ListRow
+                icon={Wallet}
+                iconTone={pendingFeeAmount > 0 ? 'amber' : 'teal'}
+                title={tr('Fees & Pending Balance', 'ഫീസും ബാക്കി തുകയും')}
+                subtitle={
+                  pendingFeeAmount > 0
+                    ? tr(`Pending balance: ₹${pendingFeeAmount.toLocaleString('en-IN')}`, `ബാക്കി തുക: ₹${pendingFeeAmount.toLocaleString('en-IN')}`)
+                    : tr('All union fees settled • View receipts', 'എല്ലാ ഫീസും അടച്ചു • രസീതുകൾ കാണുക')
+                }
+                statusBadge={
+                  pendingFeeAmount > 0
+                    ? <Tag variant="warning">₹{pendingFeeAmount.toLocaleString('en-IN')} Pending</Tag>
+                    : <Tag variant="success">Settled</Tag>
+                }
+                onClick={onOpenWallet}
+              />
+            )}
             <ListRow
               icon={FileText}
               iconTone="teal"

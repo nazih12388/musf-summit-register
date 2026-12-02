@@ -52,6 +52,9 @@ export const AdminPeopleScreen = ({
     return Array.from(map.values()).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
   }, [positions]);
 
+  const [appointOpen, setAppointOpen] = useState(initialOpenSheet === 'appoint');
+  const [appointMode, setAppointMode] = useState('executive'); // 'executive' | 'wing'
+
   const customDesignations = useMemo(
     () => (Array.isArray(settings?.customDesignations) ? settings.customDesignations : []),
     [settings?.customDesignations]
@@ -60,20 +63,12 @@ export const AdminPeopleScreen = ({
   const [showAddDesignation, setShowAddDesignation] = useState(false);
 
   const availableDesignations = useMemo(() => {
-    const set = new Set([
-      'Treasurer',
-      'Chairman',
-      'Leader',
-      'Assistant Leader',
-      'Wing Convenor',
-      'Assistant Convenor',
-      ...customDesignations
-    ]);
-    (unionOfficials || []).forEach((o) => {
-      if (o?.designation && o.designation !== 'Union Official') set.add(o.designation);
-    });
+    if (appointMode === 'wing') {
+      return ['Leader', 'Assistant Leader'];
+    }
+    const set = new Set(['Chairman', 'Treasurer', ...customDesignations]);
     return Array.from(set);
-  }, [customDesignations, unionOfficials]);
+  }, [appointMode, customDesignations]);
 
   const inferPositionFromDesignation = (val) => {
     const lower = String(val || '').toLowerCase();
@@ -109,7 +104,6 @@ export const AdminPeopleScreen = ({
     rollNo: ''
   });
 
-  const [appointOpen, setAppointOpen] = useState(initialOpenSheet === 'appoint');
   const [editingOfficial, setEditingOfficial] = useState(null);
   const [passwordTargetOfficial, setPasswordTargetOfficial] = useState(null);
   const [newOfficialPassword, setNewOfficialPassword] = useState('');
@@ -188,13 +182,15 @@ export const AdminPeopleScreen = ({
         : official.assignedWingId && official.assignedWingId !== 'all'
           ? [official.assignedWingId]
           : [];
+    const isWingOff = official.role === 'convener' || official.category === 'convener' || wingList.length > 0;
+    setAppointMode(isWingOff ? 'wing' : 'executive');
     setAppointForm({
       studentId: official.studentId || '',
       name: official.name || '',
       cicNo: official.cicNo || '',
       username: official.username || '',
-      positionId: official.positionId || 'wing_convenor',
-      designation: official.designation || 'Union Official',
+      positionId: official.positionId || (isWingOff ? 'wing_convenor' : 'executive'),
+      designation: official.designation || (isWingOff ? 'Leader' : 'Chairman'),
       assignedWingId: official.assignedWingId || wingList[0] || 'all',
       assignedWingIds: wingList,
       password: '',
@@ -465,26 +461,28 @@ export const AdminPeopleScreen = ({
               <button
                 type="button"
                 onClick={() => {
+                  setAppointMode('wing');
                   openNewOfficial();
                   setAppointForm((prev) => ({
                     ...prev,
                     positionId: 'wing_convenor',
-                    designation: 'Wing Convenor'
+                    designation: 'Leader'
                   }));
                 }}
                 className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Shield className="w-4 h-4" />
-                <span>{tr('Appoint Wing Convenor', 'വിംഗ് കൺവീനർ')}</span>
+                <span>{tr('Appoint Wing Leader', 'വിംഗ് ലീഡർ')}</span>
               </button>
               <button
                 type="button"
                 onClick={() => {
+                  setAppointMode('executive');
                   openNewOfficial();
                   setAppointForm((prev) => ({
                     ...prev,
-                    positionId: 'executive',
-                    designation: ''
+                    positionId: 'chairman',
+                    designation: 'Chairman'
                   }));
                 }}
                 className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
@@ -708,7 +706,9 @@ export const AdminPeopleScreen = ({
 
           <div className="space-y-2">
             <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
-              Designation (Treasurer manages Union Fund &amp; Account Book)
+              {appointMode === 'wing'
+                ? 'Wing Role (Leader / Assistant Leader)'
+                : 'Designation (Treasurer manages Union Fund & Account Book)'}
             </label>
             <div className="flex items-center gap-2">
               <select
@@ -727,24 +727,28 @@ export const AdminPeopleScreen = ({
                 }}
                 className="flex-1 px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
               >
-                <option value="">Select Designation...</option>
+                <option value="">Select...</option>
                 {availableDesignations.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
                 ))}
-                <option value="__CUSTOM__">+ Custom Designation...</option>
+                {appointMode === 'executive' && (
+                  <option value="__CUSTOM__">+ Custom Designation...</option>
+                )}
               </select>
-              <button
-                type="button"
-                onClick={() => setShowAddDesignation((v) => !v)}
-                className="min-h-[44px] px-3 rounded-[10px] bg-[#0E7C86]/10 text-[#0E7C86] dark:text-teal-300 text-xs font-medium whitespace-nowrap cursor-pointer"
-              >
-                + Custom
-              </button>
+              {appointMode === 'executive' && (
+                <button
+                  type="button"
+                  onClick={() => setShowAddDesignation((v) => !v)}
+                  className="min-h-[44px] px-3 rounded-[10px] bg-[#0E7C86]/10 text-[#0E7C86] dark:text-teal-300 text-xs font-medium whitespace-nowrap cursor-pointer"
+                >
+                  + Custom
+                </button>
+              )}
             </div>
 
-            {showAddDesignation && (
+            {appointMode === 'executive' && showAddDesignation && (
               <div className="flex items-center gap-2">
                 <input
                   type="text"
@@ -764,8 +768,7 @@ export const AdminPeopleScreen = ({
             )}
           </div>
 
-          {(allPositions.find((p) => p.id === appointForm.positionId)?.category === 'wing' ||
-            /conven|wing|leader/i.test(appointForm.designation || '')) && (
+          {appointMode === 'wing' && (
             <div className="space-y-1.5">
               <span className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
                 Assign wing(s) — select one or multiple

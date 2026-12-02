@@ -20,6 +20,8 @@ export const StudentPaymentsScreen = ({
   student,
   payments = [],
   dues = [],
+  subscriptions = [],
+  studentTargetAmount = 1000,
   wings = [],
   academicYear = '2026–2027',
   onBack
@@ -27,23 +29,63 @@ export const StudentPaymentsScreen = ({
   const { tr } = useLanguage();
   const wingsMap = useMemo(() => Object.fromEntries((wings || []).map((w) => [w.id, w])), [wings]);
 
+  const mySubscriptions = useMemo(() => {
+    if (!student) return [];
+    return (subscriptions || []).filter((s) => {
+      if (!s || s.isDemo || s.id?.startsWith('demo') || ['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(s.id)) return false;
+      return s.studentId === student.id || (student.cicNo && String(s.studentCic || s.cicNo) === String(student.cicNo));
+    });
+  }, [subscriptions, student]);
+
   const myPayments = useMemo(() => {
     if (!student) return [];
-    return (payments || []).filter(
+    const basePayments = (payments || []).filter(
       (p) =>
         p.studentId === student.id ||
         (student.cicNo && p.cicNo === student.cicNo)
     );
-  }, [payments, student]);
+    const subAsPayments = mySubscriptions.map((s) => ({
+      id: s.id,
+      receiptNo: s.receiptNo || 'SUB',
+      studentId: student.id,
+      studentName: student.name,
+      cicNo: student.cicNo,
+      amount: Number(s.amount || 0),
+      purpose: s.remarks || `Annual Union Subscription (${academicYear})`,
+      date: s.date || s.createdAt?.slice(0, 10) || '',
+      status: 'paid',
+      mode: s.paymentMode || 'Cash'
+    }));
+    return [...subAsPayments, ...basePayments];
+  }, [payments, mySubscriptions, student, academicYear]);
+
+  const subscriptionPaid = useMemo(
+    () => mySubscriptions.reduce((sum, s) => sum + (Number(s.amount) || 0), 0),
+    [mySubscriptions]
+  );
+
+  const subscriptionPending = Math.max(0, Number(studentTargetAmount || 1000) - subscriptionPaid);
 
   const myPendingDues = useMemo(() => {
     if (!student) return [];
-    return (dues || []).filter(
+    const explicit = (dues || []).filter(
       (d) =>
         (d.studentId === student.id || (student.cicNo && d.cicNo === student.cicNo)) &&
         d.status === 'pending'
     );
-  }, [dues, student]);
+    if (subscriptionPending > 0) {
+      return [
+        {
+          id: 'annual_union_sub_due',
+          feeName: `Annual Union Subscription (${academicYear})`,
+          amount: subscriptionPending,
+          status: 'pending'
+        },
+        ...explicit
+      ];
+    }
+    return explicit;
+  }, [dues, student, subscriptionPending, academicYear]);
 
   const paidPayments = useMemo(
     () => myPayments.filter((p) => p.status !== 'void'),

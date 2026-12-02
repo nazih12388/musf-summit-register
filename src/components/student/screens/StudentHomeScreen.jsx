@@ -7,7 +7,8 @@ import {
   Loader2,
   Phone,
   MessageCircle,
-  ExternalLink
+  ExternalLink,
+  Wallet
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
 import { useLanguage } from '../../../context/LanguageContext';
@@ -107,6 +108,7 @@ export const StudentHomeScreen = ({
   onOpenNotifications,
   onOpenWallet,
   hasPendingDue = false,
+  pendingFeeAmount = 0,
   registerForWingProgram,
   cancelWingProgramRegistration
 }) => {
@@ -407,6 +409,20 @@ export const StudentHomeScreen = ({
 
       {/* Main Content Stack */}
       <div className="px-4 sm:px-6 space-y-6">
+        {/* Pending Union Fee Balance Card */}
+        {pendingFeeAmount > 0 && onOpenWallet && (
+          <Card noPadding>
+            <ListRow
+              icon={Wallet}
+              iconTone="amber"
+              title={tr('Pending Union Fee Balance', 'അടയ്ക്കാനുള്ള ഫീസ് ബാക്കി')}
+              subtitle={tr('Tap to view dues, receipts & payment statement', 'വിവരങ്ങളും രസീതുകളും കാണാൻ ക്ലിക്ക് ചെയ്യുക')}
+              statusBadge={<Tag variant="warning">₹{pendingFeeAmount.toLocaleString('en-IN')} Pending</Tag>}
+              onClick={onOpenWallet}
+            />
+          </Card>
+        )}
+
         {/* 2. POSTERS SLIDE (Clean Card Carousel right below Next up) */}
         <div className="space-y-2.5">
           <SectionHeader

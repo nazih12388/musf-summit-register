@@ -49,6 +49,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     markNotificationRead,
     payments = [],
     dues = [],
+    subscriptions = [],
     settings = {}
   } = useApp();
 
@@ -163,14 +164,28 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     );
   }, [students, currentUser]);
 
-  const hasPendingDue = useMemo(() => {
-    if (!student) return false;
-    return (dues || []).some(
-      (d) =>
-        (d.studentId === student.id || (student.cicNo && d.cicNo === student.cicNo)) &&
-        d.status === 'pending'
-    );
-  }, [dues, student]);
+  const studentTargetAmount = Number(settings?.studentSubscriptionTarget || settings?.annualSubscriptionAmount) || 1000;
+
+  const pendingFeeAmount = useMemo(() => {
+    if (!student) return 0;
+    const explicitDue = (dues || [])
+      .filter(
+        (d) =>
+          (d.studentId === student.id || (student.cicNo && d.cicNo === student.cicNo)) &&
+          d.status === 'pending'
+      )
+      .reduce((sum, d) => sum + (Number(d.amount) || 0), 0);
+    const paidSub = (subscriptions || [])
+      .filter((s) => {
+        if (!s || s.isDemo || s.id?.startsWith('demo') || ['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(s.id)) return false;
+        return s.studentId === student.id || (student.cicNo && String(s.studentCic || s.cicNo) === String(student.cicNo));
+      })
+      .reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+    const subPending = Math.max(0, studentTargetAmount - paidSub);
+    return explicitDue + subPending;
+  }, [dues, subscriptions, student, studentTargetAmount]);
+
+  const hasPendingDue = pendingFeeAmount > 0;
 
   const upcomingCount = useMemo(() => {
     return (wingPrograms || []).filter(
@@ -481,6 +496,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             isDark={isDark}
             setIsDark={setIsDark}
             onOpenActivityReport={() => handleNavigate('activity_report')}
+            onOpenWallet={() => handleNavigate('payments')}
+            pendingFeeAmount={pendingFeeAmount}
             onBack={() => handleNavigate('home')}
           />
         );
@@ -491,6 +508,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             student={student}
             payments={payments}
             dues={dues}
+            subscriptions={subscriptions}
+            studentTargetAmount={studentTargetAmount}
             wings={wings}
             academicYear={settings?.academicYear || '2026–2027'}
             onBack={() => handleNavigate('home')}
@@ -551,6 +570,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             onOpenNotifications={() => handleNavigate('notices')}
             onOpenWallet={() => handleNavigate('payments')}
             hasPendingDue={hasPendingDue}
+            pendingFeeAmount={pendingFeeAmount}
             registerForWingProgram={registerForWingProgram}
             cancelWingProgramRegistration={cancelWingProgramRegistration}
           />

@@ -59,7 +59,7 @@ export const AdminWingsScreen = ({
   const openWingDetail = (w) => {
     setSelectedWingId(w.id);
     setEditForm({ name: w.name || '', shortName: w.shortName || '', description: w.description || '' });
-    setDetailTab('members');
+    setDetailTab('programs');
   };
 
   const handleCreateWing = (e) => {
@@ -120,7 +120,7 @@ export const AdminWingsScreen = ({
           variant="inner"
           hasOverlap={false}
           title={selectedWing.name}
-          subtitle={`${wingMembers.length} members • ${wingProgs.length} programs`}
+          subtitle={`${wingProgs.length} programs • ${wingMeetings.length} minutes`}
           onBack={() => setSelectedWingId(null)}
         />
 
@@ -138,26 +138,6 @@ export const AdminWingsScreen = ({
               { id: 'settings', label: 'Settings' }
             ]}
           />
-
-          {detailTab === 'members' && (
-            <div className="space-y-4">
-              {(wingMembers.length > 0 ? wingMembers : students).length === 0 ? (
-                <EmptyState title="No students enrolled yet" />
-              ) : (
-                <Card noPadding divided>
-                  {(wingMembers.length > 0 ? wingMembers : students).map((m) => (
-                    <ListRow
-                      key={m.id}
-                      avatarName={m.name}
-                      title={toTitleCase(m.name)}
-                      subtitle={`CIC ${m.cicNo || '—'} • ${classesMap[m.classId]?.name || m.className || ''}`}
-                      showChevron={false}
-                    />
-                  ))}
-                </Card>
-              )}
-            </div>
-          )}
 
           {detailTab === 'programs' && (
             wingProgs.length === 0 ? (
@@ -445,7 +425,7 @@ export const AdminWingsScreen = ({
                   key={w.id || idx}
                   leading={<IconTile icon={Folder} tone={w.id === 'sports' ? 'amber' : 'teal'} />}
                   title={w.name}
-                  subtitle={`${memberCount} members • ${progCount} programs`}
+                  subtitle={`${progCount} programs`}
                   statusBadge={
                     reqCount > 0 ? (
                       <Tag variant="teal">{reqCount} requests</Tag>

@@ -428,31 +428,43 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   }, [cleanAccountBook]);
 
   const classBreakdownList = useMemo(() => {
-    return (availableClassesList || []).map(cls => {
-      const clsStudents = (students || []).filter(s => {
-        const cName = getStudentClassName(s);
-        return s.classId === cls.id || s.className === cls.name || cName === cls.name;
-      });
-      const count = clsStudents.length;
-      const target = count * studentTargetAmount;
-      let collected = 0;
-      let pendingCount = 0;
-      clsStudents.forEach(s => {
-        const paid = studentSubSummaryMap[s.id]?.totalPaid || 0;
-        collected += paid;
-        if (paid < studentTargetAmount) pendingCount++;
-      });
-      const pending = Math.max(0, target - collected);
-      return {
-        id: cls.id,
-        name: cls.name,
-        count,
-        target,
-        collected,
-        pending,
-        pendingCount
-      };
-    }).filter(c => c.count > 0);
+    const seenNames = new Set();
+    const uniqueClasses = [];
+    (availableClassesList || []).forEach(cls => {
+      const normName = String(cls?.name || cls?.id || '').trim().toLowerCase();
+      if (!normName || seenNames.has(normName)) return;
+      seenNames.add(normName);
+      uniqueClasses.push(cls);
+    });
+
+    return uniqueClasses
+      .map(cls => {
+        const clsStudents = (students || []).filter(s => {
+          const cName = getStudentClassName(s);
+          return s.classId === cls.id || s.className === cls.name || cName === cls.name;
+        });
+        const count = clsStudents.length;
+        const target = count * studentTargetAmount;
+        let collected = 0;
+        let pendingCount = 0;
+        clsStudents.forEach(s => {
+          const paid = studentSubSummaryMap[s.id]?.totalPaid || 0;
+          collected += paid;
+          if (paid < studentTargetAmount) pendingCount++;
+        });
+        const pending = Math.max(0, target - collected);
+        return {
+          id: cls.id,
+          name: cls.name,
+          count,
+          target,
+          collected,
+          pending,
+          pendingCount
+        };
+      })
+      .filter(c => c.count > 0)
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), undefined, { numeric: true }));
   }, [availableClassesList, students, studentSubSummaryMap, getStudentClassName, studentTargetAmount]);
 
   // Students list for roster table
