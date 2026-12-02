@@ -50,6 +50,46 @@ export const AdminPeopleScreen = ({
     return Array.from(map.values()).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
   }, [positions]);
 
+  const [customDesignations, setCustomDesignations] = useState(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem('musf_custom_designations') || '[]');
+      return Array.isArray(saved) ? saved : [];
+    } catch {
+      return [];
+    }
+  });
+  const [newDesignationInput, setNewDesignationInput] = useState('');
+  const [showAddDesignation, setShowAddDesignation] = useState(false);
+
+  const availableDesignations = useMemo(() => {
+    const set = new Set(['Treasurer', 'Chairman', 'Wing Convenor', 'Assistant Convenor', ...customDesignations]);
+    (unionOfficials || []).forEach((o) => {
+      if (o?.designation && o.designation !== 'Union Official') set.add(o.designation);
+    });
+    return Array.from(set);
+  }, [customDesignations, unionOfficials]);
+
+  const handleAddCustomDesignation = () => {
+    const val = newDesignationInput.trim();
+    if (!val) return;
+    const next = Array.from(new Set([...customDesignations, val]));
+    setCustomDesignations(next);
+    try {
+      localStorage.setItem('musf_custom_designations', JSON.stringify(next));
+    } catch {}
+    const lower = val.toLowerCase();
+    const inferredPos = lower.includes('treasurer')
+      ? 'treasurer'
+      : lower.includes('assist') || lower.includes('joint')
+      ? 'assistant_convenor'
+      : lower.includes('conven') || lower.includes('wing') || lower.includes('leader')
+      ? 'wing_convenor'
+      : 'executive';
+    setAppointForm((prev) => ({ ...prev, positionId: inferredPos, designation: val }));
+    setNewDesignationInput('');
+    setShowAddDesignation(false);
+  };
+
   const [studentSheetOpen, setStudentSheetOpen] = useState(initialOpenSheet === 'student');
   const [editingStudent, setEditingStudent] = useState(null);
   const [studentForm, setStudentForm] = useState({
