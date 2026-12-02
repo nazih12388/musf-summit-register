@@ -43,7 +43,7 @@ export const AdminWingsScreen = ({
 }) => {
   const { tr } = useLanguage();
   const [selectedWingId, setSelectedWingId] = useState(null);
-  const [detailTab, setDetailTab] = useState('members'); // members | programs | results | settings | requests
+  const [detailTab, setDetailTab] = useState('programs'); // programs | minutes | posters | results | settings
   const [isAddOpen, setIsAddOpen] = useState(initialOpenAdd);
   const [addForm, setAddForm] = useState({ name: '', shortName: '', code: '', description: '' });
 
@@ -130,7 +130,6 @@ export const AdminWingsScreen = ({
             value={detailTab}
             onChange={setDetailTab}
             options={[
-              { id: 'members', label: 'Members', count: wingMembers.length },
               { id: 'programs', label: 'Programs', count: wingProgs.length },
               ...(isFineArtsWing(selectedWing) ? [{ id: 'summit', label: 'Fine Arts Summit' }] : []),
               { id: 'minutes', label: 'Minutes', count: wingMeetings.length },
