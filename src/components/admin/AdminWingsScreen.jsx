@@ -159,21 +159,6 @@ export const AdminWingsScreen = ({
               )}
             </div>
           )}
-                      action={
-                        <button
-                          type="button"
-                          onClick={() => onRemoveWingMember?.(selectedWing.id, m.id, actorName)}
-                          className="p-2 rounded-[8px] text-[#DC2626] cursor-pointer"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      }
-                    />
-                  ))}
-                </Card>
-              )}
-            </div>
-          )}
 
           {detailTab === 'programs' && (
             wingProgs.length === 0 ? (
