@@ -2463,7 +2463,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                                   <button
                                     type="button"
                                     disabled={!isTreasurer}
-                                    onClick={() => handleQuickCollect(st, bal, 'Full Year 2026–2027', 'Cash')}
+                                    onClick={() => {
+                                      const input = window.prompt(`Enter amount to collect from ${st.name} (Pending: ₹${bal}):`, String(bal));
+                                      if (input === null) return;
+                                      const amt = Number(input);
+                                      if (!amt || amt <= 0) return;
+                                      handleQuickCollect(st, amt, amt < bal ? 'Partial Payment 2026–2027' : 'Full Year 2026–2027', 'Cash');
+                                    }}
                                     className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] transition shadow-2xs flex items-center justify-center gap-1 mx-auto cursor-pointer disabled:opacity-50"
                                     title={`Collect ₹${bal} for ${st.name}`}
                                   >
@@ -3205,7 +3211,13 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
                           {bal > 0 ? (
                             <button
                               type="button"
-                              onClick={() => handleQuickCollect(st, bal, 'Full Year 2026–2027', 'Cash')}
+                              onClick={() => {
+                                const input = window.prompt(`Enter amount to collect from ${st.name} (Pending: ₹${bal}):`, String(bal));
+                                if (input === null) return;
+                                const amt = Number(input);
+                                if (!amt || amt <= 0) return;
+                                handleQuickCollect(st, amt, amt < bal ? 'Partial Payment 2026–2027' : 'Full Year 2026–2027', 'Cash');
+                              }}
                               className="px-2 py-1 rounded-lg bg-emerald-600 text-white font-bold text-[10px] hover:bg-emerald-500 transition cursor-pointer"
                             >
                               Collect ₹{bal}
