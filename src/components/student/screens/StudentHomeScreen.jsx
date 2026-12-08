@@ -417,7 +417,6 @@ export const StudentHomeScreen = ({
               iconTone="amber"
               title={tr('Pending Union Fee Balance', 'അടയ്ക്കാനുള്ള ഫീസ് ബാക്കി')}
               subtitle={tr('Tap to view dues, receipts & payment statement', 'വിവരങ്ങളും രസീതുകളും കാണാൻ ക്ലിക്ക് ചെയ്യുക')}
-              statusBadge={<Tag variant="warning">₹{pendingFeeAmount.toLocaleString('en-IN')} Pending</Tag>}
               onClick={onOpenWallet}
             />
           </Card>

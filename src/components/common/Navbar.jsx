@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
+import { isNotificationForUser } from '../../utils/notifications';
 import { CloudUsageModal } from '../admin/CloudUsageModal';
 import { Instagram } from './InstagramIcon';
 import {
@@ -78,17 +79,7 @@ export const Navbar = ({
   const { reduceMotion, toggleReduceMotion } = useReducedMotionPreference();
 
   // Filter notifications for current user (or general/all)
-  const myNotifications = notifications.filter(n => {
-    return !n.userId ||
-      n.userId === 'all' ||
-      n.userId === currentUser?.id ||
-      n.userId === currentUser?.studentId ||
-      n.userId === currentUser?.username ||
-      n.userId === currentUser?.role ||
-      (n.userId === 'students' && currentUser?.role === 'student') ||
-      (n.userId === 'leaders' && currentUser?.role === 'leader') ||
-      currentUser?.role === 'admin';
-  });
+  const myNotifications = notifications.filter(n => isNotificationForUser(n, currentUser));
 
   const isNotifUnread = (n) => {
     const readBy = Array.isArray(n.readBy) ? n.readBy : [];
@@ -263,19 +254,24 @@ export const Navbar = ({
             </div>
 
             {/* Dual Role Switcher Quick Pill (Visible to Students who hold Union Positions) */}
+            {/* Multi-Role Switcher Pill (Student / Team Leader / Office Bearer) */}
             {currentUser?.availableRoles?.length > 1 && (
-              <button
-                type="button"
-                onClick={() => switchRole(currentUser.role === 'student' ? (currentUser.unionRole || 'convener') : 'student')}
-                className="px-2.5 sm:px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-600/70 bg-gradient-to-r from-amber-500/10 via-teal-500/10 to-indigo-500/10 hover:from-amber-500/20 hover:to-teal-500/20 text-slate-800 dark:text-slate-100 text-xs font-bold flex items-center gap-1.5 transition active:scale-95 shadow-2xs cursor-pointer"
-                title={currentUser.role === 'student' ? 'Switch to your Union Console' : 'Switch to your Student Portal'}
-              >
-                <ArrowRightLeft className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                <span className="hidden sm:inline text-slate-500 dark:text-slate-400 font-medium">View:</span>
-                <span className="font-extrabold text-[#0E7C86] dark:text-teal-300 truncate max-w-[110px]">
-                  {currentUser.role === 'student' ? (currentUser.unionOfficial?.designation?.split(' ')[0] || 'Union') : 'Student'}
-                </span>
-              </button>
+              <div className="hidden sm:flex items-center gap-1 p-0.5 rounded-xl border border-amber-300 dark:border-amber-600/70 bg-amber-50/70 dark:bg-amber-950/20">
+                {currentUser.availableRoles.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => switchRole(r)}
+                    className={`px-2.5 py-1 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      currentUser.role === r
+                        ? 'bg-[#0E7C86] text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-300 hover:bg-white/70 dark:hover:bg-white/10'
+                    }`}
+                  >
+                    {r === 'student' ? 'Student' : r === 'leader' ? 'Team Leader' : r === 'executive' ? 'Executive' : 'Office Bearer'}
+                  </button>
+                ))}
+              </div>
             )}
 
             {/* User Profile Pill & Dropdown */}
@@ -314,25 +310,34 @@ export const Navbar = ({
                       <div className="text-xs text-slate-500 capitalize">{currentUser.designation || currentUser.role || 'Member'}</div>
                     </div>
 
-                    {/* Dual Role Switcher Option in Dropdown */}
+                    {/* Multi-Role Switcher Option in Dropdown */}
                     {currentUser?.availableRoles?.length > 1 && (
-                      <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-amber-50/50 dark:bg-amber-950/20">
+                      <div className="p-2 border-b border-slate-100 dark:border-slate-800 bg-amber-50/50 dark:bg-amber-950/20 space-y-1">
                         <div className="text-[10px] uppercase font-bold text-amber-700 dark:text-amber-400 mb-1 px-1 flex items-center justify-between">
-                          <span>Role Switch</span>
+                          <span>Switch Dashboard</span>
                           <Crown className="w-3 h-3 text-amber-500" />
                         </div>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setUserDropdownOpen(false);
-                            switchRole(currentUser.role === 'student' ? (currentUser.unionRole || 'convener') : 'student');
-                          }}
-                          className="w-full py-1.5 px-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-[#0E7C86] hover:from-amber-600 hover:to-[#0F2A4A] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs transition active:scale-95 cursor-pointer"
-                        >
-                          <ArrowRightLeft className="w-3.5 h-3.5 text-amber-200" />
-                          <span>Switch to {currentUser.role === 'student' ? 'Union Role' : 'Student View'}</span>
-                        </button>
+                        {currentUser.availableRoles.map((r) => (
+                          <button
+                            key={r}
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setUserDropdownOpen(false);
+                              switchRole(r);
+                            }}
+                            className={`w-full py-1.5 px-2.5 rounded-xl font-bold text-xs flex items-center justify-between transition cursor-pointer ${
+                              currentUser.role === r
+                                ? 'bg-[#0E7C86] text-white shadow-xs'
+                                : 'bg-white/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-teal-50 dark:hover:bg-teal-950/40'
+                            }`}
+                          >
+                            <span>
+                              {r === 'student' ? 'Student Dashboard' : r === 'leader' ? 'Team Leader Dashboard' : r === 'executive' ? 'Executive Dashboard' : 'Office Bearer Dashboard'}
+                            </span>
+                            {currentUser.role === r && <CheckCircle2 className="w-3.5 h-3.5" />}
+                          </button>
+                        ))}
                       </div>
                     )}
 

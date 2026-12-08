@@ -1,7 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
-import { generateCertificatePDF, bulkGenerateCertificatesPDF } from '../../utils/certificate';
+import {
+  generateCertificatePDF,
+  bulkGenerateCertificatesPDF,
+  downloadCertificatePNG,
+  resolveCertificateTemplate
+} from '../../utils/certificate';
+import { CertificateTemplateEditorSheet } from '../wing/CertificateTemplateEditorSheet';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import {
@@ -23,7 +29,8 @@ import {
   Layers,
   Clock,
   Shield,
-  Users
+  Users,
+  Image as ImageIcon
 } from 'lucide-react';
 
 export const CertificatesManager = () => {
@@ -42,6 +49,8 @@ export const CertificatesManager = () => {
     togglePublishCertificate,
     publishAllMonthCertificates,
     autoAllocateTopPerformerCertificates,
+    updateWing,
+    updateTeam,
     formatMonthLabel
   } = useApp();
   const { currentUser } = useAuth();
@@ -69,6 +78,8 @@ export const CertificatesManager = () => {
   const [isAllocateOpen, setIsAllocateOpen] = useState(false);
   const [editingCert, setEditingCert] = useState(null);
   const [deletingCertId, setDeletingCertId] = useState(null);
+  const [templateTarget, setTemplateTarget] = useState(null);
+  const [selectedTemplateKey, setSelectedTemplateKey] = useState('');
 
   // Allocate / Edit Form State
   const [formRecipientType, setFormRecipientType] = useState('student'); // 'student' or 'official'
@@ -242,6 +253,9 @@ export const CertificatesManager = () => {
     }
 
     const mLabel = formatMonthLabel(formMonth);
+    const linkedWing = wings.find((w) => w.id === teamId) || null;
+    const linkedTeam = teams.find((t) => t.id === teamId) || null;
+    const resolvedTemplate = editingCert?.template || resolveCertificateTemplate(null, linkedWing, linkedTeam);
 
     const payload = {
       month: formMonth,
@@ -263,7 +277,8 @@ export const CertificatesManager = () => {
       attendancePercentage: isOfficial ? 100 : (Number(formAttendancePct) || 0),
       grade: formGrade,
       issueDate: formIssueDate,
-      isPublished: formIsPublished
+      isPublished: formIsPublished,
+      ...(resolvedTemplate ? { template: resolvedTemplate } : {})
     };
 
     if (editingCert) {
@@ -275,6 +290,36 @@ export const CertificatesManager = () => {
       triggerToast(`Allocated new certificate to ${studentName}`);
       setIsAllocateOpen(false);
     }
+  };
+
+  const templateOptions = useMemo(() => {
+    const wingOpts = (wings || []).map((w) => ({
+      key: `wing:${w.id}`,
+      kind: 'wing',
+      label: `Wing: ${w.name}`,
+      targetObj: w
+    }));
+    const teamOpts = (teams || []).map((t) => ({
+      key: `team:${t.id}`,
+      kind: 'team',
+      label: `Team: ${t.name}`,
+      targetObj: t
+    }));
+    return [...wingOpts, ...teamOpts];
+  }, [wings, teams]);
+
+  const activeTemplateOption =
+    templateOptions.find((o) => o.key === selectedTemplateKey) || templateOptions[0] || null;
+
+  const resolveCertWithTemplate = (cert) => {
+    const wObj = cert.wingId
+      ? wings.find((w) => w.id === cert.wingId)
+      : wings.find((w) => w.id === cert.teamId) || null;
+    const tObj = cert.teamId ? teams.find((t) => t.id === cert.teamId) : null;
+    return {
+      ...cert,
+      template: cert.template || resolveCertificateTemplate(null, wObj, tObj)
+    };
   };
 
   return (
@@ -304,7 +349,7 @@ export const CertificatesManager = () => {
           </button>
           <button
             type="button"
-            onClick={() => bulkGenerateCertificatesPDF(filteredCertificates)}
+            onClick={() => bulkGenerateCertificatesPDF(filteredCertificates.map(resolveCertWithTemplate))}
             disabled={filteredCertificates.length === 0}
             className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-900 font-bold text-xs flex items-center justify-center gap-1.5 transition shadow-xs disabled:opacity-50 active:scale-98"
           >
@@ -345,6 +390,32 @@ export const CertificatesManager = () => {
 
         {/* Action Buttons for Selected Month */}
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full md:w-auto">
+          {templateOptions.length > 0 && (
+            <div className="flex items-center gap-1.5 w-full sm:w-auto">
+              <select
+                value={activeTemplateOption?.key || ''}
+                onChange={(e) => setSelectedTemplateKey(e.target.value)}
+                className="min-h-[44px] py-2 px-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-[#0F2A4A] dark:text-white flex-1 sm:flex-initial"
+                aria-label="Select Team or Wing for PNG template"
+              >
+                {templateOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}{opt.targetObj?.certificateTemplate?.backgroundDataUrl ? ' ✓' : ''}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => activeTemplateOption && setTemplateTarget(activeTemplateOption)}
+                className="min-h-[44px] py-2 px-3 rounded-xl border border-[#0E7C86]/40 bg-teal-50 dark:bg-teal-950/40 hover:bg-teal-100 dark:hover:bg-teal-900/50 text-[#0E7C86] dark:text-teal-300 text-xs font-bold flex items-center justify-center gap-1.5 transition shrink-0"
+                title="Upload custom PNG template & position dynamic fields"
+              >
+                <ImageIcon className="w-4 h-4" />
+                <span>PNG Template</span>
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleAutoAllocate}
@@ -583,12 +654,21 @@ export const CertificatesManager = () => {
                     </button>
 
                     <button
-                      onClick={() => generateCertificatePDF(cert)}
+                      onClick={() => generateCertificatePDF(resolveCertWithTemplate(cert))}
                       className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-900 text-xs font-bold flex items-center gap-1 transition shadow-xs"
                       title="Download Official PDF Certificate"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>PDF</span>
+                    </button>
+
+                    <button
+                      onClick={() => downloadCertificatePNG(resolveCertWithTemplate(cert))}
+                      className="px-2.5 py-1 rounded-lg bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold flex items-center gap-1 transition shadow-xs"
+                      title="Download High-Res PNG Certificate"
+                    >
+                      <ImageIcon className="w-3.5 h-3.5" />
+                      <span>PNG</span>
                     </button>
                   </div>
                 </div>
@@ -865,6 +945,33 @@ export const CertificatesManager = () => {
         message="Are you sure you want to permanently delete this certificate? It will be removed immediately from the system and student portal."
         confirmLabel="Delete Permanently"
         isDestructive={true}
+      />
+
+      {/* Team / Wing PNG Certificate Template Editor */}
+      <CertificateTemplateEditorSheet
+        key={templateTarget ? templateTarget.key : 'closed'}
+        isOpen={Boolean(templateTarget)}
+        onClose={() => setTemplateTarget(null)}
+        title={
+          templateTarget?.kind === 'team'
+            ? `Team Template • ${templateTarget.targetObj?.name}`
+            : `Wing Template • ${templateTarget?.targetObj?.name || ''}`
+        }
+        subtitle="Upload custom PNG/JPG certificate & position dynamic student fields (saved in Firestore)"
+        wingName={templateTarget?.targetObj?.name || 'Union Wing'}
+        programTitle="Annual Merit & Achievement"
+        initialTemplate={templateTarget?.targetObj?.certificateTemplate || null}
+        onSave={(tpl) => {
+          if (!templateTarget?.targetObj?.id) return;
+          const actor = currentUser?.username || 'admin';
+          if (templateTarget.kind === 'team') {
+            updateTeam?.(templateTarget.targetObj.id, { certificateTemplate: tpl }, actor);
+          } else {
+            updateWing?.(templateTarget.targetObj.id, { certificateTemplate: tpl }, actor);
+          }
+          triggerToast(`Saved PNG template for ${templateTarget.targetObj.name}`);
+          setTemplateTarget(null);
+        }}
       />
     </div>
   );

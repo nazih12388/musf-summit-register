@@ -1,0 +1,461 @@
+import { printHtmlDocument } from './printHelper';
+import { getSectionDisplayName, resolveClassSectionId } from './classSection';
+
+function esc(val) {
+  return String(val ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function resolveParticipantDetails(prog, teamId, entries, students, classesMap, sections) {
+  const progEntries = (entries || []).filter(
+    (e) => e.programId === prog.id && (!teamId || e.teamId === teamId)
+  );
+  if (progEntries.length === 0) {
+    return { namesHtml: '<span style="color:#94a3b8;font-style:italic;">Not nominated yet</span>', classSectionHtml: '—' };
+  }
+
+  const nameLines = [];
+  const classLines = [];
+
+  progEntries.forEach((entry) => {
+    if (Array.isArray(entry.memberIds) && entry.memberIds.length > 0) {
+      const members = entry.memberIds
+        .map((mid) => (students || []).find((s) => s.id === mid))
+        .filter(Boolean);
+      const label = entry.groupName
+        ? `<strong>${esc(entry.groupName)}</strong> (${members.map((m) => esc(m.name)).join(', ')})`
+        : members.map((m) => esc(m.name)).join(', ');
+      nameLines.push(label || esc(entry.studentName || 'Group'));
+      const clsSet = Array.from(
+        new Set(
+          members.map((m) => {
+            const clsName = classesMap?.[m.classId]?.name || m.className || 'Class';
+            const secId = m.sectionId || resolveClassSectionId(classesMap?.[m.classId]);
+            return `${clsName} (${getSectionDisplayName(secId, sections)})`;
+          })
+        )
+      );
+      classLines.push(clsSet.map(esc).join(', ') || '—');
+    } else {
+      const st = (students || []).find((s) => s.id === entry.studentId);
+      const stName = st?.name || entry.studentName || entry.participantName || 'Student';
+      const cic = st?.cicNo ? ` <span style="color:#64748b;font-size:9pt;">(CIC ${esc(st.cicNo)})</span>` : '';
+      nameLines.push(`${esc(stName)}${cic}`);
+      const clsName = classesMap?.[st?.classId]?.name || st?.className || entry.className || 'Class';
+      const secId = st?.sectionId || resolveClassSectionId(classesMap?.[st?.classId]);
+      classLines.push(`${esc(clsName)} • ${esc(getSectionDisplayName(secId, sections))}`);
+    }
+  });
+
+  return {
+    namesHtml: nameLines.join('<br/>'),
+    classSectionHtml: classLines.join('<br/>')
+  };
+}
+
+const COMMON_PRINT_STYLES = `
+  .pl-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    border-bottom: 2px solid #0F2A4A;
+    padding-bottom: 10px;
+    margin-bottom: 14px;
+  }
+  .pl-title { font-size: 16pt; font-weight: 800; color: #0F2A4A; margin: 0; }
+  .pl-sub { font-size: 9.5pt; color: #475569; margin: 3px 0 0 0; }
+  .pl-meta { text-align: right; font-size: 9pt; color: #475569; }
+  .pl-summary {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    background: #F8FAFC;
+    border: 1px solid #CBD5E1;
+    border-radius: 6px;
+    padding: 8px 12px;
+    margin-bottom: 14px;
+    font-size: 9.5pt;
+  }
+  .pl-section-heading {
+    font-size: 11.5pt;
+    font-weight: 700;
+    color: #0E7C86;
+    margin: 14px 0 6px 0;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #CBD5E1;
+  }
+  .pl-table th {
+    background: #0F2A4A !important;
+    color: #ffffff !important;
+    font-size: 8.5pt;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    padding: 7px 8px;
+    text-align: left;
+    border: 1px solid #0F2A4A;
+  }
+  .pl-table td {
+    padding: 6px 8px;
+    font-size: 9.5pt;
+    border: 1px solid #CBD5E1;
+    vertical-align: top;
+  }
+  .pl-table tr:nth-child(even) td { background: #F8FAFC; }
+  .pl-badge {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 8pt;
+    font-weight: 700;
+    background: #E0F2F1;
+    color: #0E7C86;
+  }
+`;
+
+/**
+ * Generates and prints a clean A4 Program List for a Team Leader.
+ */
+export function printTeamLeaderProgramList({
+  team,
+  leaderName,
+  summit = null,
+  programs = [],
+  teamSchedules = [],
+  entries = [],
+  students = [],
+  classesMap = {},
+  sections = [],
+  summits = []
+}) {
+  const teamId = team?.id;
+  const defaultSummitId = summits?.[0]?.id || summit?.id || 'summit1';
+  const assignedPrograms = (programs || []).filter((p) => {
+    if (summit?.id && (p.summitId || defaultSummitId) !== summit.id) return false;
+    const alloc = p.teamAllocations?.[teamId];
+    return alloc ? alloc.assigned !== false : true;
+  });
+
+  const summitsMap = Object.fromEntries((summits || []).map((s) => [s.id, s]));
+  const printedDate = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+
+  const rowsHtml = assignedPrograms
+    .map((prog, idx) => {
+      const { namesHtml, classSectionHtml } = resolveParticipantDetails(
+        prog,
+        teamId,
+        entries,
+        students,
+        classesMap,
+        sections
+      );
+      const summit = summitsMap[prog.summitId];
+      const stage = prog.stage || prog.venue || 'Main Stage';
+      const schedule = [prog.date || summit?.date, prog.time].filter(Boolean).join(' • ') || 'TBD';
+      const status = prog.status === 'completed' || prog.resultsPublished ? 'Completed' : prog.registrationLocked ? 'Locked' : 'Scheduled';
+      const secLabel = prog.sectionId === 'both' ? 'All Sections' : getSectionDisplayName(prog.sectionId, sections);
+
+      return `
+        <tr class="print-no-break">
+          <td style="width:32px;text-align:center;">${idx + 1}</td>
+          <td>
+            <strong>${esc(prog.name)}</strong><br/>
+            <span style="font-size:8.5pt;color:#64748b;">${esc(secLabel)} • ${esc(prog.type || 'individual')}</span>
+          </td>
+          <td>${namesHtml}</td>
+          <td>${classSectionHtml}</td>
+          <td>
+            <div><strong>${esc(stage)}</strong></div>
+            <div style="font-size:8.5pt;color:#475569;">${esc(schedule)}</div>
+            <span class="pl-badge">${esc(status)}</span>
+          </td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const scheduleSectionHtml =
+    teamSchedules.length > 0
+      ? `
+        <div class="pl-section-heading">Team Practice &amp; Internal Schedule (${teamSchedules.length})</div>
+        <table class="pl-table">
+          <thead>
+            <tr>
+              <th style="width:32px;text-align:center;">#</th>
+              <th>Session / Event</th>
+              <th>Type</th>
+              <th>Date &amp; Time</th>
+              <th>Venue</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${teamSchedules
+              .map(
+                (s, i) => `
+              <tr class="print-no-break">
+                <td style="text-align:center;">${i + 1}</td>
+                <td><strong>${esc(s.title)}</strong>${s.description ? `<br/><span style="font-size:8.5pt;color:#64748b;">${esc(s.description)}</span>` : ''}</td>
+                <td>${esc(s.type || 'Session')}</td>
+                <td>${esc([s.date, s.time].filter(Boolean).join(' • ') || 'TBD')}</td>
+                <td>${esc(s.venue || '—')}</td>
+              </tr>`
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `
+      : '';
+
+  const summitTitlePrefix = summit?.name ? `${esc(summit.name)} — ` : '';
+  const contentHtml = `
+    <div class="pl-header">
+      <div>
+        <h1 class="pl-title">MUSF Union • ${summitTitlePrefix}Team Program List</h1>
+        <p class="pl-sub">Majlis Umariyya Students Federation • Official House Allocation Sheet</p>
+      </div>
+      <div class="pl-meta">
+        <div><strong>Printed:</strong> ${esc(printedDate)}</div>
+        ${summit?.name ? `<div><strong>Summit:</strong> ${esc(summit.name)}</div>` : ''}
+        <div><strong>Team:</strong> ${esc(team?.name || 'House Team')}</div>
+      </div>
+    </div>
+
+    <div class="pl-summary">
+      ${summit?.name ? `<div><strong>Summit:</strong> ${esc(summit.name)}</div>` : ''}
+      <div><strong>Team Name:</strong> ${esc(team?.name || 'House Team')}</div>
+      <div><strong>Team Leader:</strong> ${esc(leaderName || 'Team Leader')}</div>
+      <div><strong>Assigned Programs:</strong> ${assignedPrograms.length}</div>
+    </div>
+
+    <table class="pl-table">
+      <thead>
+        <tr>
+          <th style="width:32px;text-align:center;">#</th>
+          <th>Program Name</th>
+          <th>Assigned Participants / Students</th>
+          <th>Class &amp; Section</th>
+          <th>Stage / Schedule / Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No programs assigned to this team yet.</td></tr>'}
+      </tbody>
+    </table>
+    ${scheduleSectionHtml}
+  `;
+
+  return printHtmlDocument({
+    title: `${summit?.name ? `${summit.name} - ` : ''}${team?.name || 'Team'} - Program List`,
+    contentHtml,
+    styles: COMMON_PRINT_STYLES,
+    orientation: 'portrait'
+  });
+}
+
+/**
+ * Generates and prints a clean A4 Program List for Fine Arts Members / Convenors / Executives.
+ * Supports filterMode: 'all' | 'team' | 'section'
+ */
+export function printFineArtsProgramList({
+  title = 'MUSF Union • Fine Arts Program List',
+  subtitle = 'Majlis Umariyya Students Federation • Official Program & Participant Schedule',
+  summit = null,
+  programs = [],
+  entries = [],
+  students = [],
+  teams = [],
+  classesMap = {},
+  sections = [],
+  summits = [],
+  filterMode = 'all',
+  filterValue = 'all'
+}) {
+  const defaultSummitId = summits?.[0]?.id || summit?.id || 'summit1';
+  const scopedPrograms = summit?.id
+    ? (programs || []).filter((p) => (p.summitId || defaultSummitId) === summit.id)
+    : (programs || []);
+  const summitsMap = Object.fromEntries((summits || []).map((s) => [s.id, s]));
+  const printedDate = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+
+  const renderProgramRow = (prog, idx, targetTeamId = null) => {
+    const summit = summitsMap[prog.summitId];
+    const stage = prog.stage || prog.venue || 'Main Stage';
+    const schedule = [prog.date || summit?.date, prog.time].filter(Boolean).join(' • ') || 'TBD';
+    const status = prog.status === 'completed' || prog.resultsPublished ? 'Completed' : prog.registrationLocked ? 'Locked' : 'Open';
+    const secLabel = prog.sectionId === 'both' ? 'All Sections' : getSectionDisplayName(prog.sectionId, sections);
+
+    let participantsCell = '';
+    let classCell = '';
+
+    if (targetTeamId) {
+      const { namesHtml, classSectionHtml } = resolveParticipantDetails(
+        prog,
+        targetTeamId,
+        entries,
+        students,
+        classesMap,
+        sections
+      );
+      participantsCell = namesHtml;
+      classCell = classSectionHtml;
+    } else {
+      const teamParts = (teams || [])
+        .filter((t) => prog.teamAllocations?.[t.id]?.assigned !== false)
+        .map((t) => {
+          const { namesHtml } = resolveParticipantDetails(prog, t.id, entries, students, classesMap, sections);
+          return `<div><strong>${esc(t.name)}:</strong> ${namesHtml}</div>`;
+        });
+      participantsCell = teamParts.join('<hr style="border:none;border-top:1px dashed #E2E8F0;margin:3px 0;"/>') || '—';
+      const { classSectionHtml } = resolveParticipantDetails(prog, null, entries, students, classesMap, sections);
+      classCell = classSectionHtml;
+    }
+
+    return `
+      <tr class="print-no-break">
+        <td style="width:32px;text-align:center;">${idx + 1}</td>
+        <td>
+          <strong>${esc(prog.name || prog.title)}</strong><br/>
+          <span style="font-size:8.5pt;color:#64748b;">${esc(secLabel)} • ${esc(prog.type || 'individual')}</span>
+        </td>
+        <td>${participantsCell}</td>
+        <td>${classCell}</td>
+        <td>
+          <div><strong>${esc(stage)}</strong></div>
+          <div style="font-size:8.5pt;color:#475569;">${esc(schedule)}</div>
+          <span class="pl-badge">${esc(status)}</span>
+        </td>
+      </tr>
+    `;
+  };
+
+  let bodyHtml = '';
+
+  if (filterMode === 'team') {
+    const targetTeams =
+      filterValue && filterValue !== 'all'
+        ? (teams || []).filter((t) => t.id === filterValue)
+        : teams || [];
+
+    bodyHtml = targetTeams
+      .map((t) => {
+        const teamProgs = scopedPrograms.filter(
+          (p) => p.teamAllocations?.[t.id]?.assigned !== false
+        );
+        return `
+          <div class="pl-section-heading">${esc(t.name)} (${teamProgs.length} Programs)</div>
+          <table class="pl-table">
+            <thead>
+              <tr>
+                <th style="width:32px;text-align:center;">#</th>
+                <th>Program Name</th>
+                <th>Assigned Participants</th>
+                <th>Class &amp; Section</th>
+                <th>Stage / Schedule / Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${teamProgs.map((p, i) => renderProgramRow(p, i, t.id)).join('') || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No programs assigned.</td></tr>'}
+            </tbody>
+          </table>
+        `;
+      })
+      .join('');
+  } else if (filterMode === 'section') {
+    const filteredProgs =
+      filterValue && filterValue !== 'all'
+        ? scopedPrograms.filter((p) => p.sectionId === filterValue || p.sectionId === 'both')
+        : scopedPrograms;
+
+    const groups = ['thamheediyya', 'aliya', 'both'];
+    const targetGroups =
+      filterValue && filterValue !== 'all' ? [filterValue] : groups;
+
+    bodyHtml = targetGroups
+      .map((secId) => {
+        const secProgs = filteredProgs.filter((p) => (p.sectionId || 'thamheediyya') === secId);
+        if (secProgs.length === 0) return '';
+        const secTitle = secId === 'both' ? 'All Sections / Combined' : getSectionDisplayName(secId, sections);
+        return `
+          <div class="pl-section-heading">${esc(secTitle)} (${secProgs.length} Programs)</div>
+          <table class="pl-table">
+            <thead>
+              <tr>
+                <th style="width:32px;text-align:center;">#</th>
+                <th>Program Name</th>
+                <th>Assigned Participants (By Team)</th>
+                <th>Class &amp; Section</th>
+                <th>Stage / Schedule / Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${secProgs.map((p, i) => renderProgramRow(p, i, null)).join('')}
+            </tbody>
+          </table>
+        `;
+      })
+      .join('');
+  } else {
+    bodyHtml = `
+      <table class="pl-table">
+        <thead>
+          <tr>
+            <th style="width:32px;text-align:center;">#</th>
+            <th>Program Name</th>
+            <th>Assigned Participants (By Team)</th>
+            <th>Class &amp; Section</th>
+            <th>Stage / Schedule / Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${scopedPrograms.map((p, i) => renderProgramRow(p, i, null)).join('') || '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No programs found.</td></tr>'}
+        </tbody>
+      </table>
+    `;
+  }
+
+  const filterDesc =
+    filterMode === 'team'
+      ? `By Team${filterValue !== 'all' ? `: ${(teams || []).find((t) => t.id === filterValue)?.name || filterValue}` : ' (All Teams)'}`
+      : filterMode === 'section'
+        ? `By Section${filterValue !== 'all' ? `: ${getSectionDisplayName(filterValue, sections)}` : ' (All Sections)'}`
+        : 'All Programs';
+
+  const contentHtml = `
+    <div class="pl-header">
+      <div>
+        <h1 class="pl-title">${esc(title)}</h1>
+        <p class="pl-sub">${esc(subtitle)}</p>
+      </div>
+      <div class="pl-meta">
+        <div><strong>Date:</strong> ${esc(printedDate)}</div>
+        <div><strong>Filter:</strong> ${esc(filterDesc)}</div>
+      </div>
+    </div>
+
+    <div class="pl-summary">
+      ${summit?.name ? `<div><strong>Summit:</strong> ${esc(summit.name)}</div>` : ''}
+      <div><strong>Total Programs:</strong> ${scopedPrograms.length}</div>
+      <div><strong>Teams:</strong> ${(teams || []).length}</div>
+      <div><strong>Total Entries:</strong> ${(entries || []).length}</div>
+    </div>
+
+    ${bodyHtml}
+  `;
+
+  return printHtmlDocument({
+    title: 'MUSF Fine Arts Program List',
+    contentHtml,
+    styles: COMMON_PRINT_STYLES,
+    orientation: 'portrait'
+  });
+}

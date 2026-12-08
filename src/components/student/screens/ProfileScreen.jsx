@@ -198,18 +198,34 @@ export const ProfileScreen = ({
           </Card>
         </div>
 
-        {/* 4. Role Switcher (if student also holds an official position) */}
+        {/* 4. Role Switcher (Student / Team Leader / Office Bearer) */}
         {canSwitchConsole && (
           <div className="space-y-2.5">
-            <SectionHeader title={tr('Official role console', 'ഭാരവാഹി കൺസോൾ')} />
+            <SectionHeader title={tr('Switch dashboard role', 'റോൾ മാറ്റുക')} />
             <Card noPadding divided>
-              <ListRow
-                icon={ArrowRightLeft}
-                iconTone="teal"
-                title={currentUser.unionOfficial?.designation || tr('Switch to official console', 'ഭാരവാഹി പേജിലേക്ക് മാറുക')}
-                subtitle={tr('Switch out of student mode to manage union duties', 'യൂണിയൻ ചുമതലകൾ നിർവഹിക്കാൻ മാറുക')}
-                onClick={() => switchRole && switchRole(currentUser.unionRole || 'convener')}
-              />
+              {(currentUser?.availableRoles || [])
+                .filter((r) => r !== 'student')
+                .map((r) => {
+                  const isLeaderRole = r === 'leader';
+                  return (
+                    <ListRow
+                      key={r}
+                      icon={ArrowRightLeft}
+                      iconTone="teal"
+                      title={
+                        isLeaderRole
+                          ? tr('Team Leader Dashboard', 'ടീം ലീഡർ ഡാഷ്ബോർഡ്')
+                          : currentUser.unionOfficial?.designation || tr('Office Bearer Console', 'ഭാരവാഹി കൺസോൾ')
+                      }
+                      subtitle={
+                        isLeaderRole
+                          ? tr('Manage team schedule, attendance, nominations & marks', 'ടീം ഷെഡ്യൂളും ഹാജരും നിയന്ത്രിക്കുക')
+                          : tr('Switch out of student mode to manage union duties', 'യൂണിയൻ ചുമതലകൾ നിർവഹിക്കാൻ മാറുക')
+                      }
+                      onClick={() => switchRole && switchRole(r)}
+                    />
+                  );
+                })}
             </Card>
           </div>
         )}

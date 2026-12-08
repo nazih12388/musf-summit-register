@@ -16,6 +16,8 @@ import { SummitRegisterModule } from '../admin/SummitRegisterModule';
 import { isFineArtsWing } from '../../utils/wingHelper';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
+import { useApp } from '../../context/AppContext';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const MyWingScreen = ({
   currentUser = null,
@@ -49,6 +51,8 @@ export const MyWingScreen = ({
   onDeleteBanner
 }) => {
   const { tr } = useLanguage();
+  const { sendNotification } = useApp();
+  const [pendingNotifyNotice, setPendingNotifyNotice] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
@@ -126,18 +130,17 @@ export const MyWingScreen = ({
     const wId =
       noticeWingId ||
       (selectedWingId !== 'all' ? selectedWingId : visibleWings[0]?.id || 'general');
-    await onAddNotice?.(
-      {
-        title: noticeTitle.trim(),
-        message: noticeBody.trim(),
-        wingId: wId,
-        date: new Date().toISOString().split('T')[0]
-      },
-      actorName
-    );
+    const savedNotice = {
+      title: noticeTitle.trim(),
+      message: noticeBody.trim(),
+      wingId: wId,
+      date: new Date().toISOString().split('T')[0]
+    };
+    await onAddNotice?.(savedNotice, actorName, { notifyAll: false });
     setNoticeTitle('');
     setNoticeBody('');
     setIsNoticeOpen(false);
+    setPendingNotifyNotice(savedNotice);
   };
 
   const candidateStudents = useMemo(() => {
@@ -701,6 +704,27 @@ export const MyWingScreen = ({
           </button>
         </form>
       </Sheet>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingNotifyNotice)}
+        onClose={() => setPendingNotifyNotice(null)}
+        onConfirm={() => {
+          if (pendingNotifyNotice) {
+            sendNotification?.(
+              'all',
+              `📢 Notice: ${pendingNotifyNotice.title}`,
+              pendingNotifyNotice.message,
+              'broadcast',
+              { wingId: pendingNotifyNotice.wingId, audience: 'all', isGeneral: true, linkTab: 'notices' }
+            );
+            setPendingNotifyNotice(null);
+          }
+        }}
+        title="Send notification to all?"
+        message={`"${pendingNotifyNotice?.title || 'This notice'}" has been saved. Would you like to send a notification to all students?`}
+        confirmLabel="OK / Send"
+        cancelLabel="No / Skip"
+      />
     </div>
   );
 };

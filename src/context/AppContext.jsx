@@ -1,5 +1,11 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import {
+  getDefaultSectionForClass,
+  resolveClassSectionId,
+  getEffectiveStudentSectionId,
+  doesStudentMatchProgramSection
+} from '../utils/classSection';
+import {
   INITIAL_SECTIONS,
   INITIAL_CLASSES,
   INITIAL_TEAMS,
@@ -287,12 +293,16 @@ export const AppProvider = ({ children }) => {
           console.log('[Firestore] 117 students successfully created in musf-union-app!');
         }
 
-        // Classes
+        // Classes (ensure all default classes c1..c5 exist in Firestore)
         const classesSnap = await getDocs(collection(db, COLLECTIONS.CLASSES)).catch(() => null);
-        if (classesSnap && classesSnap.empty && INITIAL_CLASSES.length > 0) {
-          await batchSaveDocs(COLLECTIONS.CLASSES, INITIAL_CLASSES, 50).catch(err => {
-            console.error('[Firestore Write Error] Batch writing classes:', err);
-          });
+        if (classesSnap && INITIAL_CLASSES.length > 0) {
+          const existingClassIds = new Set(classesSnap.docs.map(d => d.id));
+          const missingDefaultClasses = INITIAL_CLASSES.filter(ic => !existingClassIds.has(ic.id));
+          if (missingDefaultClasses.length > 0) {
+            await batchSaveDocs(COLLECTIONS.CLASSES, missingDefaultClasses, 50).catch(err => {
+              console.error('[Firestore Write Error] Batch writing classes:', err);
+            });
+          }
         }
 
         // Teams
@@ -311,12 +321,16 @@ export const AppProvider = ({ children }) => {
           });
         }
 
-        // Sections
+        // Sections (ensure default Thamheediyya & Aliya sections exist in Firestore)
         const sectionsSnap = await getDocs(collection(db, COLLECTIONS.SECTIONS)).catch(() => null);
-        if (sectionsSnap && sectionsSnap.empty && INITIAL_SECTIONS.length > 0) {
-          await batchSaveDocs(COLLECTIONS.SECTIONS, INITIAL_SECTIONS, 50).catch(err => {
-            console.error('[Firestore Write Error] Batch writing sections:', err);
-          });
+        if (sectionsSnap && INITIAL_SECTIONS.length > 0) {
+          const existingSecIds = new Set(sectionsSnap.docs.map(d => d.id));
+          const missingDefaultSections = INITIAL_SECTIONS.filter(is => !existingSecIds.has(is.id));
+          if (missingDefaultSections.length > 0) {
+            await batchSaveDocs(COLLECTIONS.SECTIONS, missingDefaultSections, 50).catch(err => {
+              console.error('[Firestore Write Error] Batch writing sections:', err);
+            });
+          }
         }
 
         // Fields
@@ -679,9 +693,43 @@ export const AppProvider = ({ children }) => {
     window.location.reload();
   };
 
+  // Merged live Firestore + default/student-discovered Sections & Classes
+  const effectiveSections = useMemo(() => {
+    const map = new Map();
+    INITIAL_SECTIONS.forEach((s) => map.set(s.id, s));
+    (sections || []).forEach((s) => {
+      if (s?.id) map.set(s.id, s);
+    });
+    return Array.from(map.values()).sort((a, b) => (a.order ?? 99) - (b.order ?? 99));
+  }, [sections]);
+
+  const effectiveClasses = useMemo(() => {
+    const map = new Map();
+    INITIAL_CLASSES.forEach((c) => {
+      map.set(c.id, { ...c, sectionId: resolveClassSectionId(c) });
+    });
+    (classes || []).forEach((c) => {
+      if (!c?.id) return;
+      map.set(c.id, { ...c, sectionId: resolveClassSectionId(c) });
+    });
+    (students || []).forEach((s) => {
+      const cid = s?.classId;
+      if (cid && !map.has(cid)) {
+        map.set(cid, {
+          id: cid,
+          name: s.className || cid,
+          sectionId: s.sectionId || getDefaultSectionForClass(s.className || cid) || 'thamheediyya'
+        });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) =>
+      String(a.name || a.id).localeCompare(String(b.name || b.id), undefined, { numeric: true })
+    );
+  }, [classes, students]);
+
   // Lookup Maps
-  const classesMap = useMemo(() => Object.fromEntries(classes.map(c => [c.id, c])), [classes]);
-  const sectionsMap = useMemo(() => Object.fromEntries(sections.map(s => [s.id, s])), [sections]);
+  const classesMap = useMemo(() => Object.fromEntries(effectiveClasses.map(c => [c.id, c])), [effectiveClasses]);
+  const sectionsMap = useMemo(() => Object.fromEntries(effectiveSections.map(s => [s.id, s])), [effectiveSections]);
   const fieldsMap = useMemo(() => Object.fromEntries(fields.map(f => [f.id, f])), [fields]);
   const teamsMap = useMemo(() => Object.fromEntries(teams.map(t => [t.id, t])), [teams]);
   const summitsMap = useMemo(() => Object.fromEntries(summits.map(s => [s.id, s])), [summits]);
@@ -701,9 +749,18 @@ export const AppProvider = ({ children }) => {
 
   // Notification Dispatcher (Explicitly Created by Admin, Chairman, or Wing Members)
   const sendNotification = (userId = 'all', title = 'Official Announcement', message = '', type = 'broadcast', metadata = {}, creatorInfo = null) => {
+    const resolvedUserId = userId || 'all';
+    const broadcastTargets = new Set(['all', 'students', 'leaders', 'judges', 'admin', 'convener', 'executive']);
+    const isGeneral = resolvedUserId === 'all' || resolvedUserId === 'students';
+    const isPersonal = !broadcastTargets.has(String(resolvedUserId).toLowerCase());
+
     const newNotif = {
       id: 'notif-' + Date.now() + '-' + Math.random().toString(36).substring(2, 6),
-      userId: userId || 'all',
+      userId: resolvedUserId,
+      targetStudentId: metadata?.targetStudentId || (isPersonal ? resolvedUserId : null),
+      recipientId: metadata?.recipientId || (isPersonal ? resolvedUserId : null),
+      audience: metadata?.audience || (isGeneral ? 'all' : isPersonal ? 'student' : resolvedUserId),
+      isGeneral: metadata?.isGeneral !== undefined ? Boolean(metadata.isGeneral) : isGeneral,
       title: title || 'Official Announcement',
       message: message || '',
       type: type || 'broadcast',
@@ -1312,7 +1369,7 @@ export const AppProvider = ({ children }) => {
       const newClass = {
         id: classData.id || ('cls_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4)),
         name: classData.name,
-        sectionId: classData.sectionId || 'thamheediyya',
+        sectionId: classData.sectionId || getDefaultSectionForClass(classData.name || classData.id) || 'thamheediyya',
         order: classes.length + 1
       };
       setClasses(prev => [...prev, newClass]);
@@ -1321,32 +1378,74 @@ export const AppProvider = ({ children }) => {
       return newClass;
     };
 
-    const updateClass = (id, updates, actor) => {
-      let updatedClass = null;
-      setClasses(prev => prev.map(c => {
-        if (c.id === id) {
-          const updated = { ...c, ...updates };
-          updatedClass = updated;
-          addAuditLog(actor, 'UPDATE_CLASS', `Updated class ${c.name} (${Object.keys(updates).join(', ')})`);
-          return updated;
-        }
-        return c;
-      }));
+    const updateClass = async (id, updates, actor) => {
+      const existingClass =
+        effectiveClasses.find(c => c.id === id) ||
+        classes.find(c => c.id === id) ||
+        { id, name: updates.name || id, sectionId: updates.sectionId || 'thamheediyya' };
+      const updatedClass = { ...existingClass, ...updates };
 
-      if (updatedClass) {
-        saveDoc(COLLECTIONS.CLASSES, id, updatedClass);
-      }
+      setClasses(prev => {
+        const exists = prev.some(c => c.id === id);
+        return exists ? prev.map(c => (c.id === id ? updatedClass : c)) : [...prev, updatedClass];
+      });
+      await saveDoc(COLLECTIONS.CLASSES, id, updatedClass);
+      addAuditLog(actor, 'UPDATE_CLASS', `Updated class ${updatedClass.name} (${Object.keys(updates).join(', ')})`);
 
-      // If section changed, update all students belonging to this class
+      // If section changed, batch-propagate across all students, certificates, and payments in Firestore
       if (updates.sectionId) {
+        const nextSecId = updates.sectionId;
+        const targetClassName = updatedClass.name;
+        const matchedStudentIds = new Set();
+        const studentsToSave = [];
+
         setStudents(prev => prev.map(s => {
-          if (s.classId === id) {
-            const updatedStudent = { ...s, sectionId: updates.sectionId };
-            saveDoc(COLLECTIONS.STUDENTS, s.id, updatedStudent);
+          const belongsToClass =
+            s.classId === id ||
+            (targetClassName && s.className === targetClassName && (!s.classId || s.classId === id));
+          if (belongsToClass) {
+            matchedStudentIds.add(s.id);
+            const updatedStudent = {
+              ...s,
+              classId: id,
+              className: targetClassName || s.className,
+              sectionId: nextSecId
+            };
+            studentsToSave.push(updatedStudent);
             return updatedStudent;
           }
           return s;
         }));
+
+        if (studentsToSave.length > 0) {
+          await batchSaveDocs(COLLECTIONS.STUDENTS, studentsToSave, 100);
+        }
+
+        const certsToSave = [];
+        setCertificates(prev => prev.map(cert => {
+          if (cert.classId === id || matchedStudentIds.has(cert.studentId)) {
+            const updCert = { ...cert, sectionId: nextSecId };
+            certsToSave.push(updCert);
+            return updCert;
+          }
+          return cert;
+        }));
+        if (certsToSave.length > 0) {
+          await batchSaveDocs(COLLECTIONS.CERTIFICATES, certsToSave, 100);
+        }
+
+        const paymentsToSave = [];
+        setPayments(prev => prev.map(pay => {
+          if (pay.classId === id || matchedStudentIds.has(pay.studentId)) {
+            const updPay = { ...pay, sectionId: nextSecId };
+            paymentsToSave.push(updPay);
+            return updPay;
+          }
+          return pay;
+        }));
+        if (paymentsToSave.length > 0) {
+          await batchSaveDocs(COLLECTIONS.PAYMENTS, paymentsToSave, 100);
+        }
       }
     };
 
@@ -1498,7 +1597,7 @@ export const AppProvider = ({ children }) => {
     };
 
     // SUMMIT-WISE PROGRAM ASSIGNMENT & MATRIX
-    const assignProgramToSummit = (summitId, programData, actor) => {
+    const assignProgramToSummit = (summitId, programData, actor, options = {}) => {
       const isThamheediyya = programData.sectionId === 'thamheediyya';
       const allowed = Number(programData.defaultAllowedPerTeam) || 1;
 
@@ -1550,19 +1649,21 @@ export const AppProvider = ({ children }) => {
       }
       addAuditLog(actor, 'ASSIGN_PROGRAM_TO_SUMMIT', `Assigned "${newProg.name}" to Summit ${summitId} (${newProg.sectionId})`);
 
-      // Auto-dispatch broadcast notification to all students & dashboards for new committee/summit program
-      try {
-        const summitObj = summitsMap[summitId] || summits.find(s => s.id === summitId);
-        const sectionLabel = newProg.sectionId === 'both' ? 'All Sections' : (newProg.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya');
-        sendNotification(
-          'all',
-          `🎨 [Fine Arts / Summit] New Program: ${newProg.name}`,
-          `New competition "${newProg.name}" (${sectionLabel}) added to ${summitObj?.name || 'Summit Register'}. Student nominations are now open!`,
-          'broadcast',
-          { summitId, programId: newProg.id, wingId: 'fine_arts', linkTab: 'programs' }
-        );
-      } catch (e) {
-        console.warn('Summit program notification dispatch skipped:', e);
+      // Dispatch broadcast notification ONLY when explicitly confirmed by user
+      if (options?.notifyAll === true) {
+        try {
+          const summitObj = summitsMap[summitId] || summits.find(s => s.id === summitId);
+          const sectionLabel = newProg.sectionId === 'both' ? 'All Sections' : (newProg.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya');
+          sendNotification(
+            'all',
+            `🎨 [Fine Arts / Summit] New Program: ${newProg.name}`,
+            `New competition "${newProg.name}" (${sectionLabel}) added to ${summitObj?.name || 'Summit Register'}. Student nominations are now open!`,
+            'broadcast',
+            { summitId, programId: newProg.id, wingId: 'fine_arts', linkTab: 'programs', audience: 'all', isGeneral: true }
+          );
+        } catch (e) {
+          console.warn('Summit program notification dispatch skipped:', e);
+        }
       }
 
       return newProg;
@@ -1741,10 +1842,9 @@ export const AppProvider = ({ children }) => {
             return { success: false, error: `${mem.name} belongs to ${teamsMap[mem.teamId]?.name || 'another team'}, not ${team.name}.` };
           }
 
-          const memClass = classesMap[mem?.classId];
-          const memSection = memClass?.sectionId || mem?.sectionId || 'thamheediyya';
+          const memSection = getEffectiveStudentSectionId(mem, classesMap);
 
-          if (prog.sectionId !== 'both' && prog.sectionId !== memSection) {
+          if (!doesStudentMatchProgramSection(mem, prog.sectionId, classesMap)) {
             return {
               success: false,
               error: `${mem?.name || 'Selected student'} belongs to section "${memSection}", but this program requires "${prog.sectionId}".`
@@ -1764,6 +1864,7 @@ export const AppProvider = ({ children }) => {
         const newEntry = {
           id: 'e_' + Date.now(),
           programId,
+          summitId: prog.summitId || summits[0]?.id || 'summit1',
           groupName: groupName || `${team.name} Ensemble ${chestNo}`,
           memberIds,
           teamId,
@@ -1801,9 +1902,8 @@ export const AppProvider = ({ children }) => {
         }
 
         // Section Check
-        const stClass = classesMap[st.classId];
-        const stSection = stClass?.sectionId || st.sectionId || 'thamheediyya';
-        if (prog.sectionId !== 'both' && prog.sectionId !== stSection) {
+        const stSection = getEffectiveStudentSectionId(st, classesMap);
+        if (!doesStudentMatchProgramSection(st, prog.sectionId, classesMap)) {
           return {
             success: false,
             error: `${st.name} belongs to ${stSection === 'aliya' ? 'Aliya' : 'Thamheediyya'}, but this program is for ${prog.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'}.`
@@ -1842,6 +1942,7 @@ export const AppProvider = ({ children }) => {
         const newEntry = {
           id: 'e_' + Date.now(),
           programId,
+          summitId: prog.summitId || summits[0]?.id || 'summit1',
           studentId,
           teamId: st.teamId,
           chestNo: st.chestNo || `C-${100 + entries.length + 1}`,
@@ -1917,7 +2018,9 @@ export const AppProvider = ({ children }) => {
       const chestNo = studentData.chestNo || `C-${100 + students.length + 1}`;
 
       const cl = classesMap[studentData.classId];
-      const studentSectionId = cl?.sectionId || 'thamheediyya';
+      const studentSectionId =
+        studentData.sectionId ||
+        resolveClassSectionId(cl, getDefaultSectionForClass(studentData.classId || studentData.className) || 'thamheediyya');
 
       const newStudent = {
         id: newId,
@@ -1947,28 +2050,59 @@ export const AppProvider = ({ children }) => {
       return newStudent;
     };
 
-    const updateStudent = (id, updates, actor) => {
-      setStudents(prev => prev.map(s => {
-        if (s.id === id) {
-          const updated = { ...s, ...updates };
-          if (updates.cicNo) {
-            if (!s.username || s.username === s.cicNo) {
-              updated.username = updates.cicNo;
-            }
-          }
-          if (updates.classId && classesMap[updates.classId]) {
-            updated.sectionId = classesMap[updates.classId].sectionId;
-            updated.className = classesMap[updates.classId].name;
-          }
-          if (updates.fieldId !== undefined) {
-            updated.fieldId = updates.fieldId;
-          }
-          saveDoc(COLLECTIONS.STUDENTS, id, updated);
-          addAuditLog(actor, 'UPDATE_STUDENT', `Updated student ${updated.name} (${updated.cicNo})`);
-          return updated;
+    const updateStudent = async (id, updates, actor) => {
+      const existing = students.find(s => s.id === id);
+      if (!existing) return;
+
+      const updated = { ...existing, ...updates };
+      if (updates.cicNo) {
+        if (!existing.username || existing.username === existing.cicNo) {
+          updated.username = updates.cicNo;
         }
-        return s;
-      }));
+      }
+      if (updates.classId && classesMap[updates.classId]) {
+        updated.className = classesMap[updates.classId].name;
+        if (updates.sectionId !== undefined && updates.sectionId !== '') {
+          updated.sectionId = updates.sectionId;
+        } else if (updates.classId !== existing.classId) {
+          updated.sectionId = resolveClassSectionId(classesMap[updates.classId]);
+        }
+      }
+      if (updates.fieldId !== undefined) {
+        updated.fieldId = updates.fieldId;
+      }
+
+      setStudents(prev => prev.map(s => (s.id === id ? updated : s)));
+      await saveDoc(COLLECTIONS.STUDENTS, id, updated);
+      addAuditLog(actor, 'UPDATE_STUDENT', `Updated student ${updated.name} (${updated.cicNo})`);
+
+      if (updated.sectionId && updated.sectionId !== existing.sectionId) {
+        const certsToSave = [];
+        setCertificates(prev => prev.map(cert => {
+          if (cert.studentId === id) {
+            const updCert = { ...cert, sectionId: updated.sectionId };
+            certsToSave.push(updCert);
+            return updCert;
+          }
+          return cert;
+        }));
+        if (certsToSave.length > 0) {
+          await batchSaveDocs(COLLECTIONS.CERTIFICATES, certsToSave, 100);
+        }
+
+        const paymentsToSave = [];
+        setPayments(prev => prev.map(pay => {
+          if (pay.studentId === id) {
+            const updPay = { ...pay, sectionId: updated.sectionId };
+            paymentsToSave.push(updPay);
+            return updPay;
+          }
+          return pay;
+        }));
+        if (paymentsToSave.length > 0) {
+          await batchSaveDocs(COLLECTIONS.PAYMENTS, paymentsToSave, 100);
+        }
+      }
     };
 
     const removeStudent = (id, actor) => {
@@ -2018,7 +2152,7 @@ export const AppProvider = ({ children }) => {
             name: item.name || existing.name,
             classId: item.classId || existing.classId,
             className: cl?.name || item.className || existing.className || 'Class 1',
-            sectionId: cl?.sectionId || item.sectionId || existing.sectionId || 'thamheediyya',
+            sectionId: resolveClassSectionId(cl, item.sectionId || existing.sectionId || getDefaultSectionForClass(item.classId || item.className) || 'thamheediyya'),
             teamId: item.teamId !== undefined ? item.teamId : existing.teamId,
             fieldId: item.fieldId !== undefined ? item.fieldId : existing.fieldId,
             phone: item.phone || existing.phone || '',
@@ -2045,8 +2179,8 @@ export const AppProvider = ({ children }) => {
             classId: item.classId,
             className: cl?.name || item.className || 'Class 1',
             teamId: item.teamId || '',
-            sectionId: cl?.sectionId || item.sectionId || 'thamheediyya',
-            fieldId: item.fieldId || (cl?.sectionId === 'aliya' ? (fields.find(f => f.sectionId === 'aliya')?.id || '') : 'f_foundation'),
+            sectionId: resolveClassSectionId(cl, item.sectionId || getDefaultSectionForClass(item.classId || item.className) || 'thamheediyya'),
+            fieldId: item.fieldId || (resolveClassSectionId(cl, item.sectionId) === 'aliya' ? (fields.find(f => f.sectionId === 'aliya')?.id || '') : 'f_foundation'),
             username: item.username || item.cicNo,
             initialPassword: studentPass,
             passwordHash,
@@ -2243,7 +2377,7 @@ export const AppProvider = ({ children }) => {
       const targetClass = classesMap[targetClassId] || (classes || []).find(c => c.id === targetClassId || c.name === targetClassId) || { id: targetClassId, name: targetClassId };
       if (!targetClass || !Array.isArray(studentIds) || studentIds.length === 0) return 0;
 
-      const targetSectionId = targetClass.sectionId || (['c1', 'c2'].includes(targetClassId) ? 'thamheediyya' : 'aliya');
+      const targetSectionId = resolveClassSectionId(targetClass, getDefaultSectionForClass(targetClassId) || 'aliya');
       const isTargetAliya = targetSectionId === 'aliya';
 
       const updatedStudents = [];
@@ -2997,7 +3131,7 @@ export const AppProvider = ({ children }) => {
     };
 
     // NOTICES
-    const addNotice = (data, actor) => {
+    const addNotice = (data, actor, options = {}) => {
       const newNotice = {
         id: data.id || ('n_' + Date.now()),
         title: data.title,
@@ -3015,17 +3149,19 @@ export const AppProvider = ({ children }) => {
       saveDoc(COLLECTIONS.NOTICES, newNotice.id, newNotice);
       addAuditLog(actor, 'CREATE_NOTICE', `Created announcement: "${newNotice.title}" (${newNotice.status})`);
 
-      // Auto-dispatch notification so everyone receives it and sees it in popup & ticker
-      try {
-        sendNotification(
-          newNotice.audience || 'all',
-          `📢 Notice: ${newNotice.title}`,
-          newNotice.message,
-          'broadcast',
-          { noticeId: newNotice.id, audience: newNotice.audience, linkTab: 'notices' }
-        );
-      } catch (e) {
-        console.warn('Notice notification dispatch skipped:', e);
+      // Dispatch notification ONLY when explicitly confirmed by user
+      if (options?.notifyAll === true) {
+        try {
+          sendNotification(
+            newNotice.audience || 'all',
+            `📢 Notice: ${newNotice.title}`,
+            newNotice.message,
+            'broadcast',
+            { noticeId: newNotice.id, audience: newNotice.audience || 'all', isGeneral: (newNotice.audience || 'all') === 'all', linkTab: 'notices' }
+          );
+        } catch (e) {
+          console.warn('Notice notification dispatch skipped:', e);
+        }
       }
 
       return newNotice;
@@ -3407,7 +3543,7 @@ export const AppProvider = ({ children }) => {
     };
 
     // WING PROGRAMS & COMPETITIONS (with Spot Registration, Attendance Lock & Result Draft/Publish + Ties)
-    const addWingProgram = (progData, actor = 'Convener') => {
+    const addWingProgram = (progData, actor = 'Convener', options = {}) => {
       const newProg = {
         id: `wp_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         wingId: progData.wingId,
@@ -3444,7 +3580,7 @@ export const AppProvider = ({ children }) => {
       const wingName = targetWing?.name || targetWing?.shortName || 'Union Wing';
       addAuditLog(actor, 'ADD_WING_PROGRAM', `Added ${newProg.type} "${newProg.title}" under ${wingName}`);
 
-      if (newProg.type !== 'meeting') {
+      if (newProg.type !== 'meeting' && (options?.notifyAll === true || progData?.notifyAll === true)) {
         try {
           const typeLabel = newProg.type === 'competition' ? 'Competition' : 'Program';
           sendNotification(
@@ -3452,7 +3588,7 @@ export const AppProvider = ({ children }) => {
             `[${wingName}] New ${typeLabel}: ${newProg.title}`,
             `${newProg.title} organized by ${wingName} is scheduled on ${newProg.date} at ${newProg.venue || 'Campus Auditorium'}. ${newProg.isRegistrationOpen ? 'Registration is now open on your dashboard!' : ''}`,
             'broadcast',
-            { wingId: newProg.wingId, programId: newProg.id, type: newProg.type, linkTab: 'programs' }
+            { wingId: newProg.wingId, programId: newProg.id, type: newProg.type, linkTab: 'programs', audience: 'all', isGeneral: true }
           );
         } catch (e) {
           console.warn('Wing program notification dispatch skipped:', e);
@@ -3864,7 +4000,7 @@ export const AppProvider = ({ children }) => {
         return p;
       }));
 
-      if (resolvedProg && !isDraft) {
+      if (resolvedProg && !isDraft && options?.notifyAll === true) {
         try {
           const targetWing = wings.find(w => w.id === resolvedProg.wingId);
           const wingName = targetWing?.name || targetWing?.shortName || 'Union Wing';
@@ -4090,7 +4226,7 @@ export const AppProvider = ({ children }) => {
     };
 
     // SPORTS FIXTURES & MARKS RECORDING
-    const addSportsFixture = (fixtureData, actor = 'Sports Convener') => {
+    const addSportsFixture = (fixtureData, actor = 'Sports Convener', options = {}) => {
       const newFix = {
         id: `fix_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
         title: fixtureData.title || 'Sports Event',
@@ -4115,23 +4251,25 @@ export const AppProvider = ({ children }) => {
       saveDoc(COLLECTIONS.SPORTS_FIXTURES, newFix.id, newFix);
       addAuditLog(actor, 'ADD_SPORTS_FIXTURE', `Scheduled match: ${newFix.title} (${newFix.group1Name} vs ${newFix.group2Name})`);
 
-      // Auto-dispatch sports announcement to all users
-      try {
-        sendNotification(
-          'all',
-          `⚽ [Sports Wing] New Fixture: ${newFix.title}`,
-          `${newFix.group1Name} vs ${newFix.group2Name} in ${newFix.sport} scheduled on ${newFix.date} at ${newFix.time} (${newFix.venue}). All students are invited to cheer!`,
-          'broadcast',
-          { linkTab: 'sports' }
-        );
-      } catch (e) {
-        console.warn('Sports fixture notification dispatch skipped:', e);
+      // Dispatch sports announcement only when explicitly requested
+      if (options?.notifyAll === true) {
+        try {
+          sendNotification(
+            'all',
+            `⚽ [Sports Wing] New Fixture: ${newFix.title}`,
+            `${newFix.group1Name} vs ${newFix.group2Name} in ${newFix.sport} scheduled on ${newFix.date} at ${newFix.time} (${newFix.venue}). All students are invited to cheer!`,
+            'broadcast',
+            { linkTab: 'sports', audience: 'all', isGeneral: true }
+          );
+        } catch (e) {
+          console.warn('Sports fixture notification dispatch skipped:', e);
+        }
       }
 
       return newFix;
     };
 
-    const bulkAddSportsFixtures = (fixturesArray, actor = 'Sports Convener') => {
+    const bulkAddSportsFixtures = (fixturesArray, actor = 'Sports Convener', options = {}) => {
       if (!Array.isArray(fixturesArray) || fixturesArray.length === 0) return [];
       const newItems = fixturesArray.map((fixtureData, idx) => ({
         id: `fix_${Date.now()}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
@@ -4158,15 +4296,17 @@ export const AppProvider = ({ children }) => {
       batchSaveDocs(COLLECTIONS.SPORTS_FIXTURES, newItems);
       addAuditLog(actor, 'BULK_ADD_SPORTS_FIXTURES', `Installed/created ${newItems.length} sports events in bulk`);
 
-      try {
-        sendNotification(
-          'all',
-          `⚽ [Sports Wing] ${newItems.length} Sports Events Installed`,
-          `New sports events & tournament fixtures have been added to the College Sports calendar!`,
-          'broadcast',
-          { linkTab: 'sports' }
-        );
-      } catch (_) { }
+      if (options?.notifyAll === true) {
+        try {
+          sendNotification(
+            'all',
+            `⚽ [Sports Wing] ${newItems.length} Sports Events Installed`,
+            `New sports events & tournament fixtures have been added to the College Sports calendar!`,
+            'broadcast',
+            { linkTab: 'sports', audience: 'all', isGeneral: true }
+          );
+        } catch (_) { }
+      }
 
       return newItems;
     };
@@ -4210,8 +4350,8 @@ export const AppProvider = ({ children }) => {
           saveDoc(COLLECTIONS.SPORTS_FIXTURES, fixtureId, upd);
           addAuditLog(actor, 'RECORD_SPORTS_MARKS', `Recorded score & points for ${upd.title} (${upd.score1} - ${upd.score2}) [Published: ${shouldPublish}]`);
 
-          // Only dispatch broadcast notification if results are explicitly published!
-          if (shouldPublish) {
+          // Only dispatch broadcast notification if explicitly confirmed!
+          if (shouldPublish && options?.notifyAll === true) {
             try {
               sendNotification(
                 'all',
@@ -4231,7 +4371,7 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
-    const togglePublishSportsFixture = (fixtureId, actor = 'Sports Convener') => {
+    const togglePublishSportsFixture = (fixtureId, actor = 'Sports Convener', options = {}) => {
       setSportsFixtures(prev => prev.map(f => {
         if (f.id === fixtureId) {
           const nextPublished = !f.isResultPublished;
@@ -4244,7 +4384,7 @@ export const AppProvider = ({ children }) => {
           saveDoc(COLLECTIONS.SPORTS_FIXTURES, fixtureId, upd);
           addAuditLog(actor, nextPublished ? 'PUBLISH_SPORTS_RESULT' : 'UNPUBLISH_SPORTS_RESULT', `${nextPublished ? 'Published' : 'Unpublished'} match results for "${upd.title}"`);
 
-          if (nextPublished) {
+          if (nextPublished && options?.notifyAll === true) {
             try {
               sendNotification(
                 'all',
@@ -4820,8 +4960,8 @@ export const AppProvider = ({ children }) => {
 
     return (
       <AppContext.Provider value={{
-        sections,
-        classes,
+        sections: effectiveSections,
+        classes: effectiveClasses,
         teams,
         fields,
         programLibrary,

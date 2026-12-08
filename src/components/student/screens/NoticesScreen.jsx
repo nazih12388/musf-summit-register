@@ -10,6 +10,7 @@ import {
   SectionHeader
 } from '@/components/ui';
 import { useLanguage } from '../../../context/LanguageContext';
+import { isNotificationForUser } from '../../../utils/notifications';
 
 export const NoticesScreen = ({
   notices = [],
@@ -43,15 +44,7 @@ export const NoticesScreen = ({
     });
 
     (notifications || []).forEach((n) => {
-      const isTargeted =
-        !n.userId ||
-        n.userId === 'all' ||
-        n.userId === currentUser?.id ||
-        n.userId === currentUser?.studentId ||
-        n.userId === currentUser?.username ||
-        (n.userId === 'students' && currentUser?.role === 'student');
-
-      if (!isTargeted) return;
+      if (!isNotificationForUser(n, currentUser)) return;
       const wing = n.metadata?.wingId ? (wings || []).find((w) => w.id === n.metadata.wingId) : null;
       const readBy = Array.isArray(n.readBy) ? n.readBy : [];
       const hasRead =
@@ -82,7 +75,7 @@ export const NoticesScreen = ({
   const handleOpenNotice = (item) => {
     setActiveNotice(item);
     if (item.type === 'notification' && !item.read && typeof markNotificationRead === 'function') {
-      markNotificationRead(item.rawItem?.id);
+      markNotificationRead(item.rawItem?.id, currentUser?.studentId || currentUser?.id);
     }
   };
 

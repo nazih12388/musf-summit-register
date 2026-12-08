@@ -988,7 +988,7 @@
 
   html,
   body {
-    background: #ad6c6c !important;
+    background: #ffffff !important;
     color: #000000 !important;
     overflow: visible !important;
     height: auto !important;
@@ -1028,8 +1028,12 @@
     width: 100% !important;
   }
 
-  /* Prevent page breaks across crucial blocks */
-  table,
+  /* Prevent page breaks inside individual rows/cards, allow tables to flow across pages */
+  table {
+    break-inside: auto !important;
+    page-break-inside: auto !important;
+  }
+
   tr,
   .break-inside-avoid {
     break-inside: avoid !important;

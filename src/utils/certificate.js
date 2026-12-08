@@ -37,9 +37,63 @@ function hexToRgb(hex, fallback = [15, 42, 74]) {
   ];
 }
 
-export function resolveCertificateTemplate(program = null, wing = null) {
+export const DEFAULT_OVERLAY_FIELDS = {
+  studentName: {
+    label: 'Student Name',
+    enabled: true,
+    x: 50,
+    y: 46,
+    fontSize: 38,
+    color: '#0F2A4A',
+    align: 'center',
+    fontWeight: 'bold'
+  },
+  programTitle: {
+    label: 'Program / Event',
+    enabled: true,
+    x: 50,
+    y: 56,
+    fontSize: 22,
+    color: '#0E7C86',
+    align: 'center',
+    fontWeight: 'bold'
+  },
+  prize: {
+    label: 'Prize / Position',
+    enabled: true,
+    x: 50,
+    y: 64,
+    fontSize: 20,
+    color: '#B45309',
+    align: 'center',
+    fontWeight: 'bold'
+  },
+  wingName: {
+    label: 'Team / Wing Name',
+    enabled: true,
+    x: 50,
+    y: 72,
+    fontSize: 16,
+    color: '#334155',
+    align: 'center',
+    fontWeight: 'normal'
+  },
+  issueDate: {
+    label: 'Date',
+    enabled: true,
+    x: 50,
+    y: 80,
+    fontSize: 14,
+    color: '#475569',
+    align: 'center',
+    fontWeight: 'normal'
+  }
+};
+
+export function resolveCertificateTemplate(program = null, wing = null, team = null) {
   if (program?.certificateTemplate) return program.certificateTemplate;
   if (wing?.certificateTemplate) return wing.certificateTemplate;
+  if (team?.certificateTemplate) return team.certificateTemplate;
   return null;
 }
 
@@ -136,6 +190,37 @@ function drawAcademicCertificatePage(doc, certData) {
   doc.rect(0, 0, width, height, 'F');
 
   const hasCustomBg = Boolean(template?.backgroundDataUrl);
+  if (hasCustomBg && template?.useCustomOverlay) {
+    try {
+      const fmt = String(template.backgroundDataUrl).startsWith('data:image/png') ? 'PNG' : 'JPEG';
+      doc.addImage(template.backgroundDataUrl, fmt, 0, 0, width, height);
+    } catch (imgErr) {
+      console.warn('Custom certificate background fallback:', imgErr);
+    }
+    const fields = { ...DEFAULT_OVERLAY_FIELDS, ...(template.overlayFields || {}) };
+    const valueMap = {
+      studentName: String(studentName || 'Student Participant').toUpperCase(),
+      programTitle: programTitle || awardTitle || 'Union Program',
+      prize: place ? `${place} Prize${prizeLabel ? ` (${prizeLabel})` : ''}` : (prizeLabel || awardTitle || 'Certificate of Merit'),
+      wingName: wingName || teamName || 'MUSF Union',
+      issueDate: issueDate || new Date().toISOString().slice(0, 10)
+    };
+    Object.entries(fields).forEach(([key, cfg]) => {
+      if (!cfg?.enabled) return;
+      const textVal = valueMap[key];
+      if (!textVal) return;
+      const xMm = ((Number(cfg.x) || 50) / 100) * width;
+      const yMm = ((Number(cfg.y) || 50) / 100) * height;
+      const ptSize = Math.max(8, Math.round((Number(cfg.fontSize) || 18) * 0.72));
+      const rgb = hexToRgb(cfg.color, [15, 42, 74]);
+      doc.setFont('times', cfg.fontWeight === 'normal' ? 'normal' : 'bold');
+      doc.setFontSize(ptSize);
+      doc.setTextColor(...rgb);
+      doc.text(String(textVal), xMm, yMm, { align: cfg.align || 'center', baseline: 'middle' });
+    });
+    return;
+  }
+
   if (hasCustomBg) {
     try {
       const fmt = String(template.backgroundDataUrl).startsWith('data:image/png') ? 'PNG' : 'JPEG';
@@ -356,6 +441,93 @@ function drawAcademicCertificatePage(doc, certData) {
     sigY + 9,
     { align: 'center' }
   );
+}
+
+/**
+ * Renders a certificate onto an HTML5 Canvas using the uploaded PNG/JPG template and dynamic field coordinates.
+ */
+export async function renderCustomCertificateCanvas(certData) {
+  const {
+    studentName = 'Student Participant',
+    awardTitle = 'Merit Certificate',
+    programTitle = '',
+    place = '',
+    prizeLabel = '',
+    wingName = '',
+    teamName = '',
+    issueDate = new Date().toISOString().slice(0, 10),
+    template = null
+  } = certData || {};
+
+  const canvas = document.createElement('canvas');
+  canvas.width = 1400;
+  canvas.height = 990;
+  const ctx = canvas.getContext('2d');
+
+  if (template?.backgroundDataUrl) {
+    await new Promise((resolve) => {
+      const img = new window.Image();
+      img.onload = () => {
+        canvas.width = img.naturalWidth || 1400;
+        canvas.height = img.naturalHeight || 990;
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve();
+      };
+      img.onerror = () => resolve();
+      img.src = template.backgroundDataUrl;
+    });
+  } else {
+    ctx.fillStyle = '#FCFCFA';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.strokeStyle = '#0F2A4A';
+    ctx.lineWidth = 18;
+    ctx.strokeRect(36, 36, canvas.width - 72, canvas.height - 72);
+    ctx.strokeStyle = '#C9A227';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(56, 56, canvas.width - 112, canvas.height - 112);
+  }
+
+  const fields = { ...DEFAULT_OVERLAY_FIELDS, ...(template?.overlayFields || {}) };
+  const valueMap = {
+    studentName: String(studentName || 'Student Participant').toUpperCase(),
+    programTitle: programTitle || awardTitle || 'Union Program',
+    prize: place ? `${place} Prize${prizeLabel ? ` (${prizeLabel})` : ''}` : (prizeLabel || awardTitle || 'Certificate of Merit'),
+    wingName: wingName || teamName || 'MUSF Union',
+    issueDate: issueDate || new Date().toISOString().slice(0, 10)
+  };
+
+  const scale = canvas.width / 1000;
+  Object.entries(fields).forEach(([key, cfg]) => {
+    if (!cfg?.enabled) return;
+    const textVal = valueMap[key];
+    if (!textVal) return;
+    const xPx = ((Number(cfg.x) || 50) / 100) * canvas.width;
+    const yPx = ((Number(cfg.y) || 50) / 100) * canvas.height;
+    const pxSize = Math.max(12, Math.round((Number(cfg.fontSize) || 20) * scale));
+    ctx.font = `${cfg.fontWeight === 'normal' ? 'normal' : 'bold'} ${pxSize}px Georgia, "Times New Roman", serif`;
+    ctx.fillStyle = cfg.color || '#0F2A4A';
+    ctx.textAlign = cfg.align || 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(String(textVal), xPx, yPx);
+  });
+
+  return canvas;
+}
+
+/**
+ * Downloads a single certificate rendered as a high-resolution PNG image.
+ */
+export async function downloadCertificatePNG(certData) {
+  const canvas = await renderCustomCertificateCanvas(certData);
+  const dataUrl = canvas.toDataURL('image/png');
+  const link = document.createElement('a');
+  const cleanName = (certData?.studentName || 'Student').replace(/\s+/g, '_');
+  const cleanTitle = (certData?.awardTitle || certData?.programTitle || 'Certificate').replace(/[^a-zA-Z0-9]/g, '_');
+  link.download = `Certificate_${cleanName}_${cleanTitle}.png`;
+  link.href = dataUrl;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 }
 
 /**

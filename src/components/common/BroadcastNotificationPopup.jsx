@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
+import { isNotificationForUser } from '../../utils/notifications';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
@@ -65,19 +66,7 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
   // Filter relevant notifications for current user
   const relevantNotifs = useMemo(() => {
     if (!currentUser) return [];
-    return notifications.filter(n => {
-      const isTargeted = !n.userId ||
-        n.userId === 'all' ||
-        n.userId === currentUser.id ||
-        n.userId === currentUser.studentId ||
-        n.userId === currentUser.username ||
-        n.userId === currentUser.role ||
-        (n.userId === 'students' && currentUser.role === 'student') ||
-        (n.userId === 'leaders' && currentUser.role === 'leader') ||
-        (n.userId === 'judges' && currentUser.role === 'judge') ||
-        currentUser.role === 'admin';
-      return isTargeted;
-    });
+    return notifications.filter(n => isNotificationForUser(n, currentUser));
   }, [notifications, currentUser]);
 
   // Automatic one-time pop up: unread & not yet dismissed in this session

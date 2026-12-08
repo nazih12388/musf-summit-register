@@ -14,6 +14,8 @@ import { ProfileScreen } from './screens/ProfileScreen';
 import { StudentPaymentsScreen } from './screens/StudentPaymentsScreen';
 import { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
 import { resolveCertificateTemplate } from '../../utils/certificate';
+import { isNotificationForUser } from '../../utils/notifications';
+import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 
 export { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
 
@@ -196,7 +198,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   const team = useMemo(() => (teams || []).find((t) => t?.id === student?.teamId), [teams, student]);
   const cl = useMemo(() => (classes || []).find((c) => c?.id === student?.classId), [classes, student]);
   const sec = useMemo(
-    () => (sections || []).find((s) => s?.id === (cl?.sectionId || student?.sectionId)),
+    () => (sections || []).find((s) => s?.id === (student?.sectionId || cl?.sectionId)),
     [sections, cl, student]
   );
   const fieldsMap = useMemo(() => Object.fromEntries((fields || []).map((f) => [f?.id, f])), [fields]);
@@ -272,9 +274,10 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       .map((c) => {
         const linkedProg = c.programId ? (wingPrograms || []).find((p) => p.id === c.programId) : null;
         const linkedWing = c.wingId ? (wings || []).find((w) => w.id === c.wingId) : null;
+        const linkedTeam = c.teamId ? (teams || []).find((t) => t.id === c.teamId) : team;
         return {
           ...c,
-          template: c.template || resolveCertificateTemplate(linkedProg, linkedWing),
+          template: c.template || resolveCertificateTemplate(linkedProg, linkedWing, linkedTeam),
           awardTitle: c.awardTitle || c.title || `${c.wingName || 'Union'} Certificate`,
           issueDate: c.issueDate || c.issuedDate || c.createdAt || new Date().toISOString().slice(0, 10)
         };
@@ -285,7 +288,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       const w = (wings || []).find((x) => x.id === p.wingId);
       const wName = w?.name || 'Union Wing';
       const wShort = w?.shortName || w?.name || 'Wing';
-      const tpl = resolveCertificateTemplate(p, w);
+      const tpl = resolveCertificateTemplate(p, w, team);
       if (p.winners) {
         const checkWinner = (entry, place) => {
           if (!entry) return;
@@ -380,15 +383,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
 
   const unreadCount = useMemo(() => {
     return (notifications || []).filter((n) => {
-      const isTargeted =
-        !n.userId ||
-        n.userId === 'all' ||
-        n.userId === currentUser?.id ||
-        n.userId === currentUser?.studentId ||
-        n.userId === currentUser?.username ||
-        (n.userId === 'students' && currentUser?.role === 'student');
-
-      if (!isTargeted) return false;
+      if (!isNotificationForUser(n, currentUser)) return false;
       const readBy = Array.isArray(n.readBy) ? n.readBy : [];
       const hasRead =
         readBy.includes(currentUser?.id) ||
@@ -590,6 +585,11 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       isDark={isDark}
       setIsDark={setIsDark}
     >
+      {Array.isArray(currentUser?.availableRoles) && currentUser.availableRoles.length > 1 && (
+        <div className="px-4 sm:px-6 pt-3 flex justify-end">
+          <RoleSwitcherBar />
+        </div>
+      )}
       {renderScreen()}
     </AppShell>
   );

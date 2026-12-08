@@ -23,6 +23,7 @@ const AuthContext = createContext({
 export const AuthProvider = ({ children }) => {
   const {
     students,
+    teams,
     judges,
     addAuditLog,
     setStudents,
@@ -35,6 +36,52 @@ export const AuthProvider = ({ children }) => {
     updateAdminPassword,
     updateStudentPassword
   } = useApp();
+
+  const resolveMultiRoleProfile = (studentMatch, officialMatch) => {
+    const roles = [];
+    const stId = studentMatch?.id;
+    const matchedTeam = (teams || []).find(
+      (t) =>
+        stId &&
+        (t.id === studentMatch?.teamId ||
+          t.leaderId === stId ||
+          t.leader1Id === stId ||
+          t.leader2Id === stId)
+    );
+    const matchedSportsGroup = (sportsGroups || []).find(
+      (sg) =>
+        stId &&
+        (sg.leaderId === stId || sg.managerId === stId)
+    );
+    const isTeamLeader = Boolean(
+      studentMatch?.isLeader ||
+        (matchedTeam &&
+          (matchedTeam.leaderId === stId ||
+            matchedTeam.leader1Id === stId ||
+            matchedTeam.leader2Id === stId)) ||
+        matchedSportsGroup
+    );
+    let unionRole = null;
+    if (officialMatch) {
+      const isOfficialExec =
+        officialMatch.category === 'executive' ||
+        officialMatch.role === 'executive' ||
+        officialMatch.assignedWingId === 'all';
+      unionRole = isOfficialExec ? 'executive' : (officialMatch.role || 'convener');
+    }
+
+    if (studentMatch) roles.push('student');
+    if (isTeamLeader) roles.push('leader');
+    if (unionRole && !roles.includes(unionRole)) roles.push(unionRole);
+
+    return {
+      availableRoles: roles,
+      isTeamLeader,
+      matchedTeam,
+      matchedSportsGroup,
+      unionRole
+    };
+  };
 
   const [authError, setAuthError] = useState(() => {
     if (isLocalPreview) return null;
@@ -188,37 +235,46 @@ export const AuthProvider = ({ children }) => {
       (currentUser.name && s.name && s.name.trim().toLowerCase() === currentUser.name.trim().toLowerCase())
     );
 
-    if (officialMatch) {
-      const isOfficialExec = officialMatch.category === 'executive' || officialMatch.role === 'executive' || officialMatch.assignedWingId === 'all';
-      const unionRole = isOfficialExec ? 'executive' : (officialMatch.role || 'convener');
-      const expectedRoles = studentMatch ? ['student', unionRole] : [unionRole];
+    if (officialMatch || studentMatch) {
+      const { availableRoles: expectedRoles, isTeamLeader, matchedTeam, matchedSportsGroup, unionRole } =
+        resolveMultiRoleProfile(studentMatch, officialMatch);
+
+      if (expectedRoles.length === 0) return;
+
+      const prevRolesKey = (currentUser.availableRoles || []).join(',');
+      const nextRolesKey = expectedRoles.join(',');
 
       if (
-        !currentUser.unionOfficial ||
-        currentUser.unionRole !== unionRole ||
-        !currentUser.availableRoles ||
-        currentUser.availableRoles.length !== expectedRoles.length ||
-        (studentMatch && !currentUser.studentData)
+        prevRolesKey !== nextRolesKey ||
+        (officialMatch && !currentUser.unionOfficial) ||
+        (officialMatch && currentUser.unionRole !== unionRole) ||
+        (studentMatch && !currentUser.studentData) ||
+        Boolean(currentUser.isLeader) !== isTeamLeader
       ) {
         setCurrentUser(prev => {
           if (!prev) return null;
           return {
             ...prev,
-            studentId: studentMatch?.id || prev.studentId || officialMatch.studentId,
-            cicNo: prev.cicNo || studentMatch?.cicNo || officialMatch.cicNo,
-            classId: prev.classId || studentMatch?.classId || officialMatch.classId,
-            teamId: prev.teamId || studentMatch?.teamId || officialMatch.teamId,
+            studentId: studentMatch?.id || prev.studentId || officialMatch?.studentId || null,
+            cicNo: prev.cicNo || studentMatch?.cicNo || officialMatch?.cicNo || null,
+            classId: prev.classId || studentMatch?.classId || officialMatch?.classId || null,
+            teamId: prev.teamId || studentMatch?.teamId || matchedTeam?.id || officialMatch?.teamId || null,
+            isLeader: isTeamLeader || Boolean(prev.isLeader),
+            leaderRole: studentMatch?.leaderRole || prev.leaderRole || (matchedTeam?.leader2Id === studentMatch?.id ? 'leader2' : 'leader1'),
+            sportsGroupId: prev.sportsGroupId || matchedSportsGroup?.id || null,
             availableRoles: expectedRoles,
-            unionRole: unionRole,
-            unionOfficial: officialMatch,
-            positionId: officialMatch.positionId || prev.positionId || null,
-            assignedWingIds: officialMatch.assignedWingIds || (officialMatch.assignedWingId && officialMatch.assignedWingId !== 'all' ? [officialMatch.assignedWingId] : []),
+            unionRole: unionRole || prev.unionRole || null,
+            unionOfficial: officialMatch || prev.unionOfficial || null,
+            positionId: officialMatch?.positionId || prev.positionId || null,
+            assignedWingIds: officialMatch
+              ? (officialMatch.assignedWingIds || (officialMatch.assignedWingId && officialMatch.assignedWingId !== 'all' ? [officialMatch.assignedWingId] : []))
+              : (prev.assignedWingIds || []),
             studentData: studentMatch || prev.studentData || null
           };
         });
       }
     }
-  }, [currentUser?.id, currentUser?.username, currentUser?.cicNo, unionOfficials, students]);
+  }, [currentUser?.id, currentUser?.username, currentUser?.cicNo, unionOfficials, students, teams, sportsGroups]);
   useEffect(() => {
     try {
       if (currentUser) {
@@ -315,10 +371,10 @@ export const AuthProvider = ({ children }) => {
         (o.name && o.name.trim().toLowerCase() === student.name.trim().toLowerCase())
       );
 
+      const { availableRoles, isTeamLeader, matchedTeam, matchedSportsGroup, unionRole } =
+        resolveMultiRoleProfile(student, officialMatch);
       let initialRole = 'student';
-      let availableRoles = ['student'];
       let unionOfficial = null;
-      let unionRole = null;
 
       if (officialMatch) {
         // Security Rule: If student has been appointed to a Union position by Admin,
@@ -338,9 +394,6 @@ export const AuthProvider = ({ children }) => {
           throw new Error("Invalid password for this Union Official account. Please enter the password assigned by Admin.");
         }
 
-        const isOfficialExec = officialMatch.category === 'executive' || officialMatch.role === 'executive' || officialMatch.assignedWingId === 'all';
-        unionRole = isOfficialExec ? 'executive' : (officialMatch.role || 'convener');
-        availableRoles = ['student', unionRole];
         unionOfficial = officialMatch;
         initialRole = unionRole;
       }
@@ -359,17 +412,20 @@ export const AuthProvider = ({ children }) => {
           id: student.id,
           name: student.name,
           username: student.username || student.cicNo,
-          teamId: student.teamId,
+          teamId: student.teamId || matchedTeam?.id,
           classId: student.classId,
+          className: student.className,
           chestNo: student.chestNo,
           cicNo: student.cicNo,
-          isLeader: student.isLeader
+          isLeader: isTeamLeader
         },
-        teamId: student.teamId,
+        teamId: student.teamId || matchedTeam?.id,
         classId: student.classId,
         chestNo: student.chestNo,
         cicNo: student.cicNo,
-        isLeader: student.isLeader,
+        isLeader: isTeamLeader,
+        leaderRole: student.leaderRole || (matchedTeam?.leader2Id === student.id ? 'leader2' : 'leader1'),
+        sportsGroupId: matchedSportsGroup?.id || null,
         assignedWingId: initialRole === 'student' ? null : (unionOfficial?.assignedWingId || null),
         wingId: initialRole === 'student' ? null : (unionOfficial?.assignedWingId || null),
         designation: initialRole === 'student'
@@ -397,8 +453,10 @@ export const AuthProvider = ({ children }) => {
           (o.name && o.name.trim().toLowerCase() === studentByPass.name.trim().toLowerCase())
         );
 
+        const { availableRoles: multiRoles, isTeamLeader, matchedTeam } =
+          resolveMultiRoleProfile(studentByPass, officialMatch);
         let initialRole = 'student';
-        let availableRoles = ['student'];
+        let availableRoles = multiRoles.length > 0 ? multiRoles : ['student'];
         let unionOfficial = null;
         let unionRole = null;
 
@@ -416,21 +474,23 @@ export const AuthProvider = ({ children }) => {
           availableRoles,
           unionRole,
           unionOfficial,
+          isLeader: isTeamLeader,
+          leaderRole: studentByPass.leaderRole || 'leader1',
+          teamId: studentByPass.teamId || matchedTeam?.id,
+          classId: studentByPass.classId,
+          chestNo: studentByPass.chestNo,
+          cicNo: studentByPass.cicNo,
           studentData: {
             id: studentByPass.id,
             name: studentByPass.name,
             username: studentByPass.username || studentByPass.cicNo,
-            teamId: studentByPass.teamId,
+            teamId: studentByPass.teamId || matchedTeam?.id,
             classId: studentByPass.classId,
+            className: studentByPass.className,
             chestNo: studentByPass.chestNo,
             cicNo: studentByPass.cicNo,
-            isLeader: studentByPass.isLeader
+            isLeader: isTeamLeader
           },
-          teamId: studentByPass.teamId,
-          classId: studentByPass.classId,
-          chestNo: studentByPass.chestNo,
-          cicNo: studentByPass.cicNo,
-          isLeader: studentByPass.isLeader,
           designation: studentByPass.className ? `Student (${studentByPass.className})` : 'Student'
         };
         setCurrentUser(userObj);
@@ -462,7 +522,8 @@ export const AuthProvider = ({ children }) => {
           (s.name && s.name.trim().toLowerCase() === official.name.trim().toLowerCase())
         );
 
-        const availableRoles = studentMatch ? ['student', unionRole] : [unionRole];
+        const { availableRoles, isTeamLeader, matchedTeam } =
+          resolveMultiRoleProfile(studentMatch, official);
 
         const userObj = {
           id: official.id,
@@ -475,15 +536,19 @@ export const AuthProvider = ({ children }) => {
           availableRoles,
           unionRole,
           unionOfficial: official,
+          isLeader: isTeamLeader,
+          leaderRole: studentMatch?.leaderRole || 'leader1',
+          teamId: studentMatch?.teamId || matchedTeam?.id || official.teamId || null,
           studentData: studentMatch ? {
             id: studentMatch.id,
             name: studentMatch.name,
             username: studentMatch.username || studentMatch.cicNo,
-            teamId: studentMatch.teamId,
+            teamId: studentMatch.teamId || matchedTeam?.id,
             classId: studentMatch.classId,
+            className: studentMatch.className,
             chestNo: studentMatch.chestNo,
             cicNo: studentMatch.cicNo,
-            isLeader: studentMatch.isLeader
+            isLeader: isTeamLeader
           } : null,
           designation: official.designation,
           positionId: official.positionId || null,
@@ -553,19 +618,54 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // 5. Check Team Leaders
-    const leaderStudent = studentPool.find(s => s.isLeader && s.leaderUsername && s.leaderUsername.toLowerCase() === trimmedUser);
+    // 5. Check Team Leaders (credentials issued by Admin or Fine Arts Convenor)
+    const leaderStudent = studentPool.find(
+      (s) =>
+        (s.isLeader || (teams || []).some((t) => t.leaderId === s.id || t.leader1Id === s.id || t.leader2Id === s.id)) &&
+        s.leaderUsername &&
+        s.leaderUsername.toLowerCase() === trimmedUser
+    );
     if (leaderStudent) {
-      const isValid = await verifyPassword(candidatePass, leaderStudent.leaderPasswordHash);
+      const officialMatch = officialPool.find(
+        (o) =>
+          (o.studentId && o.studentId === leaderStudent.id) ||
+          (o.cicNo && leaderStudent.cicNo && String(o.cicNo).trim().toLowerCase() === String(leaderStudent.cicNo).trim().toLowerCase()) ||
+          (o.name && leaderStudent.name && o.name.trim().toLowerCase() === leaderStudent.name.trim().toLowerCase())
+      );
+      const isValid =
+        (leaderStudent.leaderPasswordHash && (await verifyPassword(candidatePass, leaderStudent.leaderPasswordHash))) ||
+        (leaderStudent.leaderPassword && candidatePass === leaderStudent.leaderPassword) ||
+        (!leaderStudent.leaderPasswordHash && candidatePass === 'leader123');
       if (isValid) {
+        const { availableRoles, matchedTeam, unionRole } = resolveMultiRoleProfile(leaderStudent, officialMatch);
         const userObj = {
           id: leaderStudent.id,
+          studentId: leaderStudent.id,
           name: leaderStudent.name,
           username: leaderStudent.leaderUsername,
           role: 'leader',
-          teamId: leaderStudent.teamId,
+          activeRole: 'leader',
+          availableRoles: availableRoles.includes('leader') ? availableRoles : ['student', 'leader'],
+          unionRole,
+          unionOfficial: officialMatch || null,
+          isLeader: true,
+          leaderRole: leaderStudent.leaderRole || (matchedTeam?.leader2Id === leaderStudent.id ? 'leader2' : 'leader1'),
+          teamId: leaderStudent.teamId || matchedTeam?.id,
+          classId: leaderStudent.classId,
           chestNo: leaderStudent.chestNo,
-          cicNo: leaderStudent.cicNo
+          cicNo: leaderStudent.cicNo,
+          designation: 'Team Leader',
+          studentData: {
+            id: leaderStudent.id,
+            name: leaderStudent.name,
+            username: leaderStudent.username || leaderStudent.cicNo,
+            teamId: leaderStudent.teamId || matchedTeam?.id,
+            classId: leaderStudent.classId,
+            className: leaderStudent.className,
+            chestNo: leaderStudent.chestNo,
+            cicNo: leaderStudent.cicNo,
+            isLeader: true
+          }
         };
         setCurrentUser(userObj);
         return userObj;
@@ -579,20 +679,39 @@ export const AuthProvider = ({ children }) => {
     );
     if (sportsGroupMatch) {
       const stLeader = studentPool.find(s => s.id === sportsGroupMatch.leaderId);
-      const isLeaderPass = (candidatePass === 'leader123') || (stLeader && candidatePass === stLeader.cicNo);
+      const officialMatch = stLeader
+        ? officialPool.find(
+            (o) =>
+              (o.studentId && o.studentId === stLeader.id) ||
+              (o.cicNo && stLeader.cicNo && String(o.cicNo).trim().toLowerCase() === String(stLeader.cicNo).trim().toLowerCase())
+          )
+        : null;
+      const isLeaderPass =
+        (candidatePass === 'leader123') ||
+        (stLeader && candidatePass === stLeader.cicNo) ||
+        (stLeader?.leaderPasswordHash && (await verifyPassword(candidatePass, stLeader.leaderPasswordHash)));
       if (isLeaderPass) {
+        const { availableRoles, unionRole } = resolveMultiRoleProfile(stLeader, officialMatch);
         const userObj = {
           id: stLeader?.id || sportsGroupMatch.leaderId || sportsGroupMatch.id,
+          studentId: stLeader?.id || sportsGroupMatch.leaderId || null,
           name: stLeader?.name || sportsGroupMatch.leaderName || 'Sports Team Leader',
           username: sportsGroupMatch.leaderUsername || trimmedUser,
           role: 'leader',
+          activeRole: 'leader',
+          availableRoles: availableRoles.includes('leader') ? availableRoles : (stLeader ? ['student', 'leader'] : ['leader']),
+          unionRole,
+          unionOfficial: officialMatch || null,
+          isLeader: true,
           isSportsLeader: true,
           sportsGroupId: sportsGroupMatch.id,
           sportsGroupName: sportsGroupMatch.name,
           sport: sportsGroupMatch.sport,
           teamId: stLeader?.teamId || null,
           chestNo: stLeader?.chestNo || null,
-          cicNo: stLeader?.cicNo || null
+          cicNo: stLeader?.cicNo || null,
+          designation: 'Team Leader',
+          studentData: stLeader || null
         };
         setCurrentUser(userObj);
         if (typeof addAuditLog === 'function') {
@@ -710,17 +829,18 @@ export const AuthProvider = ({ children }) => {
   };
 
   /**
-   * Switches the active profile view between student and union position (convener/executive)
+   * Switches the active profile view between student, team leader, and union position (convener/executive)
    */
   const switchRole = (targetRole) => {
     if (!currentUser) return;
-    if (targetRole !== 'student' && targetRole !== 'convener' && targetRole !== 'executive') return;
+    if (!['student', 'leader', 'convener', 'executive'].includes(targetRole)) return;
 
     setCurrentUser(prev => {
       if (!prev) return null;
       const off = prev.unionOfficial;
       const st = prev.studentData;
       const isUnion = targetRole === 'convener' || targetRole === 'executive';
+      const isLeader = targetRole === 'leader';
 
       const updated = {
         ...prev,
@@ -728,7 +848,9 @@ export const AuthProvider = ({ children }) => {
         activeRole: targetRole,
         designation: isUnion
           ? (off?.designation || prev.designation || 'Union Official')
-          : (st?.className ? `Student (${st.className})` : 'Student'),
+          : isLeader
+            ? 'Team Leader'
+            : (st?.className ? `Student (${st.className})` : 'Student'),
         assignedWingId: isUnion ? (off?.assignedWingId || prev.assignedWingId || null) : null,
         wingId: isUnion ? (off?.assignedWingId || prev.wingId || null) : null
       };

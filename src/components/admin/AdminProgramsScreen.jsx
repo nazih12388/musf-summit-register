@@ -12,6 +12,8 @@ import {
 import { SummitRegisterModule } from './SummitRegisterModule';
 import { ProgramDetailScreen } from '../wing/ProgramDetailScreen';
 import { useLanguage } from '../../context/LanguageContext';
+import { useApp } from '../../context/AppContext';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -49,6 +51,8 @@ export const AdminProgramsScreen = ({
   onAddCertificate
 }) => {
   const { tr } = useLanguage();
+  const { sendNotification } = useApp();
+  const [pendingNotifyProgram, setPendingNotifyProgram] = useState(null);
   const [segment, setSegment] = useState('union'); // 'union' | 'summit'
   const [selectedProgramId, setSelectedProgramId] = useState(initialProgramId);
   const [detailTab, setDetailTab] = useState(initialProgramTab);
@@ -140,14 +144,20 @@ export const AdminProgramsScreen = ({
         wingId: formData.wingId || wings[0]?.id || 'fine_arts',
         maxRegistrations: Number(formData.maxRegistrations) || 0,
         maxPerWing: Number(formData.maxPerWing) || 0,
-        entryFee: Number(formData.entryFee) || 0
+        entryFee: Number(formData.entryFee) || 0,
+        notifyAll: false
       },
-      actorName
+      actorName,
+      { notifyAll: false }
     );
     setAddOpen(false);
     if (created) {
-      setDetailTab('entries');
-      setSelectedProgramId(created.id);
+      if (created.type !== 'meeting') {
+        setPendingNotifyProgram(created);
+      } else {
+        setDetailTab('entries');
+        setSelectedProgramId(created.id);
+      }
     }
   };
 
@@ -349,6 +359,40 @@ export const AdminProgramsScreen = ({
           </button>
         </form>
       </Sheet>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingNotifyProgram)}
+        onClose={() => {
+          const target = pendingNotifyProgram;
+          setPendingNotifyProgram(null);
+          if (target) {
+            setDetailTab('entries');
+            setSelectedProgramId(target.id);
+          }
+        }}
+        onConfirm={() => {
+          if (pendingNotifyProgram) {
+            const wObj = wingsMap[pendingNotifyProgram.wingId];
+            const wName = wObj?.name || wObj?.shortName || 'Union Wing';
+            const typeLabel = pendingNotifyProgram.type === 'competition' ? 'Competition' : 'Program';
+            sendNotification?.(
+              'all',
+              `[${wName}] New ${typeLabel}: ${pendingNotifyProgram.title}`,
+              `${pendingNotifyProgram.title} organized by ${wName} is scheduled on ${pendingNotifyProgram.date} at ${pendingNotifyProgram.venue || 'Campus Auditorium'}. ${pendingNotifyProgram.isRegistrationOpen ? 'Registration is now open on your dashboard!' : ''}`,
+              'broadcast',
+              { wingId: pendingNotifyProgram.wingId, programId: pendingNotifyProgram.id, type: pendingNotifyProgram.type, linkTab: 'programs', audience: 'all', isGeneral: true }
+            );
+            const target = pendingNotifyProgram;
+            setPendingNotifyProgram(null);
+            setDetailTab('entries');
+            setSelectedProgramId(target.id);
+          }
+        }}
+        title="Send notification to all students?"
+        message={`"${pendingNotifyProgram?.title || 'This program'}" has been saved. Would you like to broadcast a general notification to all students?`}
+        confirmLabel="OK / Send"
+        cancelLabel="No / Skip"
+      />
     </div>
   );
 };

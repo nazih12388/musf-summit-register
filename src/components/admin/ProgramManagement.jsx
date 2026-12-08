@@ -4,6 +4,8 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { printFineArtsProgramList } from '../../utils/programListPrint';
+import { doesStudentMatchProgramSection } from '../../utils/classSection';
 import {
   Calendar,
   Plus,
@@ -32,6 +34,7 @@ import {
   Edit,
   Gavel,
   Search,
+  Printer,
   Trash2,
   CheckSquare,
   Square,
@@ -44,6 +47,8 @@ export const ProgramManagement = () => {
   const {
     summits = [],
     sections = [],
+    classes = [],
+    classesMap = {},
     fields = [],
     programLibrary = [],
     programs = [],
@@ -51,6 +56,7 @@ export const ProgramManagement = () => {
     students = [],
     teams = [],
     judges = [],
+    addSummit,
     assignProgramToSummit,
     updateSummitProgramAllocation,
     bulkAssignSummitProgramToAllTeams,
@@ -89,8 +95,11 @@ export const ProgramManagement = () => {
   const [addTime, setAddTime] = useState('10:00 AM');
   const [addAssignedJudges, setAddAssignedJudges] = useState([]);
 
-  // Target Team Radio Selection (one team at a time, default to first team)
+  // Target Team Multi-Selection & Active Preview Team
   const [assignTargetTeamId, setAssignTargetTeamId] = useState(teams[0]?.id || 'team_a');
+  const [selectedTargetTeamIds, setSelectedTargetTeamIds] = useState(() =>
+    (teams || []).map((t) => t.id)
+  );
 
   // Skill-based list filter & multi-selection
   const [selectedSkillFieldId, setSelectedSkillFieldId] = useState('all');
@@ -136,19 +145,86 @@ export const ProgramManagement = () => {
   // Cancel Program Confirm
   const [cancellingProgram, setCancellingProgram] = useState(null);
 
-  // Programs for current summit & section
+  // Print Program List Modal State
+  const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+  const [printFilterMode, setPrintFilterMode] = useState('all'); // 'all' | 'team' | 'section'
+  const [printFilterValue, setPrintFilterValue] = useState('all');
+
+  // Quick "+ New Summit" Modal State
+  const [isNewSummitModalOpen, setIsNewSummitModalOpen] = useState(false);
+  const [newSummitForm, setNewSummitForm] = useState({
+    name: '',
+    date: new Date().toISOString().slice(0, 10),
+    venue: 'Campus Auditorium'
+  });
+
+  const handleCreateQuickSummit = (e) => {
+    e.preventDefault();
+    if (!newSummitForm.name.trim() || !addSummit) return;
+    const created = addSummit(
+      {
+        name: newSummitForm.name.trim(),
+        date: newSummitForm.date,
+        month: (newSummitForm.date || '').slice(0, 7) || new Date().toISOString().slice(0, 7),
+        venue: newSummitForm.venue.trim() || 'Campus Auditorium',
+        status: 'open'
+      },
+      currentUser?.username || 'admin'
+    );
+    if (created?.id) {
+      setSelectedSummitId(created.id);
+    }
+    setIsNewSummitModalOpen(false);
+    setNewSummitForm({ name: '', date: new Date().toISOString().slice(0, 10), venue: 'Campus Auditorium' });
+  };
+
+  // Programs for current summit & section (legacy untagged programs default to first summit)
+  const defaultSummitId = summits[0]?.id || 'summit1';
   const currentSummitPrograms = useMemo(() => {
-    return programs.filter(p => p.summitId === selectedSummitId);
-  }, [programs, selectedSummitId]);
+    return programs.filter(p => (p.summitId || defaultSummitId) === selectedSummitId);
+  }, [programs, selectedSummitId, defaultSummitId]);
 
   const sectionPrograms = useMemo(() => {
     return currentSummitPrograms.filter(p => p.sectionId === activeSection || p.sectionId === 'both');
   }, [currentSummitPrograms, activeSection]);
 
-  // Active selected target team (for Radio Selection)
+  // Active selected target team (for side-panel inspection)
   const selectedTargetTeam = useMemo(() => {
     return teams.find(t => t.id === assignTargetTeamId) || teams[0];
   }, [teams, assignTargetTeamId]);
+
+  const effectiveTargetTeamIds = useMemo(() => {
+    const validIds = new Set((teams || []).map(t => t.id));
+    const filtered = (selectedTargetTeamIds || []).filter(id => validIds.has(id));
+    return filtered.length > 0 ? filtered : (selectedTargetTeam ? [selectedTargetTeam.id] : []);
+  }, [selectedTargetTeamIds, teams, selectedTargetTeam]);
+
+  const allTeamsSelected = teams.length > 0 && effectiveTargetTeamIds.length === teams.length;
+  const targetSummaryLabel = allTeamsSelected
+    ? 'All Teams'
+    : effectiveTargetTeamIds.length === 1
+      ? (teams.find(t => t.id === effectiveTargetTeamIds[0])?.name || 'Selected Team')
+      : `${effectiveTargetTeamIds.length} Teams`;
+
+  const toggleAllTargetTeams = () => {
+    if (allTeamsSelected) {
+      setSelectedTargetTeamIds(selectedTargetTeam ? [selectedTargetTeam.id] : []);
+    } else {
+      setSelectedTargetTeamIds(teams.map(t => t.id));
+    }
+  };
+
+  const toggleTargetTeam = (teamId) => {
+    setAssignTargetTeamId(teamId);
+    setSelectedTargetTeamIds(prev => {
+      const exists = prev.includes(teamId);
+      if (exists) {
+        const next = prev.filter(id => id !== teamId);
+        return next.length > 0 ? next : [teamId];
+      }
+      return [...prev, teamId];
+    });
+  };
 
   // Total assigned count per team (for radio card live badges)
   const teamAssignedCounts = useMemo(() => {
@@ -241,10 +317,10 @@ export const ProgramManagement = () => {
     setSelectedSkillProgIds([]);
   };
 
-  // Assign all selected to target team
+  // Assign all selected to target teams (single, multiple, or All Teams)
   const handleAssignSelectedToTargetTeam = () => {
-    if (selectedSkillProgIds.length === 0 || !selectedTargetTeam) return;
-    const targetTeamId = selectedTargetTeam.id;
+    if (selectedSkillProgIds.length === 0 || effectiveTargetTeamIds.length === 0) return;
+    const targetIdSet = new Set(effectiveTargetTeamIds);
     let count = 0;
 
     selectedSkillProgIds.forEach(libProgId => {
@@ -256,17 +332,19 @@ export const ProgramManagement = () => {
       );
 
       if (existingProg) {
-        updateSummitProgramAllocation(
-          existingProg.id,
-          targetTeamId,
-          { assigned: true, allowedCount: Number(assignSlotCount) || 1 },
-          currentUser?.username
-        );
+        effectiveTargetTeamIds.forEach(tid => {
+          updateSummitProgramAllocation(
+            existingProg.id,
+            tid,
+            { assigned: true, allowedCount: Number(assignSlotCount) || 1 },
+            currentUser?.username
+          );
+        });
       } else {
         const teamAllocations = {};
         teams.forEach(t => {
           teamAllocations[t.id] = {
-            assigned: t.id === targetTeamId,
+            assigned: targetIdSet.has(t.id),
             allowedCount: Number(assignSlotCount) || 1
           };
         });
@@ -289,38 +367,42 @@ export const ProgramManagement = () => {
       count++;
     });
 
-    setAssignToast(`Successfully assigned ${count} program(s) to ${selectedTargetTeam.name}!`);
+    setAssignToast(`Successfully assigned ${count} program(s) to ${targetSummaryLabel}!`);
     setSelectedSkillProgIds([]);
     setTimeout(() => setAssignToast(''), 3500);
   };
 
-  // Quick single program toggle (assign or unassign)
+  // Quick single program toggle (assign or unassign across selected teams)
   const handleToggleSingleProgramAssign = (libProg) => {
-    if (!selectedTargetTeam) return;
-    const targetTeamId = selectedTargetTeam.id;
+    if (effectiveTargetTeamIds.length === 0) return;
+    const targetIdSet = new Set(effectiveTargetTeamIds);
     const status = getLibProgTargetStatus(libProg);
 
     if (status.isAssigned && status.summitProg) {
-      updateSummitProgramAllocation(
-        status.summitProg.id,
-        targetTeamId,
-        { assigned: false, allowedCount: 0 },
-        currentUser?.username
-      );
-      setAssignToast(`Removed "${libProg.name}" from ${selectedTargetTeam.name}.`);
+      effectiveTargetTeamIds.forEach(tid => {
+        updateSummitProgramAllocation(
+          status.summitProg.id,
+          tid,
+          { assigned: false, allowedCount: 0 },
+          currentUser?.username
+        );
+      });
+      setAssignToast(`Removed "${libProg.name}" from ${targetSummaryLabel}.`);
     } else if (status.summitProg) {
-      updateSummitProgramAllocation(
-        status.summitProg.id,
-        targetTeamId,
-        { assigned: true, allowedCount: Number(assignSlotCount) || 1 },
-        currentUser?.username
-      );
-      setAssignToast(`Assigned "${libProg.name}" to ${selectedTargetTeam.name}!`);
+      effectiveTargetTeamIds.forEach(tid => {
+        updateSummitProgramAllocation(
+          status.summitProg.id,
+          tid,
+          { assigned: true, allowedCount: Number(assignSlotCount) || 1 },
+          currentUser?.username
+        );
+      });
+      setAssignToast(`Assigned "${libProg.name}" to ${targetSummaryLabel}!`);
     } else {
       const teamAllocations = {};
       teams.forEach(t => {
         teamAllocations[t.id] = {
-          assigned: t.id === targetTeamId,
+          assigned: targetIdSet.has(t.id),
           allowedCount: Number(assignSlotCount) || 1
         };
       });
@@ -339,7 +421,7 @@ export const ProgramManagement = () => {
         teamAllocations,
         allowLeaderMarkEntry: false
       }, currentUser?.username);
-      setAssignToast(`Assigned "${libProg.name}" to ${selectedTargetTeam.name}!`);
+      setAssignToast(`Assigned "${libProg.name}" to ${targetSummaryLabel}!`);
     }
     setTimeout(() => setAssignToast(''), 3000);
   };
@@ -357,15 +439,16 @@ export const ProgramManagement = () => {
     setTimeout(() => setAssignToast(''), 3000);
   };
 
-  // Add custom program and assign to selectedTargetTeam
+  // Add custom program and assign to selectedTargetTeamIds
   const handleAddCustomProgramSubmit = (e) => {
     if (e && e.preventDefault) e.preventDefault();
-    if (!newCustomProg.name.trim() || !selectedTargetTeam) return;
+    if (!newCustomProg.name.trim() || effectiveTargetTeamIds.length === 0) return;
 
+    const targetIdSet = new Set(effectiveTargetTeamIds);
     const teamAllocations = {};
     teams.forEach(t => {
       teamAllocations[t.id] = {
-        assigned: t.id === selectedTargetTeam.id,
+        assigned: targetIdSet.has(t.id),
         allowedCount: Number(newCustomProg.defaultAllowedPerTeam) || 1
       };
     });
@@ -381,7 +464,7 @@ export const ProgramManagement = () => {
       teamAllocations
     }, currentUser?.username);
 
-    setAssignToast(`Created and assigned "${newCustomProg.name}" to ${selectedTargetTeam.name}!`);
+    setAssignToast(`Created and assigned "${newCustomProg.name}" to ${targetSummaryLabel}!`);
     setIsCustomEventModalOpen(false);
     setNewCustomProg({
       name: '',
@@ -577,7 +660,7 @@ export const ProgramManagement = () => {
           </div>
         </div>
 
-        {/* 1. TARGET TEAMS: RADIO BUTTON SELECTION (ONE AT A TIME) */}
+        {/* 1. TARGET TEAMS: MULTI-SELECT + ALL TEAMS TOGGLE */}
         <div className="bg-white dark:bg-[#0F1B2B] rounded-2xl border-2 border-teal-500/30 p-4 sm:p-5 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
@@ -585,40 +668,54 @@ export const ProgramManagement = () => {
                 <Users className="w-4 h-4 text-[#0E7C86]" />
                 <span>{tr('Assign to House Teams (Target Teams):', 'ഹൗസ് ടീമുകൾക്ക് നൽകുക:')}</span>
                 <span className="text-[11px] font-normal text-slate-400 dark:text-slate-500">
-                  (Select one team at a time)
+                  (Multi-select or All Teams)
                 </span>
               </label>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Current selected team: <strong className="text-[#0E7C86] font-bold">{selectedTargetTeam?.name || 'None'}</strong>. Program list and side panel show allocations for this team.
+                Assigning to: <strong className="text-[#0E7C86] font-bold">{targetSummaryLabel}</strong> • Side panel previewing: <strong>{selectedTargetTeam?.name || 'None'}</strong>
               </p>
             </div>
-            <div className="text-xs font-semibold text-slate-400">
-              Total {teams.length} Teams
-            </div>
+            <button
+              type="button"
+              onClick={toggleAllTargetTeams}
+              className={`px-3.5 py-2 rounded-xl border-2 text-xs font-bold inline-flex items-center gap-2 cursor-pointer transition shrink-0 ${
+                allTeamsSelected
+                  ? 'bg-[#0E7C86] border-[#0E7C86] text-white shadow-xs'
+                  : 'bg-teal-50/70 dark:bg-teal-950/30 border-[#0E7C86]/40 text-[#0E7C86] dark:text-teal-300'
+              }`}
+            >
+              <input
+                type="checkbox"
+                checked={allTeamsSelected}
+                onChange={toggleAllTargetTeams}
+                className="w-4 h-4 rounded accent-white"
+              />
+              <span>All Teams ({teams.length})</span>
+            </button>
           </div>
 
-          {/* Grid of Team Radio Buttons */}
+          {/* Grid of Multi-Select Team Checkboxes */}
           <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3 pt-1">
             {teams.map(t => {
-              const isSelected = selectedTargetTeam?.id === t.id;
+              const isSelected = effectiveTargetTeamIds.includes(t.id);
+              const isPreview = selectedTargetTeam?.id === t.id;
               const count = teamAssignedCounts[t.id] || 0;
               return (
                 <label
                   key={t.id}
-                  onClick={() => setAssignTargetTeamId(t.id)}
+                  onClick={() => toggleTargetTeam(t.id)}
                   className={`p-3.5 rounded-2xl border-2 flex items-center justify-between gap-2.5 cursor-pointer transition select-none ${
                     isSelected
-                      ? 'bg-teal-50/90 dark:bg-teal-950/50 border-[#0E7C86] shadow-sm ring-2 ring-[#0E7C86]/30'
+                      ? 'bg-teal-50/90 dark:bg-teal-950/50 border-[#0E7C86] shadow-sm ring-2 ring-[#0E7C86]/20'
                       : 'bg-slate-50/70 dark:bg-slate-900/60 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <input
-                      type="radio"
-                      name="assignTargetTeamRadio"
+                      type="checkbox"
                       checked={isSelected}
-                      onChange={() => setAssignTargetTeamId(t.id)}
-                      className="w-4 h-4 text-[#0E7C86] focus:ring-[#0E7C86] border-slate-300"
+                      onChange={() => {}}
+                      className="w-4 h-4 rounded text-[#0E7C86] focus:ring-[#0E7C86] border-slate-300"
                     />
                     <span
                       className="w-3.5 h-3.5 rounded-full shrink-0 shadow-xs"
@@ -629,7 +726,7 @@ export const ProgramManagement = () => {
                         {t.name}
                       </span>
                       <span className="text-[10px] text-slate-400 font-mono">
-                        {isSelected ? 'Active Team' : 'Click to select'}
+                        {isPreview ? 'Previewing' : isSelected ? 'Selected' : 'Click to add'}
                       </span>
                     </div>
                   </div>
@@ -814,7 +911,7 @@ export const ProgramManagement = () => {
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       <span>
-                        Assign {selectedSkillProgIds.length > 0 ? selectedSkillProgIds.length : ''} to {selectedTargetTeam?.name || 'Selected Team'}
+                        Assign {selectedSkillProgIds.length > 0 ? selectedSkillProgIds.length : ''} to {targetSummaryLabel}
                       </span>
                     </button>
                   </div>
@@ -1023,7 +1120,7 @@ export const ProgramManagement = () => {
         <Modal
           isOpen={isCustomEventModalOpen}
           onClose={() => setIsCustomEventModalOpen(false)}
-          title={`Create Custom Event for ${selectedTargetTeam?.name || 'Team'}`}
+          title={`Create Custom Event for ${targetSummaryLabel}`}
         >
           <form onSubmit={handleAddCustomProgramSubmit} className="space-y-4 text-xs">
             <div>
@@ -1096,7 +1193,7 @@ export const ProgramManagement = () => {
             </div>
 
             <div className="p-3 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900 text-[11px] text-teal-800 dark:text-teal-300">
-              This event will be registered into <strong>{activeSummit?.name}</strong> and allocated to <strong className="underline">{selectedTargetTeam?.name}</strong> with {newCustomProg.defaultAllowedPerTeam} slot(s).
+              This event will be registered into <strong>{activeSummit?.name}</strong> and allocated to <strong className="underline">{targetSummaryLabel}</strong> with {newCustomProg.defaultAllowedPerTeam} slot(s).
             </div>
 
             <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200 dark:border-slate-800">
@@ -1154,7 +1251,7 @@ export const ProgramManagement = () => {
             </span>
           </div>
 
-          <div className="flex items-center gap-3 w-full">
+          <div className="flex items-center gap-2 w-full">
             <select
               value={selectedSummitId}
               onChange={(e) => setSelectedSummitId(e.target.value)}
@@ -1166,6 +1263,17 @@ export const ProgramManagement = () => {
                 </option>
               ))}
             </select>
+            {addSummit && (
+              <button
+                type="button"
+                onClick={() => setIsNewSummitModalOpen(true)}
+                className="px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/50 border border-[#0E7C86]/40 text-[#0E7C86] dark:text-teal-300 text-xs font-bold whitespace-nowrap inline-flex items-center gap-1 cursor-pointer shrink-0"
+                title="Create a new Summit (e.g. Summit 2)"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>New Summit</span>
+              </button>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 pt-1">
@@ -1192,6 +1300,20 @@ export const ProgramManagement = () => {
           >
             {activeSummit.registrationLocked ? <Lock className="w-4 h-4 text-rose-600 shrink-0" /> : <Unlock className="w-4 h-4 text-emerald-600 shrink-0" />}
             <span className="truncate">{activeSummit.registrationLocked ? 'Unlock Registrations' : 'Lock Registrations'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setPrintFilterMode('all');
+              setPrintFilterValue('all');
+              setIsPrintModalOpen(true);
+            }}
+            className="min-h-[44px] py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer"
+            title="Print organized Fine Arts Program List"
+          >
+            <Printer className="w-4 h-4 text-[#0E7C86] shrink-0" />
+            <span>Print Program List</span>
           </button>
 
           <button
@@ -2060,7 +2182,7 @@ export const ProgramManagement = () => {
                   <div>
                     <label className="block font-semibold mb-1">Select Group Members (Only {managingProgram.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'} Students from {teams.find(t => t.id === managingTeamId)?.name}):</label>
                     <div className="max-h-36 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl divide-y">
-                      {students.filter(s => s.teamId === managingTeamId && (managingProgram.sectionId === 'both' || s.sectionId === managingProgram.sectionId)).map(st => {
+                      {students.filter(s => s.teamId === managingTeamId && doesStudentMatchProgramSection(s, managingProgram.sectionId, classesMap)).map(st => {
                         const isChecked = selectedGroupMemberIds.includes(st.id);
                         return (
                           <label key={st.id} className="p-2 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
@@ -2094,10 +2216,10 @@ export const ProgramManagement = () => {
                   >
                     <option value="">-- Choose Student --</option>
                     {students
-                      .filter(s => s.teamId === managingTeamId && (managingProgram.sectionId === 'both' || s.sectionId === managingProgram.sectionId))
+                      .filter(s => s.teamId === managingTeamId && doesStudentMatchProgramSection(s, managingProgram.sectionId, classesMap))
                       .map(st => (
                         <option key={st.id} value={st.id}>
-                          {st.name} ({st.cicNo})
+                          {st.name} ({classesMap[st.classId]?.name || st.className || 'Class'} • {st.cicNo})
                         </option>
                       ))}
                   </select>
@@ -2129,6 +2251,183 @@ export const ProgramManagement = () => {
           }}
           onClose={() => setCancellingProgram(null)}
         />
+      )}
+
+      {/* PRINT FINE ARTS PROGRAM LIST MODAL */}
+      {isPrintModalOpen && (
+        <Modal
+          isOpen={isPrintModalOpen}
+          onClose={() => setIsPrintModalOpen(false)}
+          title="Print Fine Arts Program List"
+        >
+          <div className="space-y-4 text-xs">
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
+                Quick Filter Mode
+              </label>
+              <div className="grid grid-cols-3 gap-2">
+                {[
+                  { id: 'all', label: 'All Programs' },
+                  { id: 'team', label: 'By Team' },
+                  { id: 'section', label: 'By Section' }
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      setPrintFilterMode(opt.id);
+                      setPrintFilterValue('all');
+                    }}
+                    className={`py-2 px-3 rounded-xl font-bold border transition cursor-pointer ${
+                      printFilterMode === opt.id
+                        ? 'bg-[#0E7C86] border-[#0E7C86] text-white'
+                        : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {printFilterMode === 'team' && (
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Select Team
+                </label>
+                <select
+                  value={printFilterValue}
+                  onChange={(e) => setPrintFilterValue(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                >
+                  <option value="all">All Teams (Grouped)</option>
+                  {teams.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      {t.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {printFilterMode === 'section' && (
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Select Section
+                </label>
+                <select
+                  value={printFilterValue}
+                  onChange={(e) => setPrintFilterValue(e.target.value)}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                >
+                  <option value="all">All Sections (Thamheediyya &amp; Aliya)</option>
+                  <option value="thamheediyya">Thamheediyya</option>
+                  <option value="aliya">Aliya</option>
+                </select>
+              </div>
+            )}
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsPrintModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  printFineArtsProgramList({
+                    title: `MUSF Union • ${activeSummit?.name || 'Fine Arts Summit'} Program List`,
+                    subtitle: `${activeSummit?.date || ''} • ${activeSummit?.venue || 'Campus'}`,
+                    summit: activeSummit,
+                    programs: currentSummitPrograms,
+                    entries,
+                    students,
+                    teams,
+                    classesMap: Object.keys(classesMap).length > 0 ? classesMap : Object.fromEntries((classes || []).map((c) => [c.id, c])),
+                    sections,
+                    summits,
+                    filterMode: printFilterMode,
+                    filterValue: printFilterValue
+                  });
+                  setIsPrintModalOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print A4 Program List</span>
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* QUICK + NEW SUMMIT MODAL */}
+      {isNewSummitModalOpen && (
+        <Modal
+          isOpen={isNewSummitModalOpen}
+          onClose={() => setIsNewSummitModalOpen(false)}
+          title="Create New Summit"
+        >
+          <form onSubmit={handleCreateQuickSummit} className="space-y-3 text-xs">
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Summit Name
+              </label>
+              <input
+                type="text"
+                required
+                value={newSummitForm.name}
+                onChange={(e) => setNewSummitForm({ ...newSummitForm, name: e.target.value })}
+                placeholder="e.g., Summit 2"
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={newSummitForm.date}
+                  onChange={(e) => setNewSummitForm({ ...newSummitForm, date: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Venue
+                </label>
+                <input
+                  type="text"
+                  value={newSummitForm.venue}
+                  onChange={(e) => setNewSummitForm({ ...newSummitForm, venue: e.target.value })}
+                  placeholder="Campus Auditorium"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsNewSummitModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-[#0E7C86] text-white font-bold cursor-pointer"
+              >
+                Create Summit
+              </button>
+            </div>
+          </form>
+        </Modal>
       )}
     </div>
   );

@@ -10,6 +10,9 @@ import { Modal } from '../common/Modal';
 import { StatCard } from '../cards/StatCard';
 import { InstagramPosterGallery } from '../instagram/InstagramPosterGallery';
 import { SportsWingManager } from '../sports/SportsWingManager';
+import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
+import { printTeamLeaderProgramList } from '../../utils/programListPrint';
+import { doesStudentMatchProgramSection } from '../../utils/classSection';
 import {
   Shield,
   Users,
@@ -28,7 +31,12 @@ import {
   Calendar,
   AlertTriangle,
   UserCheck,
-  Building
+  Building,
+  Plus,
+  Edit2,
+  Trash2,
+  MapPin,
+  Printer
 } from 'lucide-react';
 
 export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
@@ -46,6 +54,13 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
     teamStandings = [],
     studentAttendanceMap = {},
     sportsGroups = [],
+    wingPrograms = [],
+    addWingProgram,
+    updateWingProgram,
+    deleteWingProgram,
+    markWingProgramAttendance,
+    markAllWingProgramAttendance,
+    toggleProgramAttendanceLock,
     submitLeaderMarksBatch,
     nominateStudentForProgram,
     removeStudentEntry
@@ -70,9 +85,16 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
 
   const isSportsLeader = Boolean(currentUser?.isSportsLeader || currentUser?.isSportsManager || sportsGroup);
 
-  // Find leader's summit house team (for Fine Arts Summit)
+  // Find leader's summit house team (for Fine Arts Summit) with safe fallback while Firestore loads
   const myTeam = useMemo(() => {
-    return (teams || []).find(t => t?.id === currentUser?.teamId) || teams?.[0] || null;
+    return (
+      (teams || []).find(t => t?.id === currentUser?.teamId) ||
+      teams?.[0] || {
+        id: currentUser?.teamId || 'team_default',
+        name: currentUser?.teamName || 'House Team',
+        color: '#0E7C86'
+      }
+    );
   }, [teams, currentUser]);
 
   const myTeamStanding = useMemo(() => {
@@ -89,6 +111,101 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
   const classesMap = useMemo(() => Object.fromEntries((classes || []).map(c => [c?.id, c])), [classes]);
   const fieldsMap = useMemo(() => Object.fromEntries((fields || []).map(f => [f?.id, f])), [fields]);
 
+  // Team Schedule & Attendance state (persisted to Firestore via wingPrograms)
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [editingSchedule, setEditingSchedule] = useState(null);
+  const [scheduleForm, setScheduleForm] = useState({
+    title: '',
+    type: 'practice',
+    date: new Date().toISOString().slice(0, 10),
+    time: '',
+    venue: '',
+    description: ''
+  });
+  const [selectedAttendanceScheduleId, setSelectedAttendanceScheduleId] = useState('');
+
+  const teamSchedules = useMemo(() => {
+    if (!myTeam?.id) return [];
+    return (wingPrograms || [])
+      .filter((p) => p.teamId === myTeam.id)
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  }, [wingPrograms, myTeam?.id]);
+
+  const activeAttendanceSchedule = useMemo(() => {
+    if (teamSchedules.length === 0) return null;
+    return teamSchedules.find((s) => s.id === selectedAttendanceScheduleId) || teamSchedules[0];
+  }, [teamSchedules, selectedAttendanceScheduleId]);
+
+  const openNewScheduleModal = () => {
+    setEditingSchedule(null);
+    setScheduleForm({
+      title: '',
+      type: 'practice',
+      date: new Date().toISOString().slice(0, 10),
+      time: '',
+      venue: '',
+      description: ''
+    });
+    setScheduleModalOpen(true);
+  };
+
+  const openEditScheduleModal = (sched) => {
+    setEditingSchedule(sched);
+    setScheduleForm({
+      title: sched.title || '',
+      type: sched.type || 'practice',
+      date: sched.date || new Date().toISOString().slice(0, 10),
+      time: sched.time || '',
+      venue: sched.venue || '',
+      description: sched.description || ''
+    });
+    setScheduleModalOpen(true);
+  };
+
+  const handleSaveTeamSchedule = (e) => {
+    e.preventDefault();
+    if (!scheduleForm.title.trim() || !myTeam?.id) return;
+    const actor = currentUser?.name || currentUser?.username || 'Team Leader';
+    if (editingSchedule) {
+      updateWingProgram?.(
+        editingSchedule.id,
+        {
+          title: scheduleForm.title.trim(),
+          type: scheduleForm.type,
+          date: scheduleForm.date,
+          time: scheduleForm.time.trim(),
+          venue: scheduleForm.venue.trim(),
+          description: scheduleForm.description.trim()
+        },
+        actor
+      );
+    } else {
+      const created = addWingProgram?.(
+        {
+          title: scheduleForm.title.trim(),
+          type: scheduleForm.type,
+          date: scheduleForm.date,
+          time: scheduleForm.time.trim(),
+          venue: scheduleForm.venue.trim(),
+          description: scheduleForm.description.trim(),
+          wingId: 'team_schedule',
+          wingName: myTeam.name,
+          teamId: myTeam.id,
+          createdByRole: 'leader',
+          registeredStudents: myMembers.map((m) => ({
+            studentId: m.id,
+            name: m.name,
+            cicNo: m.cicNo || '',
+            className: classesMap[m.classId]?.name || m.className || ''
+          }))
+        },
+        actor
+      );
+      if (created?.id) setSelectedAttendanceScheduleId(created.id);
+    }
+    setScheduleModalOpen(false);
+  };
+
   // Only published / active summits are visible to Team Leaders (planned summits are hidden)
   const publishedSummits = useMemo(() => {
     return (summits || []).filter(s => s.status && s.status !== 'planned' && s.status !== 'cancelled');
@@ -96,15 +213,18 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
 
   const publishedSummitIds = useMemo(() => new Set(publishedSummits.map(s => s.id)), [publishedSummits]);
 
-  // Programs where leader upload is enabled (excluding planned summits and draft programs)
+  // Programs where leader upload is enabled (scoped to selected Summit, excluding planned/draft)
+  const defaultSummitId = publishedSummits[0]?.id || summits[0]?.id || 'summit1';
   const leaderUploadPrograms = useMemo(() => {
     return programs.filter(p => {
       if (!p.allowLeaderMarkEntry) return false;
       if (p.status === 'draft' || p.status === 'planned') return false;
+      const pSummitId = p.summitId || defaultSummitId;
+      if (nominationSummitId && pSummitId !== nominationSummitId) return false;
       if (p.summitId && !publishedSummitIds.has(p.summitId)) return false;
       return true;
     });
-  }, [programs, publishedSummitIds]);
+  }, [programs, publishedSummitIds, nominationSummitId, defaultSummitId]);
 
   const [selectedUploadProgramId, setSelectedUploadProgramId] = useState(leaderUploadPrograms[0]?.id || '');
   const [uploadMarksInput, setUploadMarksInput] = useState({});
@@ -145,8 +265,9 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
 
       const summitEntries = studentEntries.filter(e => {
         const prog = (programs || []).find(p => p.id === e.programId);
-        if (nominationSummitId && prog?.summitId) {
-          return prog.summitId === nominationSummitId;
+        const effSummitId = e.summitId || prog?.summitId || defaultSummitId;
+        if (nominationSummitId) {
+          return effSummitId === nominationSummitId;
         }
         return true;
       });
@@ -183,7 +304,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
   const myAssignedSummitPrograms = useMemo(() => {
     if (!activeNominationSummit) return [];
     return programs.filter(p => {
-      if (p.summitId !== nominationSummitId) return false;
+      if ((p.summitId || defaultSummitId) !== nominationSummitId) return false;
       if (p.status === 'draft' || p.status === 'planned') return false;
       if (nominationSectionFilter !== 'all' && p.sectionId !== nominationSectionFilter && p.sectionId !== 'both') return false;
 
@@ -194,7 +315,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
       const alloc = p.teamAllocations?.[myTeam.id];
       return alloc ? alloc.assigned : true;
     });
-  }, [programs, nominationSummitId, nominationSectionFilter, myTeam, activeNominationSummit]);
+  }, [programs, nominationSummitId, nominationSectionFilter, myTeam, activeNominationSummit, defaultSummitId]);
 
   // Handle Mark Change
   const handleMarkChange = (entryId, val) => {
@@ -333,6 +454,9 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
 
     return (
       <div className="space-y-6">
+        <div className="flex justify-end">
+          <RoleSwitcherBar />
+        </div>
         <SportsWingManager 
           isLeaderView={true} 
           isManagerView={isManager} 
@@ -344,6 +468,10 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end">
+        <RoleSwitcherBar />
+      </div>
+
       {/* Radiant Team Header Hero Banner */}
       <div className="relative overflow-hidden p-6 sm:p-7 rounded-3xl bg-gradient-to-r from-[#0F2A4A] via-[#1E3A8A] to-[#0E7C86] text-white shadow-xl shadow-teal-900/15 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
         {/* Ambient Glow Orbs */}
@@ -353,7 +481,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
         <div className="relative z-10 space-y-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-white text-xs font-bold uppercase tracking-wider border border-white/20">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: myTeam.color || '#0E7C86' }} />
+              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: myTeam?.color || '#0E7C86' }} />
               <Shield className="w-3.5 h-3.5 text-amber-300" />
               <span>House Captain Console</span>
             </span>
@@ -362,7 +490,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
             </span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-2">
-            <span>{myTeam.name}</span>
+            <span>{myTeam?.name || 'House Team'}</span>
           </h2>
           <p className="text-xs sm:text-sm text-teal-100/90 font-medium">
             Leader: <strong className="text-white">{currentUser.name}</strong> &bull;
@@ -371,6 +499,28 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
         </div>
 
         <div className="relative z-10 grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() =>
+              printTeamLeaderProgramList({
+                team: myTeam,
+                leaderName: currentUser?.name || currentUser?.username || 'Team Leader',
+                summit: activeNominationSummit,
+                programs: myAssignedSummitPrograms,
+                teamSchedules,
+                entries,
+                students,
+                classesMap,
+                sections,
+                summits: publishedSummits
+              })
+            }
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white text-[#0F2A4A] hover:bg-teal-50 font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-black/10 transition active:scale-95 cursor-pointer"
+          >
+            <Printer className="w-4 h-4 text-[#0E7C86]" />
+            <span>Print Program List</span>
+          </button>
+
           <button
             type="button"
             onClick={handleDownloadTeamMonthlyReport}
@@ -398,6 +548,52 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
             <span>Export Roster</span>
           </button>
         </div>
+      </div>
+
+      {/* Quick Navigation Pills + Summit Switcher for Team Leader Views */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'overview', label: 'Overview' },
+            { id: 'schedule', label: `Schedule (${teamSchedules.length})` },
+            { id: 'attendance', label: 'Attendance' },
+            { id: 'nominations', label: 'Nominations' },
+            { id: 'members', label: 'Members' },
+            { id: 'mark_upload', label: 'Marks' },
+            { id: 'results', label: 'Results' },
+            { id: 'leaderboard', label: 'Standings' }
+          ].map((tabItem) => (
+            <button
+              key={tabItem.id}
+              type="button"
+              onClick={() => setActiveTab(tabItem.id)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                activeTab === tabItem.id
+                  ? 'bg-[#0E7C86] text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              {tabItem.label}
+            </button>
+          ))}
+        </div>
+        {publishedSummits.length > 0 && (
+          <div className="flex items-center gap-2 shrink-0 px-1">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Summit:</span>
+            <select
+              value={nominationSummitId}
+              onChange={(e) => setNominationSummitId(e.target.value)}
+              className="px-2.5 py-1.5 rounded-xl border border-[#0E7C86]/35 bg-teal-50/70 dark:bg-teal-950/30 text-xs font-bold text-[#0F2A4A] dark:text-white cursor-pointer"
+              aria-label="Select Active Summit"
+            >
+              {publishedSummits.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* VIEW 1: Overview & Roster */}
@@ -786,9 +982,279 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
         </div>
       )}
 
-      {/* VIEW 4: Attendance Taking */}
+      {/* VIEW 3.5: Team Schedule & Session Management */}
+      {activeTab === 'schedule' && (
+        <div className="space-y-4">
+          <div className="p-4 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base font-bold text-[#0F2A4A] dark:text-white flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#0E7C86]" />
+                <span>{myTeam.name} Schedule</span>
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Create practice sessions, team meetings, or events and record member attendance in Firestore.
+              </p>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() =>
+                  printTeamLeaderProgramList({
+                    team: myTeam,
+                    leaderName: currentUser?.name || currentUser?.username || 'Team Leader',
+                    summit: activeNominationSummit,
+                    programs: myAssignedSummitPrograms,
+                    teamSchedules,
+                    entries,
+                    students,
+                    classesMap,
+                    sections,
+                    summits: publishedSummits
+                  })
+                }
+                className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#0E7C86]/40 text-[#0E7C86] dark:text-teal-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print Program List</span>
+              </button>
+              <button
+                type="button"
+                onClick={openNewScheduleModal}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold flex items-center justify-center gap-1.5 shadow-xs cursor-pointer"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Team Schedule</span>
+              </button>
+            </div>
+          </div>
+
+          {teamSchedules.length === 0 ? (
+            <div className="p-8 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-center space-y-2">
+              <Calendar className="w-8 h-8 text-[#0E7C86] mx-auto opacity-80" />
+              <div className="text-sm font-bold text-[#0F2A4A] dark:text-white">No team schedules yet</div>
+              <p className="text-xs text-slate-500">Tap &ldquo;Add Team Schedule&rdquo; to create your first team session.</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+              {teamSchedules.map((sched) => {
+                const attMap = sched.attendance || {};
+                const presentCount = myMembers.filter((m) => attMap[m.id] === true || attMap[m.id] === 'present').length;
+                return (
+                  <div
+                    key={sched.id}
+                    className="p-4 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <span className="inline-block px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold uppercase tracking-wider mb-1">
+                          {sched.type || 'session'}
+                        </span>
+                        <h4 className="font-bold text-sm text-[#0F2A4A] dark:text-white">{sched.title}</h4>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => openEditScheduleModal(sched)}
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 cursor-pointer"
+                          title="Edit schedule"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => deleteWingProgram?.(sched.id, currentUser?.name || 'Team Leader')}
+                          className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="Delete schedule"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="inline-flex items-center gap-1">
+                        <Calendar className="w-3.5 h-3.5 text-[#0E7C86]" />
+                        {sched.date || 'TBD'}{sched.time ? ` • ${sched.time}` : ''}
+                      </span>
+                      {sched.venue && (
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
+                          {sched.venue}
+                        </span>
+                      )}
+                    </div>
+
+                    {sched.description && (
+                      <p className="text-xs text-slate-600 dark:text-slate-300">{sched.description}</p>
+                    )}
+
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        Attendance: {presentCount} / {myMembers.length} present
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setSelectedAttendanceScheduleId(sched.id);
+                          setActiveTab('attendance');
+                        }}
+                        className="px-3 py-1.5 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-semibold cursor-pointer"
+                      >
+                        Record Attendance
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* VIEW 4: Attendance Taking (Team Schedule Attendance + Summit Attendance) */}
       {activeTab === 'attendance' && (
-        <AttendanceManager isLeaderView={true} leaderTeamId={myTeam.id} />
+        <div className="space-y-6">
+          <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-[#0F2A4A] dark:text-white flex items-center gap-2">
+                  <UserCheck className="w-4 h-4 text-[#0E7C86]" />
+                  <span>Team Schedule Attendance ({myTeam.name})</span>
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Mark attendance for your team members on scheduled sessions (synced to Firestore).
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {teamSchedules.length > 0 && (
+                  <select
+                    value={activeAttendanceSchedule?.id || ''}
+                    onChange={(e) => setSelectedAttendanceScheduleId(e.target.value)}
+                    className="px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold"
+                  >
+                    {teamSchedules.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title} ({s.date || 'TBD'})
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <button
+                  type="button"
+                  onClick={openNewScheduleModal}
+                  className="px-3 py-2 rounded-xl bg-[#0E7C86] text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Session</span>
+                </button>
+              </div>
+            </div>
+
+            {activeAttendanceSchedule ? (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-900/60 border border-slate-200/80 dark:border-slate-800">
+                  <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {activeAttendanceSchedule.title} • {activeAttendanceSchedule.date || 'TBD'}
+                    {activeAttendanceSchedule.attendanceLocked && (
+                      <span className="ml-2 px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
+                        Locked
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={Boolean(activeAttendanceSchedule.attendanceLocked)}
+                      onClick={() =>
+                        markAllWingProgramAttendance?.(
+                          activeAttendanceSchedule.id,
+                          myMembers.map((m) => m.id),
+                          currentUser?.name || 'Team Leader'
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold disabled:opacity-50 cursor-pointer"
+                    >
+                      Mark All Present
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toggleProgramAttendanceLock?.(
+                          activeAttendanceSchedule.id,
+                          currentUser?.name || 'Team Leader'
+                        )
+                      }
+                      className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      {activeAttendanceSchedule.attendanceLocked ? (
+                        <>
+                          <Unlock className="w-3.5 h-3.5" />
+                          <span>Unlock</span>
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>Lock</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {myMembers.map((member) => {
+                    const status = activeAttendanceSchedule.attendance?.[member.id];
+                    const isPresent = status === true || status === 'present';
+                    return (
+                      <button
+                        key={member.id}
+                        type="button"
+                        disabled={Boolean(activeAttendanceSchedule.attendanceLocked)}
+                        onClick={() =>
+                          markWingProgramAttendance?.(
+                            activeAttendanceSchedule.id,
+                            member.id,
+                            !isPresent,
+                            currentUser?.name || 'Team Leader'
+                          )
+                        }
+                        className={`p-3 rounded-xl border text-left flex items-center justify-between gap-2 transition cursor-pointer disabled:opacity-60 ${
+                          isPresent
+                            ? 'bg-emerald-50 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                            : 'bg-white dark:bg-[#0B1320] border-slate-200 dark:border-slate-800'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#0F2A4A] dark:text-white truncate">
+                            {member.name}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            CIC {member.cicNo} • {classesMap[member.classId]?.name || member.className || 'Class'}
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                            isPresent
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                          }`}
+                        >
+                          {isPresent ? 'Present' : 'Absent'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-slate-500">
+                No team schedules created yet. Click &ldquo;New Session&rdquo; above to schedule a team session and take attendance.
+              </p>
+            )}
+          </div>
+
+          <AttendanceManager isLeaderView={true} leaderTeamId={myTeam.id} />
+        </div>
       )}
 
       {/* VIEW 5: Mark Upload Console */}
@@ -1049,7 +1515,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
 
                   <div className="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl divide-y">
                     {myMembers
-                      .filter(m => nominatingProgram.sectionId === 'both' || m.sectionId === nominatingProgram.sectionId)
+                      .filter(m => doesStudentMatchProgramSection(m, nominatingProgram.sectionId, classesMap))
                       .filter(m => {
                         const st = memberProgramStats[m.id];
                         if (groupNomineeFilter === 'free') return !st?.hasProgram;
@@ -1110,7 +1576,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
                 >
                   <option value="">-- Choose Member --</option>
                   {myMembers
-                    .filter(m => nominatingProgram.sectionId === 'both' || m.sectionId === nominatingProgram.sectionId)
+                    .filter(m => doesStudentMatchProgramSection(m, nominatingProgram.sectionId, classesMap))
                     .map(m => {
                       const st = memberProgramStats[m.id];
                       return (
@@ -1173,6 +1639,116 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
                 className="px-4 py-2 bg-[#0F2A4A] text-white rounded-xl font-semibold"
               >
                 Confirm Nomination
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Team Schedule Create / Edit Modal */}
+      {scheduleModalOpen && (
+        <Modal
+          isOpen={scheduleModalOpen}
+          onClose={() => setScheduleModalOpen(false)}
+          title={editingSchedule ? 'Edit Team Schedule' : 'Add Team Schedule'}
+        >
+          <form onSubmit={handleSaveTeamSchedule} className="space-y-3 text-xs">
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Session / Event Title
+              </label>
+              <input
+                type="text"
+                required
+                value={scheduleForm.title}
+                onChange={(e) => setScheduleForm({ ...scheduleForm, title: e.target.value })}
+                placeholder="e.g., Debate Practice Session"
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Type
+                </label>
+                <select
+                  value={scheduleForm.type}
+                  onChange={(e) => setScheduleForm({ ...scheduleForm, type: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                >
+                  <option value="practice">Practice</option>
+                  <option value="meeting">Team Meeting</option>
+                  <option value="program">Team Program</option>
+                </select>
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Date
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={scheduleForm.date}
+                  onChange={(e) => setScheduleForm({ ...scheduleForm, date: e.target.value })}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Time (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={scheduleForm.time}
+                  onChange={(e) => setScheduleForm({ ...scheduleForm, time: e.target.value })}
+                  placeholder="e.g., 4:30 PM"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Venue (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={scheduleForm.venue}
+                  onChange={(e) => setScheduleForm({ ...scheduleForm, venue: e.target.value })}
+                  placeholder="e.g., Seminar Hall"
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Notes (Optional)
+              </label>
+              <textarea
+                rows={2}
+                value={scheduleForm.description}
+                onChange={(e) => setScheduleForm({ ...scheduleForm, description: e.target.value })}
+                placeholder="Instructions or agenda for team members..."
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setScheduleModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-4 py-2 rounded-xl bg-[#0E7C86] text-white font-bold"
+              >
+                {editingSchedule ? 'Save Changes' : 'Create Schedule'}
               </button>
             </div>
           </form>

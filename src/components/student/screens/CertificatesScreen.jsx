@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { FileCheck, Download, CheckCircle2 } from 'lucide-react';
+import { FileCheck, Download, CheckCircle2, Image as ImageIcon } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -9,7 +9,7 @@ import {
   SectionHeader,
   EmptyState
 } from '@/components/ui';
-import { generateCertificatePDF } from '../../../utils/certificate';
+import { generateCertificatePDF, downloadCertificatePNG } from '../../../utils/certificate';
 import { triggerPrizeConfetti } from '@/utils/motion';
 import { useLanguage } from '../../../context/LanguageContext';
 
@@ -42,35 +42,49 @@ export const CertificatesScreen = ({
     });
   }, [certificates, filter]);
 
+  const buildCertPayload = (cert) => ({
+    ...cert,
+    studentName: cert.studentName || student?.name || 'Student',
+    cicNo: cert.cicNo || student?.cicNo || '',
+    className: cert.className || cl?.name || student?.className || 'Class',
+    teamName: cert.teamName || team?.name || student?.teamName || 'House Team',
+    awardTitle: cert.awardTitle || cert.title || cert.programTitle || 'Merit Certificate',
+    wingName:
+      cert.wingName ||
+      cert.wingShortName ||
+      (cert.category?.includes('WING') ? 'Union Wing' : 'MUSF Union'),
+    programTitle: cert.programTitle || cert.title || '',
+    place:
+      cert.place ||
+      (cert.rank === 1 ? '1st' : cert.rank === 2 ? '2nd' : cert.rank === 3 ? '3rd' : ''),
+    issueDate:
+      cert.issueDate || cert.issuedDate || cert.createdAt || new Date().toISOString().slice(0, 10),
+    citation:
+      cert.citation ||
+      `Awarded with distinction for commendable achievement under ${cert.wingName || 'the Students Union'}.`
+  });
+
   const handleDownload = async (cert) => {
     setDownloadingId(cert.id);
     try {
-      generateCertificatePDF({
-        ...cert,
-        studentName: cert.studentName || student?.name || 'Student',
-        cicNo: cert.cicNo || student?.cicNo || '',
-        className: cert.className || cl?.name || student?.className || 'Class',
-        teamName: cert.teamName || team?.name || student?.teamName || 'House Team',
-        awardTitle: cert.awardTitle || cert.title || cert.programTitle || 'Merit Certificate',
-        wingName:
-          cert.wingName ||
-          cert.wingShortName ||
-          (cert.category?.includes('WING') ? 'Union Wing' : 'MUSF Union'),
-        programTitle: cert.programTitle || cert.title || '',
-        place:
-          cert.place ||
-          (cert.rank === 1 ? '1st' : cert.rank === 2 ? '2nd' : cert.rank === 3 ? '3rd' : ''),
-        issueDate:
-          cert.issueDate || cert.issuedDate || cert.createdAt || new Date().toISOString().slice(0, 10),
-        citation:
-          cert.citation ||
-          `Awarded with distinction for commendable achievement under ${cert.wingName || 'the Students Union'}.`
-      });
+      generateCertificatePDF(buildCertPayload(cert));
       triggerPrizeConfetti();
     } catch (err) {
       console.error('Certificate generation error:', err);
     } finally {
-      setTimeout(() => setDownloadingId(null), 1200);
+      setTimeout(() => setDownloadingId(null), 900);
+    }
+  };
+
+  const handleDownloadPNG = async (cert) => {
+    setDownloadingId(`${cert.id}-png`);
+    try {
+      await downloadCertificatePNG(buildCertPayload(cert));
+      triggerPrizeConfetti();
+    } catch (err) {
+      console.error('Certificate PNG generation error:', err);
+    } finally {
+      setTimeout(() => setDownloadingId(null), 900);
     }
   };
 
@@ -118,19 +132,35 @@ export const CertificatesScreen = ({
                   ]}
                   showChevron={false}
                   action={
-                    <button
-                      type="button"
-                      disabled={isDownloading}
-                      onClick={() => handleDownload(cert)}
-                      className="px-3 py-1.5 rounded-[8px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-60"
-                    >
-                      {isDownloading ? (
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                      ) : (
-                        <Download className="w-3.5 h-3.5" />
-                      )}
-                      <span>{isDownloading ? tr('Ready', 'തയ്യാർ') : tr('PDF', 'ഡൗൺലോഡ്')}</span>
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={isDownloading}
+                        onClick={() => handleDownload(cert)}
+                        className="px-2.5 py-1.5 rounded-[8px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                      >
+                        {isDownloading ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <Download className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isDownloading ? tr('Ready', 'തയ്യാർ') : tr('PDF', 'പിഡിഎഫ്')}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={downloadingId === `${cert.id}-png`}
+                        onClick={() => handleDownloadPNG(cert)}
+                        className="px-2.5 py-1.5 rounded-[8px] border border-[#0E7C86] text-[#0E7C86] hover:bg-teal-50 dark:hover:bg-teal-950/30 text-xs font-medium flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                        title="Download PNG Certificate"
+                      >
+                        {downloadingId === `${cert.id}-png` ? (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        ) : (
+                          <ImageIcon className="w-3.5 h-3.5" />
+                        )}
+                        <span>{downloadingId === `${cert.id}-png` ? tr('Ready', 'തയ്യാർ') : 'PNG'}</span>
+                      </button>
+                    </div>
                   }
                   index={idx}
                 />

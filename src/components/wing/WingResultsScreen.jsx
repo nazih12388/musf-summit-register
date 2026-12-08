@@ -8,7 +8,8 @@ import {
   Trash2,
   Send,
   Layers,
-  Eye
+  Eye,
+  Image as ImageIcon
 } from 'lucide-react';
 import {
   Hero,
@@ -25,11 +26,14 @@ import { toTitleCase } from '@/utils/format';
 import {
   generateCertificatePDF,
   bulkGenerateCertificatesPDF,
+  downloadCertificatePNG,
   resolveCertificateTemplate,
   applyCitationTemplate
 } from '../../utils/certificate';
 import { CertificateTemplateEditorSheet } from './CertificateTemplateEditorSheet';
 import { useLanguage } from '../../context/LanguageContext';
+import { useApp } from '../../context/AppContext';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 
 export const WingResultsScreen = ({
   wingPrograms = [],
@@ -53,6 +57,8 @@ export const WingResultsScreen = ({
   onUpdateProgram
 }) => {
   const { tr } = useLanguage();
+  const { sendNotification } = useApp();
+  const [pendingNotifyResults, setPendingNotifyResults] = useState(null);
   const [segment, setSegment] = useState('due'); // 'due' | 'published' | 'certificates' | 'templates'
 
   // Prize Allocation Editor State
@@ -344,6 +350,18 @@ export const WingResultsScreen = ({
       }
     }
 
+    if (!isDraft) {
+      const firstNames = firstEntries.map((x) => x.name || x.studentName).filter(Boolean).join(', ');
+      const wingObj = wingsMap[editingProg.wingId];
+      setPendingNotifyResults({
+        programId: editingProg.id,
+        title: editingProg.title,
+        wingId: editingProg.wingId,
+        wingName: wingObj?.name || wingObj?.shortName || 'Union Wing',
+        firstNames
+      });
+    }
+
     setEditingProg(null);
   };
 
@@ -412,6 +430,17 @@ export const WingResultsScreen = ({
     const wObj = wingsMap[cert.wingId || prog?.wingId];
     const cls = classes.find((c) => c.id === cert.classId);
     generateCertificatePDF({
+      ...cert,
+      className: cert.className || cls?.name || 'Class',
+      template: cert.template || resolveCertificateTemplate(prog, wObj)
+    });
+  };
+
+  const handleDownloadCertPNG = (cert) => {
+    const prog = cert.programId ? programsMap[cert.programId] : null;
+    const wObj = wingsMap[cert.wingId || prog?.wingId];
+    const cls = classes.find((c) => c.id === cert.classId);
+    downloadCertificatePNG({
       ...cert,
       className: cert.className || cls?.name || 'Class',
       template: cert.template || resolveCertificateTemplate(prog, wObj)
@@ -659,6 +688,14 @@ export const WingResultsScreen = ({
                             title="Download PDF with program template"
                           >
                             <Download className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDownloadCertPNG(cert)}
+                            className="p-2 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-[#0E7C86] cursor-pointer"
+                            title="Download PNG with custom template"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
                           </button>
                           {canPublishResults && onTogglePublishCertificate && (
                             <button
@@ -1104,6 +1141,33 @@ export const WingResultsScreen = ({
               }
             : null
         }
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingNotifyResults)}
+        onClose={() => setPendingNotifyResults(null)}
+        onConfirm={() => {
+          if (pendingNotifyResults) {
+            sendNotification?.(
+              'all',
+              `Results Published: ${pendingNotifyResults.title}`,
+              `Official results declared for ${pendingNotifyResults.title} (${pendingNotifyResults.wingName}).${pendingNotifyResults.firstNames ? ` 1st Prize: ${pendingNotifyResults.firstNames}.` : ''}`,
+              'result',
+              {
+                wingId: pendingNotifyResults.wingId,
+                programId: pendingNotifyResults.programId,
+                linkTab: 'prizes',
+                audience: 'all',
+                isGeneral: true
+              }
+            );
+            setPendingNotifyResults(null);
+          }
+        }}
+        title="Send notification to all?"
+        message={`Results for "${pendingNotifyResults?.title || 'this program'}" have been published. Would you like to send a notification to all students?`}
+        confirmLabel="OK / Send"
+        cancelLabel="No / Skip"
       />
     </div>
   );

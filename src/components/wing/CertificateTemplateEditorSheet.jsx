@@ -1,8 +1,9 @@
-import React, { useState, useRef } from 'react';
-import { Upload, Trash2, Check, Eye } from 'lucide-react';
+import React, { useState, useRef, useEffect } from 'react';
+import { Upload, Trash2, Check, Eye, Move } from 'lucide-react';
 import { Sheet, Card, Tag } from '@/components/ui';
 import {
   CERTIFICATE_TEMPLATE_PRESETS,
+  DEFAULT_OVERLAY_FIELDS,
   compressCertificateTemplateImage
 } from '../../utils/certificate';
 
@@ -21,6 +22,8 @@ const EMPTY_TEMPLATE = {
   rightSigSub: '',
   showSeal: true,
   hideCollegeHeader: false,
+  useCustomOverlay: false,
+  overlayFields: DEFAULT_OVERLAY_FIELDS,
   backgroundDataUrl: '',
   overlayOffsetMm: 0
 };
@@ -37,13 +40,53 @@ export const CertificateTemplateEditorSheet = ({
   onResetToDefault = null
 }) => {
   const fileRef = useRef(null);
+  const previewRef = useRef(null);
   const [form, setForm] = useState(() => ({
     ...EMPTY_TEMPLATE,
     rightSigSub: wingName,
-    ...(initialTemplate || {})
+    ...(initialTemplate || {}),
+    overlayFields: {
+      ...DEFAULT_OVERLAY_FIELDS,
+      ...(initialTemplate?.overlayFields || {})
+    }
   }));
+  const [activeFieldKey, setActiveFieldKey] = useState('studentName');
+  const [draggingField, setDraggingField] = useState(null);
   const [uploadError, setUploadError] = useState('');
   const [uploading, setUploading] = useState(false);
+
+  useEffect(() => {
+    setForm({
+      ...EMPTY_TEMPLATE,
+      rightSigSub: wingName,
+      ...(initialTemplate || {}),
+      overlayFields: {
+        ...DEFAULT_OVERLAY_FIELDS,
+        ...(initialTemplate?.overlayFields || {})
+      }
+    });
+  }, [initialTemplate, wingName, isOpen]);
+
+  const updateOverlayField = (key, patch) => {
+    setForm((prev) => ({
+      ...prev,
+      overlayFields: {
+        ...(prev.overlayFields || DEFAULT_OVERLAY_FIELDS),
+        [key]: {
+          ...(prev.overlayFields?.[key] || DEFAULT_OVERLAY_FIELDS[key]),
+          ...patch
+        }
+      }
+    }));
+  };
+
+  const handlePreviewPointerMove = (e) => {
+    if (!draggingField || !previewRef.current) return;
+    const rect = previewRef.current.getBoundingClientRect();
+    const xPct = Math.max(5, Math.min(95, Math.round(((e.clientX - rect.left) / rect.width) * 100)));
+    const yPct = Math.max(5, Math.min(95, Math.round(((e.clientY - rect.top) / rect.height) * 100)));
+    updateOverlayField(draggingField, { x: xPct, y: yPct });
+  };
 
   const handleSelectPreset = (preset) => {
     setForm((prev) => ({
@@ -61,7 +104,7 @@ export const CertificateTemplateEditorSheet = ({
     setUploading(true);
     try {
       const { dataUrl } = await compressCertificateTemplateImage(file);
-      setForm((prev) => ({ ...prev, backgroundDataUrl: dataUrl }));
+      setForm((prev) => ({ ...prev, backgroundDataUrl: dataUrl, useCustomOverlay: true }));
     } catch (err) {
       setUploadError(err.message || 'Failed to load template background image.');
     } finally {
@@ -89,53 +132,223 @@ export const CertificateTemplateEditorSheet = ({
     <Sheet isOpen={isOpen} onClose={onClose} title={title} subtitle={subtitle}>
       <form onSubmit={handleSubmit} className="space-y-4 text-[13px]">
         {/* Live Mini A4 Preview */}
-        <div
-          className="relative w-full aspect-[297/210] rounded-[12px] overflow-hidden border-2 bg-[#FCFCFA] p-4 flex flex-col justify-between text-center select-none"
-          style={{
-            borderColor: form.primaryColor || '#0F2A4A',
-            backgroundImage: form.backgroundDataUrl ? `url(${form.backgroundDataUrl})` : 'none',
-            backgroundSize: 'cover',
-            backgroundPosition: 'center'
-          }}
-        >
-          <div className="space-y-0.5 bg-white/85 rounded-[8px] px-2.5 py-1.5 backdrop-blur-xs">
-            {!form.hideCollegeHeader && (
-              <>
+        {form.useCustomOverlay && form.backgroundDataUrl ? (
+          <div
+            ref={previewRef}
+            onPointerMove={handlePreviewPointerMove}
+            onPointerUp={() => setDraggingField(null)}
+            onPointerLeave={() => setDraggingField(null)}
+            className="relative w-full aspect-[297/210] rounded-[12px] overflow-hidden border-2 border-[#0E7C86] bg-slate-100 select-none touch-none"
+            style={{
+              backgroundImage: `url(${form.backgroundDataUrl})`,
+              backgroundSize: '100% 100%',
+              backgroundPosition: 'center'
+            }}
+          >
+            {Object.entries(form.overlayFields || DEFAULT_OVERLAY_FIELDS).map(([key, cfg]) => {
+              if (!cfg?.enabled) return null;
+              const sampleMap = {
+                studentName: 'AHMED NIHAL',
+                programTitle: programTitle || 'Arabic Elocution',
+                prize: '1st Prize',
+                wingName: wingName || 'Fine Arts Wing',
+                issueDate: new Date().toISOString().slice(0, 10)
+              };
+              const isSelected = activeFieldKey === key;
+              return (
                 <div
-                  className="text-[11px] font-bold tracking-wide"
-                  style={{ color: form.primaryColor || '#0F2A4A' }}
+                  key={key}
+                  onPointerDown={(e) => {
+                    e.stopPropagation();
+                    setActiveFieldKey(key);
+                    setDraggingField(key);
+                  }}
+                  style={{
+                    left: `${cfg.x}%`,
+                    top: `${cfg.y}%`,
+                    transform:
+                      cfg.align === 'left'
+                        ? 'translate(0, -50%)'
+                        : cfg.align === 'right'
+                          ? 'translate(-100%, -50%)'
+                          : 'translate(-50%, -50%)',
+                    fontSize: `${Math.max(8, Math.round((cfg.fontSize || 18) * 0.42))}px`,
+                    color: cfg.color || '#0F2A4A',
+                    fontWeight: cfg.fontWeight === 'normal' ? 400 : 700,
+                    textAlign: cfg.align || 'center'
+                  }}
+                  className={`absolute px-1.5 py-0.5 rounded cursor-grab active:cursor-grabbing whitespace-nowrap transition-shadow ${
+                    isSelected
+                      ? 'ring-2 ring-[#0E7C86] bg-white/60 shadow-sm'
+                      : 'hover:ring-1 hover:ring-[#0E7C86]/60'
+                  }`}
                 >
-                  MAJLIS UMARIYYA WAFY COLLEGE
+                  {sampleMap[key]}
                 </div>
-                <div className="text-[9px] text-[#0E7C86]">
-                  {form.subHeader || `${wingName.toUpperCase()} • MUSF UNION`}
+              );
+            })}
+            <span className="absolute bottom-1.5 right-2 px-2 py-0.5 rounded bg-black/60 text-white text-[10px] inline-flex items-center gap-1 pointer-events-none">
+              <Move className="w-3 h-3" /> Drag text to position
+            </span>
+          </div>
+        ) : (
+          <div
+            className="relative w-full aspect-[297/210] rounded-[12px] overflow-hidden border-2 bg-[#FCFCFA] p-4 flex flex-col justify-between text-center select-none"
+            style={{
+              borderColor: form.primaryColor || '#0F2A4A',
+              backgroundImage: form.backgroundDataUrl ? `url(${form.backgroundDataUrl})` : 'none',
+              backgroundSize: 'cover',
+              backgroundPosition: 'center'
+            }}
+          >
+            <div className="space-y-0.5 bg-white/85 rounded-[8px] px-2.5 py-1.5 backdrop-blur-xs">
+              {!form.hideCollegeHeader && (
+                <>
+                  <div
+                    className="text-[11px] font-bold tracking-wide"
+                    style={{ color: form.primaryColor || '#0F2A4A' }}
+                  >
+                    MAJLIS UMARIYYA WAFY COLLEGE
+                  </div>
+                  <div className="text-[9px] text-[#0E7C86]">
+                    {form.subHeader || `${wingName.toUpperCase()} • MUSF UNION`}
+                  </div>
+                </>
+              )}
+              <div className="text-[12px] font-bold text-slate-900 pt-0.5">
+                {(form.heading || (programTitle ? `${programTitle} — CERTIFICATE OF MERIT` : 'CERTIFICATE OF MERIT')).toUpperCase()}
+              </div>
+            </div>
+
+            <div className="space-y-1 bg-white/85 rounded-[8px] px-3 py-1.5 backdrop-blur-xs">
+              <div className="text-[9px] text-slate-600">{form.introText}</div>
+              <div
+                className="text-[14px] font-bold"
+                style={{ color: form.primaryColor || '#0F2A4A' }}
+              >
+                Ahmed Nihal
+              </div>
+              <div className="text-[9px] font-medium" style={{ color: form.accentColor || '#C9A227' }}>
+                1st Prize • {programTitle || 'Competition'}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between text-[8px] text-slate-700 bg-white/80 rounded-[6px] px-3 py-1">
+              <span>{form.leftSigTitle || 'Principal'}</span>
+              {form.showSeal !== false && <Tag variant="teal">Seal</Tag>}
+              <span>{form.rightSigTitle || 'Wing Convenor'}</span>
+            </div>
+          </div>
+        )}
+
+        {/* Interactive Overlay Controls when Custom PNG Overlay is Active */}
+        {form.backgroundDataUrl && (
+          <Card className="space-y-3 bg-[#F0FDFA]/60 dark:bg-[#0E7C86]/10 border-[#0E7C86]/30">
+            <label className="flex items-center justify-between gap-2 text-xs font-semibold text-[#0F2A4A] dark:text-slate-100 cursor-pointer">
+              <span>Use Custom PNG Overlay (Drag &amp; Drop Text Placement)</span>
+              <input
+                type="checkbox"
+                checked={Boolean(form.useCustomOverlay)}
+                onChange={(e) => setForm((prev) => ({ ...prev, useCustomOverlay: e.target.checked }))}
+                className="rounded border-slate-300 text-[#0E7C86]"
+              />
+            </label>
+
+            {form.useCustomOverlay && (
+              <div className="space-y-3 pt-1 border-t border-[#0E7C86]/20">
+                <div className="flex flex-wrap gap-1.5">
+                  {Object.entries(form.overlayFields || DEFAULT_OVERLAY_FIELDS).map(([key, cfg]) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => setActiveFieldKey(key)}
+                      className={`px-2.5 py-1 rounded-[8px] text-xs font-medium cursor-pointer border ${
+                        activeFieldKey === key
+                          ? 'bg-[#0E7C86] border-[#0E7C86] text-white'
+                          : 'bg-white dark:bg-[#0B1320] border-[#E2E8F0] dark:border-white/[0.1] text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {cfg.label}
+                    </button>
+                  ))}
                 </div>
-              </>
+
+                {(() => {
+                  const activeCfg = form.overlayFields?.[activeFieldKey] || DEFAULT_OVERLAY_FIELDS[activeFieldKey];
+                  if (!activeCfg) return null;
+                  return (
+                    <div className="space-y-2.5 text-xs">
+                      <div className="flex items-center justify-between">
+                        <label className="inline-flex items-center gap-2 font-medium cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(activeCfg.enabled)}
+                            onChange={(e) => updateOverlayField(activeFieldKey, { enabled: e.target.checked })}
+                          />
+                          <span>Show {activeCfg.label}</span>
+                        </label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="color"
+                            value={activeCfg.color || '#0F2A4A'}
+                            onChange={(e) => updateOverlayField(activeFieldKey, { color: e.target.value })}
+                            className="w-7 h-7 rounded border-0 cursor-pointer"
+                            title="Text color"
+                          />
+                          <select
+                            value={activeCfg.align || 'center'}
+                            onChange={(e) => updateOverlayField(activeFieldKey, { align: e.target.value })}
+                            className="px-2 py-1 rounded bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+                          >
+                            <option value="left">Left</option>
+                            <option value="center">Center</option>
+                            <option value="right">Right</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <span className="text-[11px] text-slate-500 block">X: {activeCfg.x}%</span>
+                          <input
+                            type="range"
+                            min="5"
+                            max="95"
+                            value={activeCfg.x}
+                            onChange={(e) => updateOverlayField(activeFieldKey, { x: Number(e.target.value) })}
+                            className="w-full accent-[#0E7C86]"
+                          />
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-500 block">Y: {activeCfg.y}%</span>
+                          <input
+                            type="range"
+                            min="5"
+                            max="95"
+                            value={activeCfg.y}
+                            onChange={(e) => updateOverlayField(activeFieldKey, { y: Number(e.target.value) })}
+                            className="w-full accent-[#0E7C86]"
+                          />
+                        </div>
+                        <div>
+                          <span className="text-[11px] text-slate-500 block">Size: {activeCfg.fontSize}px</span>
+                          <input
+                            type="range"
+                            min="10"
+                            max="60"
+                            value={activeCfg.fontSize}
+                            onChange={(e) => updateOverlayField(activeFieldKey, { fontSize: Number(e.target.value) })}
+                            className="w-full accent-[#0E7C86]"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })()}
+              </div>
             )}
-            <div className="text-[12px] font-bold text-slate-900 pt-0.5">
-              {(form.heading || (programTitle ? `${programTitle} — CERTIFICATE OF MERIT` : 'CERTIFICATE OF MERIT')).toUpperCase()}
-            </div>
-          </div>
-
-          <div className="space-y-1 bg-white/85 rounded-[8px] px-3 py-1.5 backdrop-blur-xs">
-            <div className="text-[9px] text-slate-600">{form.introText}</div>
-            <div
-              className="text-[14px] font-bold"
-              style={{ color: form.primaryColor || '#0F2A4A' }}
-            >
-              Ahmed Nihal
-            </div>
-            <div className="text-[9px] font-medium" style={{ color: form.accentColor || '#C9A227' }}>
-              1st Prize • {programTitle || 'Competition'}
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between text-[8px] text-slate-700 bg-white/80 rounded-[6px] px-3 py-1">
-            <span>{form.leftSigTitle || 'Principal'}</span>
-            {form.showSeal !== false && <Tag variant="teal">Seal</Tag>}
-            <span>{form.rightSigTitle || 'Wing Convenor'}</span>
-          </div>
-        </div>
+          </Card>
+        )}
 
         {/* Style Presets */}
         <div className="space-y-1.5">

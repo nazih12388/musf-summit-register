@@ -20,6 +20,7 @@ import { FinanceConsole } from '../finance/FinanceConsole';
 import { NoticesScreen } from '../student/screens/NoticesScreen';
 import { OfficialMalayalamReportModal } from '../reports/OfficialMalayalamReportModal';
 import { BannerSlideManagerModal } from '../common/BannerSlideManagerModal';
+import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 
 export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, setIsDark }) => {
   const { currentUser, logout, switchRole } = useAuth();
@@ -559,6 +560,11 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
         isDark={isDark}
         setIsDark={setIsDark}
       >
+        {Array.isArray(currentUser?.availableRoles) && currentUser.availableRoles.length > 1 && (
+          <div className="px-4 sm:px-6 pt-3 flex justify-end">
+            <RoleSwitcherBar />
+          </div>
+        )}
         {renderScreen()}
       </AppShell>
 

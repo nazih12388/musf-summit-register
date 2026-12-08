@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import * as XLSX from 'xlsx';
 import { Upload, FileSpreadsheet, CheckCircle2, AlertCircle, ClipboardPaste } from 'lucide-react';
 import { Modal } from '../common/Modal';
+import { getDefaultSectionForClass, resolveClassSectionId } from '../../utils/classSection';
 
 export const BulkImportStudentsModal = ({
   isOpen,
@@ -118,12 +119,18 @@ export const BulkImportStudentsModal = ({
       const clsObj = classes.find((c) => c.id === classId);
       const teamId = resolveTeamId(teamRaw);
 
+      const resolvedSecId = resolveClassSectionId(
+        clsObj,
+        getDefaultSectionForClass(classRaw || classId) || 'thamheediyya'
+      );
+
       valid.push({
         name,
         cicNo,
         classId,
         className: clsObj?.name || classRaw || 'Class 1',
-        section: clsObj?.section || clsObj?.sectionId || 'thamheediyya',
+        section: resolvedSecId,
+        sectionId: resolvedSecId,
         teamId,
         phone
       });

@@ -183,18 +183,31 @@ export const WingMeScreen = ({
           </div>
         )}
 
-        {/* Dual Role Switch */}
-        {canSwitchToStudent && (
+        {/* Multi-Role Switch */}
+        {(currentUser?.availableRoles || []).filter((r) => r !== currentUser?.role).length > 0 && (
           <div className="space-y-2.5">
             <SectionHeader title={tr('Switch account view', 'അക്കൗണ്ട് മാറ്റുക')} />
             <Card noPadding divided>
-              <ListRow
-                icon={ArrowRightLeft}
-                iconTone="teal"
-                title={tr('Switch to Student dashboard', 'വിദ്യാർത്ഥി പേജിലേക്ക് മാറുക')}
-                subtitle={tr('View your programs, prizes & personal payments', 'സ്വന്തം പരിപാടികളും രസീതുകളും കാണുക')}
-                onClick={() => onSwitchRole?.('student')}
-              />
+              {(currentUser?.availableRoles || [])
+                .filter((r) => r !== currentUser?.role)
+                .map((r) => (
+                  <ListRow
+                    key={r}
+                    icon={ArrowRightLeft}
+                    iconTone="teal"
+                    title={
+                      r === 'leader'
+                        ? tr('Switch to Team Leader dashboard', 'ടീം ലീഡർ പേജിലേക്ക് മാറുക')
+                        : tr('Switch to Student dashboard', 'വിദ്യാർത്ഥി പേജിലേക്ക് മാറുക')
+                    }
+                    subtitle={
+                      r === 'leader'
+                        ? tr('Manage team schedule, attendance & nominations', 'ടീം ഷെഡ്യൂളും ഹാജരും നിയന്ത്രിക്കുക')
+                        : tr('View your programs, prizes & personal payments', 'സ്വന്തം പരിപാടികളും രസീതുകളും കാണുക')
+                    }
+                    onClick={() => onSwitchRole?.(r)}
+                  />
+                ))}
             </Card>
           </div>
         )}

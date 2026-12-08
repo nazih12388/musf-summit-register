@@ -78,9 +78,10 @@ export const MobileTabBar = ({ activeTab, setActiveTab, onOpenMore, isMoreOpen }
 
   const leaderMobile = [
     { id: 'overview', label: 'Home', icon: LayoutDashboard },
+    { id: 'schedule', label: 'Schedule', icon: Calendar },
+    { id: 'attendance', label: 'Attendance', icon: Clock },
     { id: 'nominations', label: 'Nominate', icon: Award },
-    { id: 'members', label: 'Team', icon: Users },
-    { id: 'results', label: 'Results', icon: Trophy }
+    { id: 'members', label: 'Team', icon: Users }
   ];
 
   const judgeMobile = [

@@ -45,6 +45,7 @@ export const NoticesManagement = () => {
   const [isNotifModalOpen, setIsNotifModalOpen] = useState(false);
   const [selectedNoticeToView, setSelectedNoticeToView] = useState(null);
   const [deletingNoticeId, setDeletingNoticeId] = useState(null);
+  const [pendingBroadcastNotice, setPendingBroadcastNotice] = useState(null);
   const [feedbackToast, setFeedbackToast] = useState('');
 
   // Form states - Notice
@@ -80,7 +81,7 @@ export const NoticesManagement = () => {
     e.preventDefault();
     if (!title || !message) return;
 
-    addNotice({
+    const payload = {
       title: title.trim(),
       message: message.trim(),
       audience,
@@ -88,22 +89,17 @@ export const NoticesManagement = () => {
       publishTime,
       pinned,
       author: currentUser?.name || 'College Directorate'
-    }, currentUser?.username);
+    };
 
-    // If marked as broadcast popup and published, dispatch push notification
-    if (broadcastAsPopup && status === 'published') {
-      sendNotification(
-        audience,
-        title.trim(),
-        message.trim(),
-        pinned ? 'urgent' : 'broadcast'
-      );
-    }
+    addNotice(payload, currentUser?.username, { notifyAll: false });
 
-    setFeedbackToast('Notice published successfully!' + (broadcastAsPopup ? ' Live animated pop-up notification dispatched.' : ''));
+    setFeedbackToast('Notice saved successfully!');
     setTimeout(() => setFeedbackToast(''), 4500);
 
     setIsComposerOpen(false);
+    if (status === 'published') {
+      setPendingBroadcastNotice(payload);
+    }
     setTitle('');
     setMessage('');
     setPinned(false);
@@ -677,6 +673,33 @@ export const NoticesManagement = () => {
         }}
         title="Delete Notice"
         message="Are you sure you want to delete this official announcement?"
+      />
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingBroadcastNotice)}
+        onClose={() => setPendingBroadcastNotice(null)}
+        onConfirm={() => {
+          if (pendingBroadcastNotice) {
+            sendNotification(
+              pendingBroadcastNotice.audience || 'all',
+              `📢 Notice: ${pendingBroadcastNotice.title}`,
+              pendingBroadcastNotice.message,
+              pendingBroadcastNotice.pinned ? 'urgent' : 'broadcast',
+              {
+                audience: pendingBroadcastNotice.audience || 'all',
+                isGeneral: (pendingBroadcastNotice.audience || 'all') === 'all',
+                linkTab: 'notices'
+              }
+            );
+            setPendingBroadcastNotice(null);
+            setFeedbackToast('Notification sent to all!');
+            setTimeout(() => setFeedbackToast(''), 4500);
+          }
+        }}
+        title="Send notification to all?"
+        message={`"${pendingBroadcastNotice?.title || 'This announcement'}" has been saved. Would you like to send a notification to everyone?`}
+        confirmLabel="OK / Send"
+        cancelLabel="No / Skip"
       />
     </div>
   );

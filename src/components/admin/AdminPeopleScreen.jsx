@@ -1,7 +1,8 @@
 import React, { useState, useMemo } from 'react';
-import { UserPlus, Shield, Trash2, Edit2, KeyRound, ArrowRightLeft, X, Upload, Printer } from 'lucide-react';
+import { UserPlus, Shield, Trash2, Edit2, KeyRound, ArrowRightLeft, X, Upload, Printer, Plus, Layers } from 'lucide-react';
 import {
   Hero,
+  Card,
   ListRow,
   Tag,
   SegmentedControl,
@@ -14,6 +15,11 @@ import { BulkClassChangeModal } from './BulkClassChangeModal';
 import { BulkImportStudentsModal } from './BulkImportStudentsModal';
 import { printHtmlDocument } from '../../utils/printHelper';
 import { useLanguage } from '../../context/LanguageContext';
+import {
+  getDefaultSectionForClass,
+  resolveClassSectionId,
+  getSectionDisplayName
+} from '../../utils/classSection';
 
 export const AdminPeopleScreen = ({
   initialSegment = 'students',
@@ -33,15 +39,33 @@ export const AdminPeopleScreen = ({
   onUpdateStudent,
   onDeleteStudent,
   onBulkImportStudents,
+  onAddClass,
+  onUpdateClass,
+  onDeleteClass,
+  onAddSection,
   onAppointOfficial,
   onUpdateOfficial,
   onRemoveOfficial
 }) => {
   const { tr } = useLanguage();
-  const [segment, setSegment] = useState(initialSegment); // 'students' | 'officials'
+  const [segment, setSegment] = useState(initialSegment); // 'students' | 'classes' | 'officials'
+  const [sectionFilter, setSectionFilter] = useState('all');
   const [bulkClassModalOpen, setBulkClassModalOpen] = useState(false);
   const [bulkImportModalOpen, setBulkImportModalOpen] = useState(false);
   const [bulkSuccessToast, setBulkSuccessToast] = useState('');
+
+  // Add Class & Change Section states
+  const [classSheetOpen, setClassSheetOpen] = useState(false);
+  const [newClassForm, setNewClassForm] = useState({
+    name: '',
+    sectionId: 'thamheediyya',
+    useCustomSection: false,
+    customSectionName: ''
+  });
+  const [changeSectionTarget, setChangeSectionTarget] = useState(null); // { type: 'student' | 'class', id, name, currentSectionId }
+  const [targetSectionId, setTargetSectionId] = useState('thamheediyya');
+  const [customChangeSectionName, setCustomChangeSectionName] = useState('');
+  const [useCustomChangeSection, setUseCustomChangeSection] = useState(false);
 
   const allPositions = useMemo(() => {
     const map = new Map();
@@ -121,11 +145,12 @@ export const AdminPeopleScreen = ({
 
   const openNewStudent = () => {
     setEditingStudent(null);
+    const defaultClass = classes[0] || null;
     setStudentForm({
       name: '',
       cicNo: '',
-      classId: classes[0]?.id || '',
-      sectionId: sections[0]?.id || '',
+      classId: defaultClass?.id || '',
+      sectionId: resolveClassSectionId(defaultClass, sections[0]?.id || 'thamheediyya'),
       teamId: teams[0]?.id || '',
       phone: '',
       rollNo: ''
@@ -135,16 +160,82 @@ export const AdminPeopleScreen = ({
 
   const openEditStudent = (st) => {
     setEditingStudent(st);
+    const cls = classesMap[st.classId];
     setStudentForm({
       name: st.name || '',
       cicNo: st.cicNo || '',
       classId: st.classId || '',
-      sectionId: st.sectionId || '',
+      sectionId: st.sectionId || resolveClassSectionId(cls, 'thamheediyya'),
       teamId: st.teamId || '',
       phone: st.phone || '',
       rollNo: st.rollNo || ''
     });
     setStudentSheetOpen(true);
+  };
+
+  const openChangeSection = (type, item) => {
+    const currentSec =
+      type === 'class'
+        ? resolveClassSectionId(item, 'thamheediyya')
+        : item.sectionId || resolveClassSectionId(classesMap[item.classId], 'thamheediyya');
+    setChangeSectionTarget({
+      type,
+      id: item.id,
+      name: item.name,
+      currentSectionId: currentSec
+    });
+    setTargetSectionId(currentSec);
+    setUseCustomChangeSection(false);
+    setCustomChangeSectionName('');
+  };
+
+  const handleSaveNewClass = async (e) => {
+    e.preventDefault();
+    const clsName = newClassForm.name.trim();
+    if (!clsName) return;
+    let resolvedSecId = newClassForm.sectionId;
+    if (newClassForm.useCustomSection && newClassForm.customSectionName.trim()) {
+      const createdSec = await onAddSection?.({ name: newClassForm.customSectionName.trim() }, actorName);
+      if (createdSec?.id) resolvedSecId = createdSec.id;
+    }
+    await onAddClass?.(
+      {
+        name: clsName,
+        sectionId: resolvedSecId || getDefaultSectionForClass(clsName) || 'thamheediyya'
+      },
+      actorName
+    );
+    setClassSheetOpen(false);
+    setNewClassForm({
+      name: '',
+      sectionId: 'thamheediyya',
+      useCustomSection: false,
+      customSectionName: ''
+    });
+    setBulkSuccessToast(`Added class "${clsName}" (${getSectionDisplayName(resolvedSecId, sections)})`);
+    setTimeout(() => setBulkSuccessToast(''), 4000);
+  };
+
+  const handleSaveChangeSection = async (e) => {
+    e.preventDefault();
+    if (!changeSectionTarget) return;
+    let nextSecId = targetSectionId;
+    if (useCustomChangeSection && customChangeSectionName.trim()) {
+      const createdSec = await onAddSection?.({ name: customChangeSectionName.trim() }, actorName);
+      if (createdSec?.id) nextSecId = createdSec.id;
+    }
+    if (!nextSecId) return;
+
+    if (changeSectionTarget.type === 'class') {
+      await onUpdateClass?.(changeSectionTarget.id, { sectionId: nextSecId }, actorName);
+    } else {
+      await onUpdateStudent?.(changeSectionTarget.id, { sectionId: nextSecId }, actorName);
+    }
+    setBulkSuccessToast(
+      `Updated section for ${changeSectionTarget.name} to ${getSectionDisplayName(nextSecId, sections)}`
+    );
+    setTimeout(() => setBulkSuccessToast(''), 4000);
+    setChangeSectionTarget(null);
   };
 
   const handleSaveStudent = async (e) => {
@@ -312,11 +403,36 @@ export const AdminPeopleScreen = ({
       render: (s) => classesMap[s.classId]?.name || s.className || '—'
     },
     {
+      key: 'sectionId',
+      label: 'Section',
+      sortable: true,
+      render: (s) => {
+        const secId = s.sectionId || resolveClassSectionId(classesMap[s.classId], 'thamheediyya');
+        return (
+          <Tag variant={secId === 'aliya' ? 'teal' : 'neutral'}>
+            {getSectionDisplayName(secId, sections)}
+          </Tag>
+        );
+      }
+    },
+    {
       key: 'actions',
       label: 'Actions',
       align: 'right',
       render: (s) => (
         <div className="flex items-center justify-end gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              openChangeSection('student', s);
+            }}
+            className="px-2 py-1.5 rounded-[8px] border border-[#0E7C86]/30 text-[#0E7C86] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-teal-50 dark:hover:bg-teal-950/30"
+            title="Change student section"
+          >
+            <Layers className="w-3 h-3" />
+            <span>Section</span>
+          </button>
           <button
             type="button"
             onClick={(e) => {
@@ -421,32 +537,44 @@ export const AdminPeopleScreen = ({
         title={tr('People', 'അംഗങ്ങൾ')}
         subtitle={tr('Students directory & appointed union office bearers', 'വിദ്യാർത്ഥികളും യൂണിയൻ ഭാരവാഹികളും')}
         action={
-          segment === 'students' ? (
+          segment === 'students' || segment === 'classes' ? (
             <div className="flex items-center gap-2 flex-wrap justify-end">
               <button
                 type="button"
-                onClick={() => setBulkImportModalOpen(true)}
+                onClick={() => setClassSheetOpen(true)}
                 className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <Upload className="w-4 h-4" />
-                <span>{tr('Bulk import', 'ബൾക്ക് ആഡ്')}</span>
+                <Plus className="w-4 h-4" />
+                <span>{tr('Add Class', 'ക്ലാസ് ചേർക്കുക')}</span>
               </button>
-              <button
-                type="button"
-                onClick={() => setBulkClassModalOpen(true)}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <ArrowRightLeft className="w-4 h-4" />
-                <span>{tr('Bulk upgrade class', 'ക്ലാസ് അപ്‌ഗ്രേഡ്')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={openNewStudent}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <UserPlus className="w-4 h-4 text-[#0E7C86]" />
-                <span>{tr('Add student', 'വിദ്യാർത്ഥി')}</span>
-              </button>
+              {segment === 'students' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setBulkImportModalOpen(true)}
+                    className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>{tr('Bulk import', 'ബൾക്ക് ആഡ്')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setBulkClassModalOpen(true)}
+                    className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <ArrowRightLeft className="w-4 h-4" />
+                    <span>{tr('Bulk upgrade class', 'ക്ലാസ് അപ്‌ഗ്രേഡ്')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewStudent}
+                    className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  >
+                    <UserPlus className="w-4 h-4 text-[#0E7C86]" />
+                    <span>{tr('Add student', 'വിദ്യാർത്ഥി')}</span>
+                  </button>
+                </>
+              )}
             </div>
           ) : (
             <div className="flex items-center gap-2 flex-wrap justify-end">
@@ -515,34 +643,126 @@ export const AdminPeopleScreen = ({
           onChange={setSegment}
           options={[
             { id: 'students', label: tr('Students', 'വിദ്യാർത്ഥികൾ'), count: students.length },
+            { id: 'classes', label: tr('Classes', 'ക്ലാസ്സുകൾ'), count: classes.length },
             { id: 'officials', label: tr('Office bearers', 'ഭാരവാഹികൾ'), count: unionOfficials.length }
           ]}
         />
 
         {segment === 'students' ? (
-          <DataTable
-            rows={students}
-            columns={studentColumns}
-            searchPlaceholder="Search student name, CIC, or phone..."
-            searchKeys={['name', 'cicNo', 'phone']}
-            filters={[
-              { id: 'all', label: 'All classes' },
-              ...classes.map((c) => ({ id: c.id, label: c.name }))
-            ]}
-            filterFn={(row, fId) => fId === 'all' || row.classId === fId}
-            renderMobileRow={(s, idx) => (
-              <ListRow
-                key={s.id || idx}
-                avatarName={s.name}
-                avatarPhoto={s.photoUrl}
-                title={toTitleCase(s.name)}
-                subtitle={[s.cicNo ? `CIC ${s.cicNo}` : null, classesMap[s.classId]?.name]
-                  .filter(Boolean)
-                  .join(' • ')}
-                onClick={() => openEditStudent(s)}
-              />
-            )}
-          />
+          <div className="space-y-3">
+            {/* Section Filter Pills (auto-filters classes to valid combinations) */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSectionFilter('all')}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition ${
+                  sectionFilter === 'all'
+                    ? 'bg-[#0E7C86] text-white'
+                    : 'bg-white dark:bg-[#0B1320] text-slate-600 dark:text-slate-300 border border-[#E2E8F0] dark:border-white/[0.1]'
+                }`}
+              >
+                All Sections
+              </button>
+              {(sections || []).map((sec) => (
+                <button
+                  key={sec.id}
+                  type="button"
+                  onClick={() => setSectionFilter(sec.id)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-medium cursor-pointer transition ${
+                    sectionFilter === sec.id
+                      ? 'bg-[#0E7C86] text-white'
+                      : 'bg-white dark:bg-[#0B1320] text-slate-600 dark:text-slate-300 border border-[#E2E8F0] dark:border-white/[0.1]'
+                  }`}
+                >
+                  {getSectionDisplayName(sec.id, sections)}
+                </button>
+              ))}
+            </div>
+
+            <DataTable
+              rows={students.filter((s) => {
+                if (sectionFilter === 'all') return true;
+                const sSec = s.sectionId || resolveClassSectionId(classesMap[s.classId], 'thamheediyya');
+                return sSec === sectionFilter;
+              })}
+              columns={studentColumns}
+              searchPlaceholder="Search student name, CIC, or phone..."
+              searchKeys={['name', 'cicNo', 'phone']}
+              filters={[
+                { id: 'all', label: 'All classes' },
+                ...classes
+                  .filter((c) => sectionFilter === 'all' || resolveClassSectionId(c, 'thamheediyya') === sectionFilter)
+                  .map((c) => ({ id: c.id, label: c.name }))
+              ]}
+              filterFn={(row, fId) => fId === 'all' || row.classId === fId}
+              renderMobileRow={(s, idx) => {
+                const secId = s.sectionId || resolveClassSectionId(classesMap[s.classId], 'thamheediyya');
+                return (
+                  <ListRow
+                    key={s.id || idx}
+                    avatarName={s.name}
+                    avatarPhoto={s.photoUrl}
+                    title={toTitleCase(s.name)}
+                    subtitle={[
+                      s.cicNo ? `CIC ${s.cicNo}` : null,
+                      classesMap[s.classId]?.name,
+                      getSectionDisplayName(secId, sections)
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
+                    onClick={() => openEditStudent(s)}
+                    action={
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          openChangeSection('student', s);
+                        }}
+                        className="px-2.5 py-1 rounded-[8px] border border-[#0E7C86]/30 text-[#0E7C86] text-[11px] font-semibold cursor-pointer"
+                      >
+                        Section
+                      </button>
+                    }
+                  />
+                );
+              }}
+            />
+          </div>
+        ) : segment === 'classes' ? (
+          <Card noPadding divided>
+            {classes.map((cls, idx) => {
+              const secId = resolveClassSectionId(cls, 'thamheediyya');
+              const studentCount = students.filter(
+                (s) => s.classId === cls.id || (cls.name && s.className === cls.name && !s.classId)
+              ).length;
+              return (
+                <ListRow
+                  key={cls.id || idx}
+                  icon={Layers}
+                  iconTone={secId === 'aliya' ? 'teal' : 'amber'}
+                  title={cls.name}
+                  subtitle={`${studentCount} student${studentCount === 1 ? '' : 's'}`}
+                  tags={[
+                    <Tag key="sec" variant={secId === 'aliya' ? 'teal' : 'neutral'}>
+                      {getSectionDisplayName(secId, sections)}
+                    </Tag>
+                  ]}
+                  showChevron={false}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => openChangeSection('class', cls)}
+                      className="px-3 py-1.5 rounded-[8px] border border-[#0E7C86]/40 bg-teal-50/70 dark:bg-teal-950/30 text-[#0E7C86] dark:text-teal-300 text-xs font-semibold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ArrowRightLeft className="w-3.5 h-3.5" />
+                      <span>Change Section</span>
+                    </button>
+                  }
+                  index={idx}
+                />
+              );
+            })}
+          </Card>
         ) : (
           <DataTable
             rows={unionOfficials}
@@ -637,29 +857,49 @@ export const AdminPeopleScreen = ({
           <div className="grid grid-cols-2 gap-2">
             <select
               value={studentForm.classId}
-              onChange={(e) => setStudentForm({ ...studentForm, classId: e.target.value })}
+              onChange={(e) => {
+                const nextClassId = e.target.value;
+                const clsObj = classesMap[nextClassId] || classes.find((c) => c.id === nextClassId);
+                const autoSectionId = resolveClassSectionId(
+                  clsObj,
+                  getDefaultSectionForClass(nextClassId) || studentForm.sectionId || 'thamheediyya'
+                );
+                setStudentForm({ ...studentForm, classId: nextClassId, sectionId: autoSectionId });
+              }}
               className="px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
             >
               <option value="">Select class</option>
               {classes.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}
+                  {c.name} ({getSectionDisplayName(resolveClassSectionId(c), sections)})
                 </option>
               ))}
             </select>
             <select
-              value={studentForm.teamId}
-              onChange={(e) => setStudentForm({ ...studentForm, teamId: e.target.value })}
+              value={studentForm.sectionId}
+              onChange={(e) => setStudentForm({ ...studentForm, sectionId: e.target.value })}
               className="px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+              aria-label="Student Section"
             >
-              <option value="">Select house team</option>
-              {teams.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
+              {(sections || []).map((sec) => (
+                <option key={sec.id} value={sec.id}>
+                  {getSectionDisplayName(sec.id, sections)}
                 </option>
               ))}
             </select>
           </div>
+          <select
+            value={studentForm.teamId}
+            onChange={(e) => setStudentForm({ ...studentForm, teamId: e.target.value })}
+            className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+          >
+            <option value="">Select house team</option>
+            {teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </select>
           <button
             type="submit"
             className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
@@ -912,6 +1152,131 @@ export const AdminPeopleScreen = ({
           setTimeout(() => setBulkSuccessToast(''), 4500);
         }}
       />
+
+      {/* Add Class Sheet (persisted in Firestore) */}
+      <Sheet
+        isOpen={classSheetOpen}
+        onClose={() => setClassSheetOpen(false)}
+        title="Add Class"
+        subtitle="Create a new class and assign it to Thamheediyya, Aliya, or a custom section"
+      >
+        <form onSubmit={handleSaveNewClass} className="space-y-3 text-[13px]">
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+              Class Name
+            </label>
+            <input
+              type="text"
+              required
+              value={newClassForm.name}
+              onChange={(e) => setNewClassForm({ ...newClassForm, name: e.target.value })}
+              placeholder="e.g., Class 6 or Hifz Batch"
+              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            />
+          </div>
+
+          <div>
+            <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+              Assign Section
+            </label>
+            <select
+              value={newClassForm.useCustomSection ? '__custom__' : newClassForm.sectionId}
+              onChange={(e) => {
+                if (e.target.value === '__custom__') {
+                  setNewClassForm({ ...newClassForm, useCustomSection: true });
+                } else {
+                  setNewClassForm({ ...newClassForm, useCustomSection: false, sectionId: e.target.value });
+                }
+              }}
+              className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            >
+              {(sections || []).map((sec) => (
+                <option key={sec.id} value={sec.id}>
+                  {getSectionDisplayName(sec.id, sections)}
+                </option>
+              ))}
+              <option value="__custom__">+ Custom Section...</option>
+            </select>
+          </div>
+
+          {newClassForm.useCustomSection && (
+            <div>
+              <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
+                Custom Section Name
+              </label>
+              <input
+                type="text"
+                required
+                value={newClassForm.customSectionName}
+                onChange={(e) =>
+                  setNewClassForm({ ...newClassForm, customSectionName: e.target.value })
+                }
+                placeholder="e.g., Kulliyya / Hifz"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+              />
+            </div>
+          )}
+
+          <button
+            type="submit"
+            className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
+          >
+            Save Class to Firestore
+          </button>
+        </form>
+      </Sheet>
+
+      {/* Change Section Sheet (for Student or Class) */}
+      <Sheet
+        isOpen={Boolean(changeSectionTarget)}
+        onClose={() => setChangeSectionTarget(null)}
+        title={`Change Section • ${changeSectionTarget?.name || ''}`}
+        subtitle={
+          changeSectionTarget?.type === 'class'
+            ? 'Reassigns this class and all enrolled students in Firestore'
+            : 'Updates this student’s section immediately in Firestore'
+        }
+      >
+        <form onSubmit={handleSaveChangeSection} className="space-y-3 text-[13px]">
+          <select
+            value={useCustomChangeSection ? '__custom__' : targetSectionId}
+            onChange={(e) => {
+              if (e.target.value === '__custom__') {
+                setUseCustomChangeSection(true);
+              } else {
+                setUseCustomChangeSection(false);
+                setTargetSectionId(e.target.value);
+              }
+            }}
+            className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+          >
+            {(sections || []).map((sec) => (
+              <option key={sec.id} value={sec.id}>
+                {getSectionDisplayName(sec.id, sections)}
+              </option>
+            ))}
+            <option value="__custom__">+ Custom Section...</option>
+          </select>
+
+          {useCustomChangeSection && (
+            <input
+              type="text"
+              required
+              value={customChangeSectionName}
+              onChange={(e) => setCustomChangeSectionName(e.target.value)}
+              placeholder="Enter custom section name"
+              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            />
+          )}
+
+          <button
+            type="submit"
+            className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
+          >
+            Update Section
+          </button>
+        </form>
+      </Sheet>
     </div>
   );
 };

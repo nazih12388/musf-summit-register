@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Calendar, Plus, Search } from 'lucide-react';
+import { Calendar, Plus, Search, Printer } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -12,6 +12,9 @@ import {
 import { SummitRegisterModule } from '../admin/SummitRegisterModule';
 import { isFineArtsWing } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
+import { useApp } from '../../context/AppContext';
+import { ConfirmDialog } from '../common/ConfirmDialog';
+import { printFineArtsProgramList } from '../../utils/programListPrint';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -38,6 +41,8 @@ export const WingProgramsScreen = ({
   onAddProgram
 }) => {
   const { tr } = useLanguage();
+  const { sendNotification, students = [], teams = [], classesMap = {}, entries = [], summits = [] } = useApp();
+  const [pendingNotifyProgram, setPendingNotifyProgram] = useState(null);
   const [programMode, setProgramMode] = useState(initialMode); // 'wing' | 'summit'
   const [filter, setFilter] = useState('all'); // 'all' | 'upcoming' | 'today' | 'completed'
   const [search, setSearch] = useState('');
@@ -123,13 +128,19 @@ export const WingProgramsScreen = ({
         wingId: formData.wingId || wings[0]?.id || 'fine_arts',
         maxRegistrations: Number(formData.maxRegistrations) || 0,
         maxPerWing: Number(formData.maxPerWing) || 0,
-        entryFee: Number(formData.entryFee) || 0
+        entryFee: Number(formData.entryFee) || 0,
+        notifyAll: false
       },
-      actorName
+      actorName,
+      { notifyAll: false }
     );
     setIsFormOpen(false);
     if (created) {
-      onSelectProgram?.(created, 'entries');
+      if (created.type !== 'meeting') {
+        setPendingNotifyProgram(created);
+      } else {
+        onSelectProgram?.(created, 'entries');
+      }
     }
   };
 
@@ -151,15 +162,41 @@ export const WingProgramsScreen = ({
             : tr('Manage events, spot entries, attendance & results', 'പരിപാടികളും ഹാജരും ഫലങ്ങളും')
         }
         action={
-          canManagePrograms && effectiveMode === 'wing' ? (
-            <button
-              type="button"
-              onClick={openAddSheet}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{tr('Add program', 'ചേർക്കുക')}</span>
-            </button>
+          effectiveMode === 'wing' ? (
+            <div className="flex items-center gap-2 flex-wrap justify-end">
+              <button
+                type="button"
+                onClick={() =>
+                  printFineArtsProgramList({
+                    title: 'MUSF Union • Wing Program List',
+                    subtitle: 'Official Wing Programs & Schedule',
+                    programs: filteredPrograms.map((p) => ({ ...p, name: p.title, stage: p.venue })),
+                    entries,
+                    students,
+                    teams,
+                    classesMap,
+                    sections,
+                    summits,
+                    filterMode: 'all',
+                    filterValue: 'all'
+                  })
+                }
+                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>{tr('Print Program List', 'പ്രോഗ്രാം ലിസ്റ്റ്')}</span>
+              </button>
+              {canManagePrograms && (
+                <button
+                  type="button"
+                  onClick={openAddSheet}
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                >
+                  <Plus className="w-4 h-4 text-[#0E7C86]" />
+                  <span>{tr('Add program', 'ചേർക്കുക')}</span>
+                </button>
+              )}
+            </div>
           ) : null
         }
       />
@@ -458,6 +495,36 @@ export const WingProgramsScreen = ({
           </button>
         </form>
       </Sheet>
+
+      <ConfirmDialog
+        isOpen={Boolean(pendingNotifyProgram)}
+        onClose={() => {
+          const target = pendingNotifyProgram;
+          setPendingNotifyProgram(null);
+          if (target) onSelectProgram?.(target, 'entries');
+        }}
+        onConfirm={() => {
+          if (pendingNotifyProgram) {
+            const wObj = wingsMap[pendingNotifyProgram.wingId];
+            const wName = wObj?.name || wObj?.shortName || 'Union Wing';
+            const typeLabel = pendingNotifyProgram.type === 'competition' ? 'Competition' : 'Program';
+            sendNotification?.(
+              'all',
+              `[${wName}] New ${typeLabel}: ${pendingNotifyProgram.title}`,
+              `${pendingNotifyProgram.title} organized by ${wName} is scheduled on ${pendingNotifyProgram.date} at ${pendingNotifyProgram.venue || 'Campus Auditorium'}. ${pendingNotifyProgram.isRegistrationOpen ? 'Registration is now open on your dashboard!' : ''}`,
+              'broadcast',
+              { wingId: pendingNotifyProgram.wingId, programId: pendingNotifyProgram.id, type: pendingNotifyProgram.type, linkTab: 'programs', audience: 'all', isGeneral: true }
+            );
+            const target = pendingNotifyProgram;
+            setPendingNotifyProgram(null);
+            onSelectProgram?.(target, 'entries');
+          }
+        }}
+        title="Send notification to all students?"
+        message={`"${pendingNotifyProgram?.title || 'This program'}" has been saved. Would you like to broadcast a general notification to all students?`}
+        confirmLabel="OK / Send"
+        cancelLabel="No / Skip"
+      />
     </div>
   );
 };

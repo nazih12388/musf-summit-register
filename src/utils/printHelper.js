@@ -14,133 +14,115 @@ export const printHtmlDocument = ({
     return false;
   }
 
-  // Collect all stylesheet and link tags from active DOM
-  let styleTags = '';
-  document.querySelectorAll('link[rel="stylesheet"], style').forEach((el) => {
-    styleTags += el.outerHTML;
-  });
+  const prevRoot = document.getElementById('musf-print-root');
+  if (prevRoot) prevRoot.remove();
+  const prevStyle = document.getElementById('musf-print-style');
+  if (prevStyle) prevStyle.remove();
 
-  // Create isolated hidden iframe
-  const printIframe = document.createElement('iframe');
-  printIframe.setAttribute(
-    'style',
-    'position:fixed;top:0;left:0;width:1px;height:1px;border:none;opacity:0;pointer-events:none;z-index:-9999;'
-  );
-  document.body.appendChild(printIframe);
+  const printStyle = document.createElement('style');
+  printStyle.id = 'musf-print-style';
+  printStyle.textContent = `
+    @media screen {
+      #musf-print-root { display: none !important; }
+    }
+    @media print {
+      @page {
+        size: A4 ${orientation};
+        margin: 12mm 10mm 12mm 10mm;
+      }
+      html, body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        height: auto !important;
+        overflow: visible !important;
+        font-size: 11pt !important;
+      }
+      body > *:not(#musf-print-root) {
+        display: none !important;
+      }
+      #musf-print-root {
+        display: block !important;
+        position: static !important;
+        width: 100% !important;
+        background: #ffffff !important;
+        color: #0f172a !important;
+        font-family: 'Inter', 'Noto Sans Malayalam', 'Amiri', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
+      }
+      #musf-print-root *, #musf-print-root *::before, #musf-print-root *::after {
+        box-sizing: border-box !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+      }
+      #musf-print-root .print-no-break, #musf-print-root tr, #musf-print-root .break-inside-avoid {
+        break-inside: avoid !important;
+        page-break-inside: avoid !important;
+      }
+      #musf-print-root table {
+        width: 100% !important;
+        border-collapse: collapse !important;
+        break-inside: auto !important;
+        page-break-inside: auto !important;
+      }
+      #musf-print-root thead {
+        display: table-header-group !important;
+      }
+      ${styles}
+    }
+  `;
 
-  const iframeDoc = printIframe.contentWindow?.document;
-  if (!iframeDoc) {
-    console.error('Could not access iframe document, fallback to popup window');
-    return fallbackWindowPrint(title, contentHtml, styleTags, styles, orientation);
-  }
+  const printRoot = document.createElement('div');
+  printRoot.id = 'musf-print-root';
+  printRoot.innerHTML = contentHtml;
 
-  iframeDoc.open();
-  iframeDoc.write(`
-    <!DOCTYPE html>
-    <html lang="en">
-    <head>
-      <meta charset="utf-8" />
-      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>${title}</title>
-      ${styleTags}
-      <style>
-        @page {
-          size: A4 ${orientation};
-          margin: 12mm 10mm 12mm 10mm;
-        }
-        *, *::before, *::after {
-          box-sizing: border-box !important;
-          -webkit-print-color-adjust: exact !important;
-          print-color-adjust: exact !important;
-          color-adjust: exact !important;
-        }
-        html, body {
-          background-color: #ffffff !important;
-          color: #0f172a !important;
-          font-family: 'Inter', 'Noto Sans Malayalam', 'Amiri', 'Traditional Arabic', 'Times New Roman', Georgia, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif !important;
-          margin: 0 !important;
-          padding: 0 !important;
-          width: 100% !important;
-          height: auto !important;
-          min-height: auto !important;
-          overflow: visible !important;
-          font-size: 11pt !important;
-        }
-        .print-no-break, tr, table, .break-inside-avoid {
-          break-inside: avoid !important;
-          page-break-inside: avoid !important;
-        }
-        table {
-          width: 100% !important;
-          border-collapse: collapse !important;
-        }
-        img {
-          max-width: 100% !important;
-          height: auto !important;
-        }
-        ${styles}
-      </style>
-    </head>
-    <body>
-      <div class="print-root-container" style="padding: 0; margin: 0; width: 100%;">
-        ${contentHtml}
-      </div>
-    </body>
-    </html>
-  `);
-  iframeDoc.close();
+  document.head.appendChild(printStyle);
+  document.body.appendChild(printRoot);
 
-  const triggerPrint = () => {
+  const prevTitle = document.title;
+  if (title) document.title = title;
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    document.title = prevTitle;
+    printRoot.remove();
+    printStyle.remove();
+    window.removeEventListener('afterprint', cleanup);
+  };
+  window.addEventListener('afterprint', cleanup);
+
+  const imgs = Array.from(printRoot.querySelectorAll('img'));
+  const hasUnloadedImgs = imgs.some((img) => !img.complete);
+
+  const runPrint = () => {
     try {
-      printIframe.contentWindow.focus();
-      printIframe.contentWindow.print();
+      window.focus();
+      window.print();
     } catch (err) {
-      console.warn('Iframe print error, falling back to popup print:', err);
-      fallbackWindowPrint(title, contentHtml, styleTags, styles, orientation);
+      console.warn('Direct print failed, falling back to popup:', err);
+      fallbackWindowPrint(title, contentHtml, '', styles, orientation);
     } finally {
-      setTimeout(() => {
-        if (printIframe && printIframe.parentNode) {
-          printIframe.parentNode.removeChild(printIframe);
-        }
-      }, 4000);
+      setTimeout(cleanup, 60000);
     }
   };
 
-  // Wait for images inside iframe to load completely
-  const imgs = iframeDoc.images;
-  if (!imgs || imgs.length === 0) {
-    setTimeout(triggerPrint, 300);
+  if (!hasUnloadedImgs) {
+    runPrint();
   } else {
-    let loaded = 0;
-    const total = imgs.length;
-    let timerFired = false;
-
-    const onAllDone = () => {
-      if (timerFired) return;
-      timerFired = true;
-      setTimeout(triggerPrint, 250);
-    };
-
-    for (let i = 0; i < total; i++) {
-      if (imgs[i].complete) {
-        loaded++;
-      } else {
-        imgs[i].addEventListener('load', () => {
-          loaded++;
-          if (loaded >= total) onAllDone();
-        });
-        imgs[i].addEventListener('error', () => {
-          loaded++;
-          if (loaded >= total) onAllDone();
-        });
-      }
-    }
-
-    if (loaded >= total) {
-      onAllDone();
-    } else {
-      setTimeout(onAllDone, 1200); // safety fallback timeout
-    }
+    Promise.all(
+      imgs.map((img) =>
+        img.complete
+          ? Promise.resolve()
+          : new Promise((res) => {
+              img.addEventListener('load', res, { once: true });
+              img.addEventListener('error', res, { once: true });
+              setTimeout(res, 1200);
+            })
+      )
+    ).then(runPrint);
   }
 
   return true;

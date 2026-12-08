@@ -35,6 +35,10 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
     updateStudent,
     deleteStudent,
     bulkImportStudents,
+    addClass,
+    updateClass,
+    deleteClass,
+    addSection,
     addWing,
     updateWing,
     deleteWing,
@@ -192,6 +196,10 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           onUpdateStudent={updateStudent}
           onDeleteStudent={deleteStudent}
           onBulkImportStudents={bulkImportStudents}
+          onAddClass={addClass}
+          onUpdateClass={updateClass}
+          onDeleteClass={deleteClass}
+          onAddSection={addSection}
           onAppointOfficial={appointUnionOfficial}
           onUpdateOfficial={updateUnionOfficial}
           onRemoveOfficial={removeUnionOfficial}
