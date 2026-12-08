@@ -409,19 +409,6 @@ export const StudentHomeScreen = ({
 
       {/* Main Content Stack */}
       <div className="px-4 sm:px-6 space-y-6">
-        {/* Pending Union Fee Balance Card */}
-        {pendingFeeAmount > 0 && onOpenWallet && (
-          <Card noPadding>
-            <ListRow
-              icon={Wallet}
-              iconTone="amber"
-              title={tr('Pending Union Fee Balance', 'അടയ്ക്കാനുള്ള ഫീസ് ബാക്കി')}
-              subtitle={tr('Tap to view dues, receipts & payment statement', 'വിവരങ്ങളും രസീതുകളും കാണാൻ ക്ലിക്ക് ചെയ്യുക')}
-              onClick={onOpenWallet}
-            />
-          </Card>
-        )}
-
         {/* 2. POSTERS SLIDE (Clean Card Carousel right below Next up) */}
         <div className="space-y-2.5">
           <SectionHeader

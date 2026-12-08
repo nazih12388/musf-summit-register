@@ -213,6 +213,9 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
 
   const publishedSummitIds = useMemo(() => new Set(publishedSummits.map(s => s.id)), [publishedSummits]);
 
+  // Active Summit selection (must be declared before memos referencing nominationSummitId)
+  const [nominationSummitId, setNominationSummitId] = useState(() => publishedSummits.find(s => s.status === 'open')?.id || publishedSummits[0]?.id || '');
+
   // Programs where leader upload is enabled (scoped to selected Summit, excluding planned/draft)
   const defaultSummitId = publishedSummits[0]?.id || summits[0]?.id || 'summit1';
   const leaderUploadPrograms = useMemo(() => {
@@ -242,7 +245,6 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
   }, [myEntriesInUploadProg, marks, selectedUploadProgramId, currentUser]);
 
   // --- NOMINATIONS STATE ---
-  const [nominationSummitId, setNominationSummitId] = useState(() => publishedSummits.find(s => s.status === 'open')?.id || publishedSummits[0]?.id || '');
   const [nominationSectionFilter, setNominationSectionFilter] = useState('all');
   const [nominatingProgram, setNominatingProgram] = useState(null);
   const [selectedNomineeId, setSelectedNomineeId] = useState('');
