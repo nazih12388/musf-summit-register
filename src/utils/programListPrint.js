@@ -9,16 +9,43 @@ function esc(val) {
     .replace(/"/g, '&quot;');
 }
 
+function deriveClassAndSection(student, fallbackClassName, classesMap, sections) {
+  const clsObj = student?.classId ? classesMap?.[student.classId] : null;
+  const clsName = clsObj?.name || student?.className || fallbackClassName || 'Class';
+  const norm = String(clsName).trim().toLowerCase().replace(/\s+/g, ' ');
+  const numMatch = norm.match(/class\s*(\d+)/) || norm.match(/^(\d+)$/);
+  const classNum = numMatch ? Number(numMatch[1]) : 9999;
+
+  let secId;
+  if (classNum === 1 || classNum === 2) {
+    secId = 'thamheediyya';
+  } else if (classNum === 3 || classNum === 4 || classNum === 5) {
+    secId = 'aliya';
+  } else {
+    secId = clsObj?.sectionId || resolveClassSectionId(clsObj, 'thamheediyya');
+  }
+
+  return {
+    classNum,
+    label: `${clsName} • ${getSectionDisplayName(secId, sections)}`
+  };
+}
+
 function resolveParticipantDetails(prog, teamId, entries, students, classesMap, sections) {
   const progEntries = (entries || []).filter(
     (e) => e.programId === prog.id && (!teamId || e.teamId === teamId)
   );
   if (progEntries.length === 0) {
-    return { namesHtml: '<span style="color:#94a3b8;font-style:italic;">Not nominated yet</span>', classSectionHtml: '—' };
+    return {
+      namesHtml: '<span style="color:#94a3b8;font-style:italic;">Not nominated yet</span>',
+      classSectionHtml: '—',
+      minClassNum: 9999
+    };
   }
 
   const nameLines = [];
   const classLines = [];
+  let minClassNum = 9999;
 
   progEntries.forEach((entry) => {
     if (Array.isArray(entry.memberIds) && entry.memberIds.length > 0) {
@@ -32,9 +59,9 @@ function resolveParticipantDetails(prog, teamId, entries, students, classesMap, 
       const clsSet = Array.from(
         new Set(
           members.map((m) => {
-            const clsName = classesMap?.[m.classId]?.name || m.className || 'Class';
-            const secId = m.sectionId || resolveClassSectionId(classesMap?.[m.classId]);
-            return `${clsName} (${getSectionDisplayName(secId, sections)})`;
+            const derived = deriveClassAndSection(m, null, classesMap, sections);
+            if (derived.classNum < minClassNum) minClassNum = derived.classNum;
+            return derived.label;
           })
         )
       );
@@ -44,15 +71,16 @@ function resolveParticipantDetails(prog, teamId, entries, students, classesMap, 
       const stName = st?.name || entry.studentName || entry.participantName || 'Student';
       const cic = st?.cicNo ? ` <span style="color:#64748b;font-size:9pt;">(CIC ${esc(st.cicNo)})</span>` : '';
       nameLines.push(`${esc(stName)}${cic}`);
-      const clsName = classesMap?.[st?.classId]?.name || st?.className || entry.className || 'Class';
-      const secId = st?.sectionId || resolveClassSectionId(classesMap?.[st?.classId]);
-      classLines.push(`${esc(clsName)} • ${esc(getSectionDisplayName(secId, sections))}`);
+      const derived = deriveClassAndSection(st, entry.className, classesMap, sections);
+      if (derived.classNum < minClassNum) minClassNum = derived.classNum;
+      classLines.push(esc(derived.label));
     }
   });
 
   return {
     namesHtml: nameLines.join('<br/>'),
-    classSectionHtml: classLines.join('<br/>')
+    classSectionHtml: classLines.join('<br/>'),
+    minClassNum
   };
 }
 
@@ -145,16 +173,16 @@ export function printTeamLeaderProgramList({
     year: 'numeric'
   });
 
-  const rowsHtml = assignedPrograms
-    .map((prog, idx) => {
-      const { namesHtml, classSectionHtml } = resolveParticipantDetails(
-        prog,
-        teamId,
-        entries,
-        students,
-        classesMap,
-        sections
-      );
+  const sortedAssigned = assignedPrograms
+    .map((prog) => ({
+      prog,
+      details: resolveParticipantDetails(prog, teamId, entries, students, classesMap, sections)
+    }))
+    .sort((a, b) => a.details.minClassNum - b.details.minClassNum);
+
+  const rowsHtml = sortedAssigned
+    .map(({ prog, details }, idx) => {
+      const { namesHtml, classSectionHtml } = details;
       const summit = summitsMap[prog.summitId];
       const stage = prog.stage || prog.venue || 'Main Stage';
       const schedule = [prog.date || summit?.date, prog.time].filter(Boolean).join(' • ') || 'TBD';
@@ -338,6 +366,13 @@ export function printFineArtsProgramList({
     `;
   };
 
+  const sortProgramsByClass = (list, targetTeamId = null) =>
+    [...(list || [])].sort((a, b) => {
+      const aMin = resolveParticipantDetails(a, targetTeamId, entries, students, classesMap, sections).minClassNum;
+      const bMin = resolveParticipantDetails(b, targetTeamId, entries, students, classesMap, sections).minClassNum;
+      return aMin - bMin;
+    });
+
   let bodyHtml = '';
 
   if (filterMode === 'team') {
@@ -348,8 +383,9 @@ export function printFineArtsProgramList({
 
     bodyHtml = targetTeams
       .map((t) => {
-        const teamProgs = scopedPrograms.filter(
-          (p) => p.teamAllocations?.[t.id]?.assigned !== false
+        const teamProgs = sortProgramsByClass(
+          scopedPrograms.filter((p) => p.teamAllocations?.[t.id]?.assigned !== false),
+          t.id
         );
         return `
           <div class="pl-section-heading">${esc(t.name)} (${teamProgs.length} Programs)</div>
@@ -382,7 +418,10 @@ export function printFineArtsProgramList({
 
     bodyHtml = targetGroups
       .map((secId) => {
-        const secProgs = filteredProgs.filter((p) => (p.sectionId || 'thamheediyya') === secId);
+        const secProgs = sortProgramsByClass(
+          filteredProgs.filter((p) => (p.sectionId || 'thamheediyya') === secId),
+          null
+        );
         if (secProgs.length === 0) return '';
         const secTitle = secId === 'both' ? 'All Sections / Combined' : getSectionDisplayName(secId, sections);
         return `
@@ -405,6 +444,7 @@ export function printFineArtsProgramList({
       })
       .join('');
   } else {
+    const sortedAll = sortProgramsByClass(scopedPrograms, null);
     bodyHtml = `
       <table class="pl-table">
         <thead>
@@ -417,7 +457,7 @@ export function printFineArtsProgramList({
           </tr>
         </thead>
         <tbody>
-          ${scopedPrograms.map((p, i) => renderProgramRow(p, i, null)).join('') || '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No programs found.</td></tr>'}
+          ${sortedAll.map((p, i) => renderProgramRow(p, i, null)).join('') || '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No programs found.</td></tr>'}
         </tbody>
       </table>
     `;
