@@ -297,13 +297,13 @@ export const MarksManagement = () => {
                   <div>
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Final Mark</span>
                     <span className="font-mono font-black text-sm text-[#0F2A4A] dark:text-teal-400">
-                      {res ? `${res.finalMark.toFixed(2)}/10` : '-'}
+                      {res && res.finalMark != null ? `${Number(res.finalMark).toFixed(2)}/10` : '-'}
                     </span>
                   </div>
                   <div>
                     <span className="text-[9px] uppercase font-bold text-slate-400 block">Marks %</span>
                     <span className="font-mono font-bold text-sm text-slate-700 dark:text-slate-200">
-                      {res ? `${res.percentage.toFixed(1)}%` : '-'}
+                      {res && res.percentage != null ? `${Number(res.percentage).toFixed(1)}%` : '-'}
                     </span>
                   </div>
                   <div>
@@ -418,12 +418,12 @@ export const MarksManagement = () => {
 
                       {/* Final Mark */}
                       <td className="py-2.5 px-4 text-center font-mono font-black text-sm text-[#0F2A4A] dark:text-teal-400">
-                        {res ? `${res.finalMark.toFixed(2)}/10` : '-'}
+                        {res && res.finalMark != null ? `${Number(res.finalMark).toFixed(2)}/10` : '-'}
                       </td>
 
                       {/* Percentage */}
                       <td className="py-2.5 px-4 text-center font-mono font-bold">
-                        {res ? `${res.percentage.toFixed(1)}%` : '-'}
+                        {res && res.percentage != null ? `${Number(res.percentage).toFixed(1)}%` : '-'}
                       </td>
 
                       {/* Grade */}

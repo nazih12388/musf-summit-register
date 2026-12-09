@@ -373,7 +373,7 @@ export const LiveScoreboard = () => {
                                 {r.teamName}
                               </span>
                               <span className="font-black text-emerald-700 dark:text-amber-400">
-                                {r.finalMark.toFixed(1)}/10
+                                {r?.finalMark != null ? `${Number(r.finalMark).toFixed(1)}/10` : '-'}
                               </span>
                             </div>
                           </div>

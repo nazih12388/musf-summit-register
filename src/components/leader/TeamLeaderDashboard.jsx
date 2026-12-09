@@ -708,7 +708,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
                         </td>
                         <td className="py-2.5 px-4 text-center font-mono font-bold">{myObtained.toFixed(1)} / {myMax}</td>
                         <td className="py-2.5 px-4 text-center font-mono font-bold text-[#0E7C86]">{pct.toFixed(0)}%</td>
-                        <td className="py-2.5 px-4 text-center font-mono">{att?.percentage.toFixed(0)}%</td>
+                        <td className="py-2.5 px-4 text-center font-mono">{att?.percentage != null ? `${Number(att.percentage).toFixed(0)}%` : '-'}</td>
                       </tr>
                     );
                   })}
@@ -1399,8 +1399,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
                       <td className="py-2.5 px-4 font-bold text-[#0F2A4A] dark:text-white">{prog.name}</td>
                       <td className="py-2.5 px-4 font-semibold">{r.participantName}</td>
                       <td className="py-2.5 px-4 text-slate-400">{prog.date}</td>
-                      <td className="py-2.5 px-4 text-center font-mono font-bold">{r.finalMark.toFixed(1)} / {r.maxMarks}</td>
-                      <td className="py-2.5 px-4 text-center font-mono font-bold text-[#0E7C86]">{r.percentage.toFixed(0)}%</td>
+                      <td className="py-2.5 px-4 text-center font-mono font-bold">{r?.finalMark != null ? Number(r.finalMark).toFixed(1) : '-'} / {r.maxMarks}</td>
+                      <td className="py-2.5 px-4 text-center font-mono font-bold text-[#0E7C86]">{r?.percentage != null ? `${Number(r.percentage).toFixed(0)}%` : '-'}</td>
                       <td className="py-2.5 px-4 text-center font-bold">{r.grade}</td>
                       <td className="py-2.5 px-4 text-center font-bold text-amber-600">{r.position}</td>
                     </tr>
