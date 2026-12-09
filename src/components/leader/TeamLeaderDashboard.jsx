@@ -11,6 +11,7 @@ import { StatCard } from '../cards/StatCard';
 import { InstagramPosterGallery } from '../instagram/InstagramPosterGallery';
 import { SportsWingManager } from '../sports/SportsWingManager';
 import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
+import { NomineePickerList } from '../common/NomineePickerList';
 import { printTeamLeaderProgramList } from '../../utils/programListPrint';
 import { doesStudentMatchProgramSection } from '../../utils/classSection';
 import {
@@ -247,7 +248,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
   // --- NOMINATIONS STATE ---
   const [nominationSectionFilter, setNominationSectionFilter] = useState('all');
   const [nominatingProgram, setNominatingProgram] = useState(null);
-  const [selectedNomineeId, setSelectedNomineeId] = useState('');
+  const [selectedNomineeIds, setSelectedNomineeIds] = useState([]);
+  const [nomineeSearch, setNomineeSearch] = useState('');
   const [selectedGroupNominees, setSelectedGroupNominees] = useState([]);
   const [groupNameInput, setGroupNameInput] = useState('');
   const [nominationError, setNominationError] = useState('');
@@ -349,7 +351,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
   // Open Nomination Modal
   const handleOpenNominateModal = (prog) => {
     setNominatingProgram(prog);
-    setSelectedNomineeId('');
+    setSelectedNomineeIds([]);
+    setNomineeSearch('');
     setSelectedGroupNominees([]);
     setGroupNameInput('');
     setNominationError('');
@@ -363,33 +366,47 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
 
     const leaderTitle = `${currentUser.name} (${currentUser.leaderRole === 'leader2' ? 'Leader 2' : 'Leader 1'})`;
 
-    let res;
     if (nominatingProgram.type === 'group') {
-      res = nominateStudentForProgram({
+      const res = nominateStudentForProgram({
         programId: nominatingProgram.id,
         memberIds: selectedGroupNominees,
         teamId: myTeam.id,
         groupName: groupNameInput || `${myTeam.name} Ensemble`
       }, currentUser.username, currentUser.id, leaderTitle);
-    } else {
-      if (!selectedNomineeId) {
-        setNominationError("Please select an eligible student from your team.");
+      if (!res.success) {
+        setNominationError(res.error);
         return;
       }
-      res = nominateStudentForProgram({
-        programId: nominatingProgram.id,
-        studentId: selectedNomineeId,
-        teamId: myTeam.id
-      }, currentUser.username, currentUser.id, leaderTitle);
-    }
-
-    if (!res.success) {
-      setNominationError(res.error);
-    } else {
-      setNominationSuccess("Student successfully enrolled!");
-      setSelectedNomineeId('');
+      setNominationSuccess('Group successfully enrolled!');
       setSelectedGroupNominees([]);
       setGroupNameInput('');
+      setNomineeSearch('');
+      setTimeout(() => setNominationSuccess(''), 2500);
+    } else {
+      if (selectedNomineeIds.length === 0) {
+        setNominationError('Please select at least one eligible student.');
+        return;
+      }
+      let enrolledCount = 0;
+      for (const stId of selectedNomineeIds) {
+        const res = nominateStudentForProgram({
+          programId: nominatingProgram.id,
+          studentId: stId,
+          teamId: myTeam.id
+        }, currentUser.username, currentUser.id, leaderTitle);
+        if (!res.success) {
+          setNominationError(
+            enrolledCount > 0
+              ? `Enrolled ${enrolledCount} student(s), stopped: ${res.error}`
+              : res.error
+          );
+          return;
+        }
+        enrolledCount++;
+      }
+      setNominationSuccess(`Successfully enrolled ${enrolledCount} student${enrolledCount > 1 ? 's' : ''}!`);
+      setSelectedNomineeIds([]);
+      setNomineeSearch('');
       setTimeout(() => setNominationSuccess(''), 2500);
     }
   };
@@ -1460,173 +1477,107 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
               </div>
             )}
 
-            {nominatingProgram.type === 'group' ? (
-              <div className="space-y-3">
-                <div>
-                  <label className="block font-semibold mb-1">Group Name</label>
-                  <input
-                    type="text"
-                    value={groupNameInput}
-                    onChange={(e) => setGroupNameInput(e.target.value)}
-                    placeholder={`e.g. ${myTeam.name} Ensemble`}
-                    className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-xs"
-                  />
-                </div>
+            {(() => {
+              const alreadyNominatedIds = new Set();
+              entries
+                .filter((e) => e.programId === nominatingProgram.id)
+                .forEach((e) => {
+                  if (e.studentId) alreadyNominatedIds.add(e.studentId);
+                  if (Array.isArray(e.memberIds)) e.memberIds.forEach((mid) => alreadyNominatedIds.add(mid));
+                });
 
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="font-semibold text-xs">
-                      Select Group Members (Eligible {nominatingProgram.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'} Students):
-                    </label>
-                    <div className="flex items-center gap-1 text-[11px]">
-                      <button
-                        type="button"
-                        onClick={() => setGroupNomineeFilter('all')}
-                        className={`px-2 py-0.5 rounded-md font-bold transition ${
-                          groupNomineeFilter === 'all'
-                            ? 'bg-[#0E7C86] text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-                        }`}
-                      >
-                        All
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setGroupNomineeFilter('free')}
-                        className={`px-2 py-0.5 rounded-md font-bold transition ${
-                          groupNomineeFilter === 'free'
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-emerald-600'
-                        }`}
-                      >
-                        Free
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setGroupNomineeFilter('busy')}
-                        className={`px-2 py-0.5 rounded-md font-bold transition ${
-                          groupNomineeFilter === 'busy'
-                            ? 'bg-amber-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-amber-600'
-                        }`}
-                      >
-                        Has Program
-                      </button>
+              const divisionMembers = myMembers.filter((m) =>
+                doesStudentMatchProgramSection(m, nominatingProgram.sectionId, classesMap)
+              );
+              const unnominatedMembers = divisionMembers.filter((m) => !alreadyNominatedIds.has(m.id));
+              const alreadyCount = divisionMembers.length - unnominatedMembers.length;
+
+              if (nominatingProgram.type === 'group') {
+                const groupCandidates = unnominatedMembers.filter((m) => {
+                  const st = memberProgramStats[m.id];
+                  if (groupNomineeFilter === 'free') return !st?.hasProgram;
+                  if (groupNomineeFilter === 'busy') return st?.hasProgram;
+                  return true;
+                });
+                return (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block font-semibold mb-1">Group Name</label>
+                      <input
+                        type="text"
+                        value={groupNameInput}
+                        onChange={(e) => setGroupNameInput(e.target.value)}
+                        placeholder={`e.g. ${myTeam.name} Ensemble`}
+                        className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-xs"
+                      />
                     </div>
-                  </div>
 
-                  <div className="max-h-48 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl divide-y">
-                    {myMembers
-                      .filter(m => doesStudentMatchProgramSection(m, nominatingProgram.sectionId, classesMap))
-                      .filter(m => {
-                        const st = memberProgramStats[m.id];
-                        if (groupNomineeFilter === 'free') return !st?.hasProgram;
-                        if (groupNomineeFilter === 'busy') return st?.hasProgram;
-                        return true;
-                      })
-                      .map(m => {
-                        const isChecked = selectedGroupNominees.includes(m.id);
-                        const st = memberProgramStats[m.id] || { hasProgram: false, summitCount: 0, programNames: [] };
-                        return (
-                          <label
-                            key={m.id}
-                            className={`p-2.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer min-h-[44px] transition ${
-                              isChecked ? 'bg-teal-50/60 dark:bg-teal-950/40' : ''
+                    <div className="flex items-center justify-between gap-2">
+                      <label className="font-semibold text-xs">
+                        Select Group Members ({nominatingProgram.sectionId === 'aliya' ? 'Aliya' : nominatingProgram.sectionId === 'both' ? 'All Sections' : 'Thamheediyya'}):
+                      </label>
+                      <div className="flex items-center gap-1 text-[11px]">
+                        {[
+                          { id: 'all', label: 'All' },
+                          { id: 'free', label: 'Free' },
+                          { id: 'busy', label: 'Has Prog' }
+                        ].map((f) => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => setGroupNomineeFilter(f.id)}
+                            className={`px-2 py-0.5 rounded-md font-bold transition cursor-pointer ${
+                              groupNomineeFilter === f.id
+                                ? 'bg-[#0E7C86] text-white'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
                             }`}
                           >
-                            <div className="flex items-center gap-2 min-w-0 pr-2">
-                              <span className="font-semibold text-slate-800 dark:text-slate-200 text-xs truncate">
-                                {m.name} <span className="text-[11px] text-slate-400 font-normal">({classesMap[m.classId]?.name})</span>
-                              </span>
-                              {st.hasProgram ? (
-                                <span
-                                  className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/50 dark:text-amber-300 border border-amber-300 dark:border-amber-700/60 shrink-0"
-                                  title={`Enrolled in: ${st.programNames.join(', ')}`}
-                                >
-                                  Has {st.summitCount} Prog
-                                </span>
-                              ) : (
-                                <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-700/60 shrink-0">
-                                  Free
-                                </span>
-                              )}
-                            </div>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={(e) => {
-                                if (e.target.checked) setSelectedGroupNominees(prev => [...prev, m.id]);
-                                else setSelectedGroupNominees(prev => prev.filter(x => x !== m.id));
-                              }}
-                              className="rounded text-[#0E7C86] focus:ring-[#0E7C86] shrink-0"
-                            />
-                          </label>
-                        );
-                      })}
-                  </div>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-2">
-                <label className="block font-semibold text-xs">
-                  Select Member to Nominate (Eligible {nominatingProgram.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'} Members):
-                </label>
-                <select
-                  value={selectedNomineeId}
-                  onChange={(e) => setSelectedNomineeId(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-xs"
-                >
-                  <option value="">-- Choose Member --</option>
-                  {myMembers
-                    .filter(m => doesStudentMatchProgramSection(m, nominatingProgram.sectionId, classesMap))
-                    .map(m => {
-                      const st = memberProgramStats[m.id];
-                      return (
-                        <option key={m.id} value={m.id}>
-                          {m.name} ({classesMap[m.classId]?.name}) — {st?.hasProgram ? `⚠️ Has ${st.summitCount} Program${st.summitCount > 1 ? 's' : ''}` : `✓ Free / No Program`}
-                        </option>
-                      );
-                    })}
-                </select>
-
-                {/* Candidate Detailed Program Status Card */}
-                {selectedNomineeId && (() => {
-                  const nominee = myMembers.find(m => m.id === selectedNomineeId);
-                  const st = memberProgramStats[selectedNomineeId] || { hasProgram: false, summitCount: 0, programNames: [] };
-                  return (
-                    <div className={`p-3 rounded-xl border text-xs flex flex-col gap-1.5 transition ${
-                      st.hasProgram
-                        ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200'
-                        : 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-200'
-                    }`}>
-                      <div className="flex items-center justify-between font-bold">
-                        <span className="flex items-center gap-1.5">
-                          {st.hasProgram ? (
-                            <>
-                              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
-                              <span>Already Assigned: {st.summitCount} Program{st.summitCount > 1 ? 's' : ''} in this Summit</span>
-                            </>
-                          ) : (
-                            <>
-                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                              <span>Available: 0 Programs Assigned in this Summit (Free to Nominate)</span>
-                            </>
-                          )}
-                        </span>
-                        <span className="text-[11px] font-mono px-2 py-0.5 rounded-md bg-white/70 dark:bg-slate-900/60">
-                          CIC: {nominee?.cicNo} • {classesMap[nominee?.classId]?.name}
-                        </span>
+                            {f.label}
+                          </button>
+                        ))}
                       </div>
-                      {st.hasProgram && st.programNames.length > 0 && (
-                        <div className="text-[11px] font-medium text-amber-800/90 dark:text-amber-300/90 pl-5.5">
-                          Currently enrolled in: <span className="font-semibold">{st.programNames.join(', ')}</span>
-                        </div>
-                      )}
                     </div>
-                  );
-                })()}
-              </div>
-            )}
+
+                    <NomineePickerList
+                      candidates={groupCandidates}
+                      alreadyNominatedCount={alreadyCount}
+                      selectedIds={selectedGroupNominees}
+                      onToggleId={(id) =>
+                        setSelectedGroupNominees((prev) =>
+                          prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                        )
+                      }
+                      searchQuery={nomineeSearch}
+                      onSearchChange={setNomineeSearch}
+                      classesMap={classesMap}
+                      memberProgramStats={memberProgramStats}
+                    />
+                  </div>
+                );
+              }
+
+              return (
+                <div className="space-y-2">
+                  <label className="block font-semibold text-xs">
+                    Select Members to Nominate ({nominatingProgram.sectionId === 'aliya' ? 'Aliya' : nominatingProgram.sectionId === 'both' ? 'All Sections' : 'Thamheediyya'}):
+                  </label>
+                  <NomineePickerList
+                    candidates={unnominatedMembers}
+                    alreadyNominatedCount={alreadyCount}
+                    selectedIds={selectedNomineeIds}
+                    onToggleId={(id) =>
+                      setSelectedNomineeIds((prev) =>
+                        prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                      )
+                    }
+                    searchQuery={nomineeSearch}
+                    onSearchChange={setNomineeSearch}
+                    classesMap={classesMap}
+                    memberProgramStats={memberProgramStats}
+                  />
+                </div>
+              );
+            })()}
 
             <div className="flex justify-end gap-2 pt-2">
               <button

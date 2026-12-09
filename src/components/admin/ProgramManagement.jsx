@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { NomineePickerList } from '../common/NomineePickerList';
 import { printFineArtsProgramList } from '../../utils/programListPrint';
 import { doesStudentMatchProgramSection } from '../../utils/classSection';
 import {
@@ -137,7 +138,8 @@ export const ProgramManagement = () => {
   // Participant Management Modal State
   const [managingProgram, setManagingProgram] = useState(null);
   const [managingTeamId, setManagingTeamId] = useState(teams[0]?.id || 't1');
-  const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [selectedStudentIds, setSelectedStudentIds] = useState([]);
+  const [participantSearch, setParticipantSearch] = useState('');
   const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState([]);
   const [groupNameInput, setGroupNameInput] = useState('');
   const [assignError, setAssignError] = useState('');
@@ -543,7 +545,8 @@ export const ProgramManagement = () => {
   const handleOpenParticipantModal = (prog, teamId = teams[0]?.id) => {
     setManagingProgram(prog);
     setManagingTeamId(teamId);
-    setSelectedStudentId('');
+    setSelectedStudentIds([]);
+    setParticipantSearch('');
     setSelectedGroupMemberIds([]);
     setGroupNameInput('');
     setAssignError('');
@@ -554,33 +557,40 @@ export const ProgramManagement = () => {
     e.preventDefault();
     if (!managingProgram) return;
 
-    let res;
     if (managingProgram.type === 'group') {
-      res = nominateStudentForProgram({
+      const res = nominateStudentForProgram({
         programId: managingProgram.id,
         memberIds: selectedGroupMemberIds,
         teamId: managingTeamId,
         groupName: groupNameInput
       }, currentUser?.username);
-    } else {
-      if (!selectedStudentId) {
-        setAssignError('Please select a student.');
+      if (!res.success) {
+        setAssignError(res.error);
         return;
       }
-      res = nominateStudentForProgram({
-        programId: managingProgram.id,
-        studentId: selectedStudentId,
-        teamId: managingTeamId
-      }, currentUser?.username);
-    }
-
-    if (!res.success) {
-      setAssignError(res.error);
-    } else {
       setAssignError('');
-      setSelectedStudentId('');
       setSelectedGroupMemberIds([]);
       setGroupNameInput('');
+      setParticipantSearch('');
+    } else {
+      if (selectedStudentIds.length === 0) {
+        setAssignError('Please select at least one student.');
+        return;
+      }
+      for (const stId of selectedStudentIds) {
+        const res = nominateStudentForProgram({
+          programId: managingProgram.id,
+          studentId: stId,
+          teamId: managingTeamId
+        }, currentUser?.username);
+        if (!res.success) {
+          setAssignError(res.error);
+          return;
+        }
+      }
+      setAssignError('');
+      setSelectedStudentIds([]);
+      setParticipantSearch('');
     }
   };
 
@@ -2166,65 +2176,74 @@ export const ProgramManagement = () => {
                 Enrol / Nominate New Participant
               </h5>
 
-              {managingProgram.type === 'group' ? (
-                <div className="space-y-2">
-                  <div>
-                    <label className="block font-semibold mb-1">Group Ensemble Name</label>
-                    <input
-                      type="text"
-                      value={groupNameInput}
-                      onChange={(e) => setGroupNameInput(e.target.value)}
-                      placeholder="e.g. Team A Senior Debaters"
-                      className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
+              {(() => {
+                const alreadyNominatedIds = new Set();
+                entries
+                  .filter((e) => e.programId === managingProgram.id)
+                  .forEach((e) => {
+                    if (e.studentId) alreadyNominatedIds.add(e.studentId);
+                    if (Array.isArray(e.memberIds)) e.memberIds.forEach((mid) => alreadyNominatedIds.add(mid));
+                  });
+                const divisionStudents = students.filter(
+                  (s) => s.teamId === managingTeamId && doesStudentMatchProgramSection(s, managingProgram.sectionId, classesMap)
+                );
+                const unnominated = divisionStudents.filter((s) => !alreadyNominatedIds.has(s.id));
+                const alreadyCount = divisionStudents.length - unnominated.length;
+
+                if (managingProgram.type === 'group') {
+                  return (
+                    <div className="space-y-2">
+                      <div>
+                        <label className="block font-semibold mb-1">Group Ensemble Name</label>
+                        <input
+                          type="text"
+                          value={groupNameInput}
+                          onChange={(e) => setGroupNameInput(e.target.value)}
+                          placeholder="e.g. Team A Senior Debaters"
+                          className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
+                        />
+                      </div>
+                      <label className="block font-semibold mb-1">
+                        Select Group Members ({managingProgram.sectionId === 'aliya' ? 'Aliya' : managingProgram.sectionId === 'both' ? 'All Sections' : 'Thamheediyya'} • {teams.find(t => t.id === managingTeamId)?.name}):
+                      </label>
+                      <NomineePickerList
+                        candidates={unnominated}
+                        alreadyNominatedCount={alreadyCount}
+                        selectedIds={selectedGroupMemberIds}
+                        onToggleId={(id) =>
+                          setSelectedGroupMemberIds((prev) =>
+                            prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                          )
+                        }
+                        searchQuery={participantSearch}
+                        onSearchChange={setParticipantSearch}
+                        classesMap={classesMap}
+                      />
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-2">
+                    <label className="block font-semibold mb-1">
+                      Select Eligible Students ({managingProgram.sectionId === 'aliya' ? 'Aliya' : managingProgram.sectionId === 'both' ? 'All Sections' : 'Thamheediyya'}):
+                    </label>
+                    <NomineePickerList
+                      candidates={unnominated}
+                      alreadyNominatedCount={alreadyCount}
+                      selectedIds={selectedStudentIds}
+                      onToggleId={(id) =>
+                        setSelectedStudentIds((prev) =>
+                          prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+                        )
+                      }
+                      searchQuery={participantSearch}
+                      onSearchChange={setParticipantSearch}
+                      classesMap={classesMap}
                     />
                   </div>
-
-                  <div>
-                    <label className="block font-semibold mb-1">Select Group Members (Only {managingProgram.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'} Students from {teams.find(t => t.id === managingTeamId)?.name}):</label>
-                    <div className="max-h-36 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl divide-y">
-                      {students.filter(s => s.teamId === managingTeamId && doesStudentMatchProgramSection(s, managingProgram.sectionId, classesMap)).map(st => {
-                        const isChecked = selectedGroupMemberIds.includes(st.id);
-                        return (
-                          <label key={st.id} className="p-2 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer">
-                            <span className="font-medium text-slate-800 dark:text-slate-200">
-                              {st.name}
-                            </span>
-                            <input
-                              type="checkbox"
-                              checked={isChecked}
-                              onChange={(e) => {
-                                if (e.target.checked) setSelectedGroupMemberIds(prev => [...prev, st.id]);
-                                else setSelectedGroupMemberIds(prev => prev.filter(x => x !== st.id));
-                              }}
-                              className="rounded text-[#0E7C86] focus:ring-[#0E7C86]"
-                            />
-                          </label>
-                        );
-                      })}
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <div>
-                  <label className="block font-semibold mb-1">
-                    Select Eligible Student ({managingProgram.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'} Section):
-                  </label>
-                  <select
-                    value={selectedStudentId}
-                    onChange={(e) => setSelectedStudentId(e.target.value)}
-                    className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
-                  >
-                    <option value="">-- Choose Student --</option>
-                    {students
-                      .filter(s => s.teamId === managingTeamId && doesStudentMatchProgramSection(s, managingProgram.sectionId, classesMap))
-                      .map(st => (
-                        <option key={st.id} value={st.id}>
-                          {st.name} ({classesMap[st.classId]?.name || st.className || 'Class'} • {st.cicNo})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-              )}
+                );
+              })()}
 
               <button
                 type="submit"
