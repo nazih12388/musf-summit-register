@@ -2641,20 +2641,19 @@ export const AppProvider = ({ children }) => {
       // Bidirectional sync: link judge to selected programs and persist to Firestore
       if (newJudge.assignedPrograms && newJudge.assignedPrograms.length > 0) {
         const changedProgs = [];
-        setPrograms(prev => prev.map(p => {
+        const nextPrograms = (programs || []).map(p => {
           if (newJudge.assignedPrograms.includes(p.id)) {
             const currentJudges = p.assignedJudges || [];
             const currentJudgeIds = p.assignedJudgeIds || [];
             const nextJudges = currentJudges.includes(newId) ? currentJudges : [...currentJudges, newId];
             const nextJudgeIds = currentJudgeIds.includes(newId) ? currentJudgeIds : [...currentJudgeIds, newId];
-            if (nextJudges !== currentJudges || nextJudgeIds !== currentJudgeIds) {
-              const updatedProg = { ...p, assignedJudges: nextJudges, assignedJudgeIds: nextJudgeIds };
-              changedProgs.push(updatedProg);
-              return updatedProg;
-            }
+            const updatedProg = { ...p, assignedJudges: nextJudges, assignedJudgeIds: nextJudgeIds };
+            changedProgs.push(updatedProg);
+            return updatedProg;
           }
           return p;
-        }));
+        });
+        setPrograms(nextPrograms);
         if (changedProgs.length > 0) {
           batchSaveDocs(COLLECTIONS.PROGRAMS, changedProgs);
         }
@@ -2683,23 +2682,16 @@ export const AppProvider = ({ children }) => {
         finalUpdates.password = updates.password;
         finalUpdates.passwordHash = await hashPassword(updates.password);
       }
-      let updatedJudge = null;
-      setJudges(prev => prev.map(j => {
-        if (j.id === id) {
-          updatedJudge = { ...j, ...finalUpdates };
-          return updatedJudge;
-        }
-        return j;
-      }));
-      if (updatedJudge) {
-        saveDoc(COLLECTIONS.JUDGES, id, updatedJudge);
-      }
+      const existingJudge = (judges || []).find(j => j.id === id);
+      const updatedJudge = existingJudge ? { ...existingJudge, ...finalUpdates } : { id, ...finalUpdates };
+      setJudges(prev => prev.map(j => (j.id === id ? { ...j, ...finalUpdates } : j)));
+      await saveDoc(COLLECTIONS.JUDGES, id, updatedJudge);
 
       // Bidirectional sync with programs and persist to Firestore
       if (updates.assignedPrograms !== undefined) {
         const assigned = updates.assignedPrograms || [];
         const changedProgs = [];
-        setPrograms(prev => prev.map(p => {
+        const nextPrograms = (programs || []).map(p => {
           const curJudges = p.assignedJudges || [];
           const curJudgeIds = p.assignedJudgeIds || [];
           const isAssigned = assigned.includes(p.id);
@@ -2723,9 +2715,10 @@ export const AppProvider = ({ children }) => {
             return updatedProg;
           }
           return p;
-        }));
+        });
+        setPrograms(nextPrograms);
         if (changedProgs.length > 0) {
-          batchSaveDocs(COLLECTIONS.PROGRAMS, changedProgs);
+          await batchSaveDocs(COLLECTIONS.PROGRAMS, changedProgs);
         }
       }
 

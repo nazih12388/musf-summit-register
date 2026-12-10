@@ -49,10 +49,7 @@ export const JudgeManagement = () => {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingJudge, setEditingJudge] = useState(null);
   const [deletingJudgeId, setDeletingJudgeId] = useState(null);
-  const [selectedSummitId, setSelectedSummitId] = useState(() => {
-    const active = (summits || []).find((s) => s.status === 'open' || s.status === 'active' || s.status === 'published');
-    return active?.id || summits?.[0]?.id || 'all';
-  });
+  const [selectedSummitId, setSelectedSummitId] = useState('all');
 
   // Add form
   const [name, setName] = useState('');
@@ -142,6 +139,23 @@ export const JudgeManagement = () => {
     setEditingJudge(null);
   };
 
+  const getJudgeAssignedProgramIds = (judge) => {
+    if (!judge) return [];
+    return Array.from(
+      new Set([
+        ...(Array.isArray(judge.assignedPrograms) ? judge.assignedPrograms : []),
+        ...programs
+          .filter(
+            (p) =>
+              p.assignedJudges?.includes(judge.id) ||
+              p.assignedJudgeIds?.includes(judge.id) ||
+              p.judgeId === judge.id
+          )
+          .map((p) => p.id)
+      ])
+    );
+  };
+
   const openEditModal = (judge) => {
     setEditingJudge(judge);
     setEditName(judge.name);
@@ -149,7 +163,7 @@ export const JudgeManagement = () => {
     setEditPassword('');
     setEditUnrestricted(Boolean(judge.unrestricted));
     setEditAssignedSummits(judge.assignedSummits || []);
-    setEditAssignedPrograms(judge.assignedPrograms || []);
+    setEditAssignedPrograms(getJudgeAssignedProgramIds(judge));
     setEditAllowMarkEditing(judge.allowMarkEditing !== false);
     setEditProgramSearch('');
   };
@@ -451,24 +465,13 @@ export const JudgeManagement = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {judges.map(judge => {
           const isJudgeUnrestricted = Boolean(judge.unrestricted) || !globalRestrictionsEnforced;
-          const allJudgeAssignedIds = Array.from(
-            new Set([
-              ...(Array.isArray(judge.assignedPrograms) ? judge.assignedPrograms : []),
-              ...programs
-                .filter(
-                  (p) =>
-                    p.assignedJudges?.includes(judge.id) ||
-                    p.assignedJudgeIds?.includes(judge.id) ||
-                    p.judgeId === judge.id
-                )
-                .map((p) => p.id)
-            ])
-          );
+          const allJudgeAssignedIds = getJudgeAssignedProgramIds(judge);
           const assignedList = programs.filter((p) => allJudgeAssignedIds.includes(p.id));
+          const defaultSummitId = summits?.[0]?.id || '';
           const summitAssignedEvents =
             selectedSummitId === 'all'
               ? assignedList
-              : assignedList.filter((p) => p.summitId === selectedSummitId);
+              : assignedList.filter((p) => (p.summitId || defaultSummitId) === selectedSummitId);
           const allocatedSummitsList = summits.filter(s => judge.assignedSummits?.includes(s.id));
           const isMarkEditingAllowed = globalMarkEditingAllowed && judge.allowMarkEditing !== false;
 
