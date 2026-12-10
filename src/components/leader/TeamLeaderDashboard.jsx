@@ -427,7 +427,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
         programId: nominatingProgram.id,
         memberIds: selectedGroupNominees,
         teamId: myTeam.id,
-        groupName: groupNameInput || `${myTeam.name} Ensemble`
+        groupName: groupNameInput.trim()
       }, currentUser.username, currentUser.id, leaderTitle);
       if (!res.success) {
         setNominationError(res.error);
@@ -1111,11 +1111,18 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                           <div className="space-y-1.5">
                             {progEntries.map(e => {
                               const st = students.find(s => s.id === e.studentId);
+                              const memberStudents = Array.isArray(e.memberIds) && e.memberIds.length > 0
+                                ? e.memberIds.map(id => students.find(s => s.id === id)).filter(Boolean)
+                                : (st ? [st] : []);
+                              const hasPlaceholderGroup = !e.groupName || /^team\s+/i.test(e.groupName.trim()) || /ensemble/i.test(e.groupName);
+                              const displayTitle = memberStudents.length > 0
+                                ? memberStudents.map(m => `${m.name}${m.cicNo ? ` (${m.cicNo})` : ''}`).join(', ')
+                                : (!hasPlaceholderGroup ? e.groupName : 'Participant');
                               return (
                                 <div key={e.id} className="p-2 rounded-lg bg-slate-50 dark:bg-slate-800/60 border border-slate-100 dark:border-slate-800 space-y-1">
-                                  <div className="flex items-center justify-between">
-                                    <div>
-                                      <strong className="text-slate-900 dark:text-white font-semibold">{e.groupName || st?.name}</strong>
+                                  <div className="flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <strong className="text-slate-900 dark:text-white font-semibold">{displayTitle}</strong>
                                     </div>
                                     {!activeNominationSummit.registrationLocked && (
                                       <button
@@ -1777,7 +1784,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                         type="text"
                         value={groupNameInput}
                         onChange={(e) => setGroupNameInput(e.target.value)}
-                        placeholder={`e.g. ${myTeam.name} Ensemble`}
+                        placeholder={`Optional custom group label`}
                         className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-xs"
                       />
                     </div>

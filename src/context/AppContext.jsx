@@ -1887,11 +1887,14 @@ export const AppProvider = ({ children }) => {
         }
 
         const chestNo = 'G-' + (200 + entries.length + 1);
+        const resolvedMemberNames = (memberIds || [])
+          .map(id => students.find(s => s.id === id)?.name)
+          .filter(Boolean);
         const newEntry = {
           id: 'e_' + Date.now(),
           programId,
           summitId: prog.summitId || summits[0]?.id || 'summit1',
-          groupName: groupName || `${team.name} Ensemble ${chestNo}`,
+          groupName: (groupName && !/ensemble/i.test(groupName)) ? groupName : (resolvedMemberNames.join(', ') || team.name),
           memberIds,
           teamId,
           chestNo,

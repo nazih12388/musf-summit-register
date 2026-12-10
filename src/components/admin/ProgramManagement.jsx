@@ -2206,14 +2206,24 @@ export const ProgramManagement = () => {
                 ) : (
                   entries.filter(e => e.programId === managingProgram.id && e.teamId === managingTeamId).map(entry => {
                     const st = students.find(s => s.id === entry.studentId);
+                    const memberStudents = Array.isArray(entry.memberIds) && entry.memberIds.length > 0
+                      ? entry.memberIds.map(id => students.find(s => s.id === id)).filter(Boolean)
+                      : (st ? [st] : []);
+                    const hasPlaceholderGroup = !entry.groupName || /^team\s+/i.test(entry.groupName.trim()) || /ensemble/i.test(entry.groupName);
+                    const displayTitle = memberStudents.length > 0
+                      ? memberStudents.map(m => m.name).join(', ')
+                      : (!hasPlaceholderGroup ? entry.groupName : 'Participant');
+                    const displaySub = memberStudents.length > 0
+                      ? memberStudents.map(m => `${m.name}${m.cicNo ? ` (${m.cicNo})` : ''}`).join(' • ')
+                      : (st?.cicNo || '');
                     return (
-                      <div key={entry.id} className="p-2.5 flex items-center justify-between hover:bg-slate-50 dark:hover:bg-slate-800">
-                        <div>
-                          <div className="font-bold text-slate-900 dark:text-white">
-                            {entry.groupName || st?.name}
+                      <div key={entry.id} className="p-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800">
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 dark:text-white truncate">
+                            {displayTitle}
                           </div>
-                          <div className="text-[11px] text-slate-400">
-                            {entry.memberIds ? `${entry.memberIds.length} members` : st?.cicNo}
+                          <div className="text-[11px] text-slate-400 truncate">
+                            {entry.memberIds ? `${memberStudents.length} members • ${displaySub}` : st?.cicNo}
                           </div>
                         </div>
 
