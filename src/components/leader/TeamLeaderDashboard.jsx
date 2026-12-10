@@ -13,6 +13,7 @@ import { SportsWingManager } from '../sports/SportsWingManager';
 import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 import { NomineePickerList } from '../common/NomineePickerList';
 import { AppShell } from '../ui/AppShell';
+import { HouseStandingsGraphs } from '../common/HouseStandingsGraphs';
 import { isNotificationForUser } from '../../utils/notifications';
 import { printTeamLeaderProgramList } from '../../utils/programListPrint';
 import {
@@ -2057,7 +2058,22 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
 
       {/* VIEW 7: House Standings */}
       {effectiveTab === 'leaderboard' && (
-        <div className="space-y-4">
+        <div className="space-y-5">
+          <HouseStandingsGraphs
+            summits={publishedSummits}
+            selectedSummitId={nominationSummitId}
+            onSummitChange={setNominationSummitId}
+            teams={teams}
+            programs={programs}
+            entries={entries}
+            students={students}
+            attendance={attendance}
+            fields={fields}
+            programResultsMap={programResultsMap}
+            studentAttendanceMap={studentAttendanceMap}
+            myTeamId={myTeam?.id}
+          />
+
           <h3 className="text-base font-bold text-[#0F2A4A] dark:text-white">
             Overall House Standings (View Only)
           </h3>

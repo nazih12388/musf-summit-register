@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { WhatsAppShareModal } from './WhatsAppShareModal';
+import { HouseStandingsGraphs } from '../common/HouseStandingsGraphs';
 import confetti from 'canvas-confetti';
 import {
   Trophy,
@@ -19,7 +20,20 @@ import {
 } from 'lucide-react';
 
 export const LiveScoreboard = () => {
-  const { teamStandings = [], programResultsMap = {}, programs = [], settings = {}, notices = [] } = useApp();
+  const {
+    teamStandings = [],
+    programResultsMap = {},
+    programs = [],
+    summits = [],
+    teams = [],
+    entries = [],
+    students = [],
+    attendance = [],
+    fields = [],
+    studentAttendanceMap = {},
+    settings = {},
+    notices = []
+  } = useApp();
   const { t } = useLanguage();
 
   const [isFullscreen, setIsFullscreen] = useState(false);
@@ -208,6 +222,19 @@ export const LiveScoreboard = () => {
           </div>
         </div>
       )}
+
+      {/* Interactive Multi-Team Comparison Graphs */}
+      <HouseStandingsGraphs
+        summits={summits}
+        teams={teams}
+        programs={programs}
+        entries={entries}
+        students={students}
+        attendance={attendance}
+        fields={fields}
+        programResultsMap={programResultsMap}
+        studentAttendanceMap={studentAttendanceMap}
+      />
 
       {/* Main Grid: Animated Team Progress Bars & Declared Results */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

@@ -11,7 +11,9 @@ import {
   EmptyState
 } from '@/components/ui';
 import { useLanguage } from '../../../context/LanguageContext';
+import { useApp } from '../../../context/AppContext';
 import { SummitHistoryScreen } from './SummitHistoryScreen';
+import { HouseStandingsGraphs } from '../../common/HouseStandingsGraphs';
 
 export const FineArtsSummitScreen = ({
   summits = [],
@@ -24,6 +26,16 @@ export const FineArtsSummitScreen = ({
   onBack
 }) => {
   const { tr } = useLanguage();
+  const {
+    teams = [],
+    programs = [],
+    entries = [],
+    students = [],
+    attendance = [],
+    fields = [],
+    programResultsMap = {},
+    studentAttendanceMap = {}
+  } = useApp();
   const [activeTab, setActiveTab] = useState('standing');
 
   const activeSummit = useMemo(
@@ -77,7 +89,20 @@ export const FineArtsSummitScreen = ({
           summits={summits}
         />
       ) : activeTab === 'standing' ? (
-        <div className="space-y-2.5">
+        <div className="space-y-4">
+          <HouseStandingsGraphs
+            summits={summits}
+            teams={teams}
+            programs={programs}
+            entries={entries}
+            students={students}
+            attendance={attendance}
+            fields={fields}
+            programResultsMap={programResultsMap}
+            studentAttendanceMap={studentAttendanceMap}
+            myTeamId={team?.id}
+          />
+
           <SectionHeader
             title={tr('Championship leaderboard', 'പോയിന്റ് നില')}
             count={teamStandings.length}
