@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { StatusBadge } from '../common/Badge';
 import { AppShell } from '../ui/AppShell';
+import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
 
 export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIsDark }) => {
   const {
@@ -39,6 +40,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     teams = [],
     students = [],
     classes = [],
+    sections = [],
     fields = [],
     classesMap = {},
     fieldsMap = {},
@@ -109,64 +111,78 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
         (j.username && currentUser?.username && j.username.toLowerCase() === currentUser.username.toLowerCase())
     ) || currentUser;
 
-  // Unrestricted judge check
-  const isUnrestricted = Boolean(currentJudge?.unrestricted) ||
-    currentJudge?.assignedPrograms?.includes('all') ||
-    currentJudge?.assignedSummits?.includes('all') ||
-    settings?.enforceJudgeRestrictions === false;
+  // Strict judge identifiers for explicit program assignment matching
+  const judgeIdentifiers = useMemo(() => {
+    const raw = [
+      currentUser?.id,
+      currentUser?.judgeId,
+      currentUser?.uid,
+      currentUser?.username,
+      currentJudge?.id,
+      currentJudge?.uid,
+      currentJudge?.username
+    ];
+    return Array.from(new Set(raw.filter(Boolean).map((v) => String(v).trim().toLowerCase())));
+  }, [currentUser, currentJudge]);
+
+  const explicitlyAssignedProgramIds = useMemo(() => {
+    const ids = new Set([
+      ...(Array.isArray(currentJudge?.assignedPrograms) ? currentJudge.assignedPrograms : []),
+      ...(Array.isArray(currentUser?.assignedPrograms) ? currentUser.assignedPrograms : [])
+    ]);
+    ids.delete('all');
+    return ids;
+  }, [currentJudge, currentUser]);
+
+  const isProgramAssignedToJudge = (prog) => {
+    if (!prog) return false;
+    if (explicitlyAssignedProgramIds.has(prog.id)) return true;
+
+    const progJudgeRefs = [
+      ...(Array.isArray(prog.assignedJudges) ? prog.assignedJudges : []),
+      ...(Array.isArray(prog.assignedJudgeIds) ? prog.assignedJudgeIds : []),
+      prog.judgeId
+    ]
+      .filter(Boolean)
+      .map((v) => String(v).trim().toLowerCase());
+
+    return progJudgeRefs.some((ref) => judgeIdentifiers.includes(ref));
+  };
+
+  // Strict per-judge scoping: only show explicitly assigned programs
+  const isUnrestricted = false;
 
   // Admin mark edit restriction check:
-  // Both global settings and per-judge settings must permit editing (unless unrestricted)
-  const canEditMarks = isUnrestricted || (
+  // Both global settings and per-judge settings must permit editing
+  const canEditMarks =
     settings?.allowJudgeMarkEditing !== false &&
-    currentJudge?.allowMarkEditing !== false
-  );
+    currentJudge?.allowMarkEditing !== false;
 
   const [selectedSummitFilter, setSelectedSummitFilter] = useState('all');
   const [searchFilter, setSearchFilter] = useState('');
   const [participantSearch, setParticipantSearch] = useState('');
 
-  // 1. SUMMITS ALLOCATED TO THIS JUDGE (Planned & Cancelled summits are hidden; Restricted judges only see assigned summits)
+  // 1. SUMMITS CONTAINING EXPLICITLY ASSIGNED PROGRAMS FOR THIS JUDGE
   const publishedSummits = useMemo(() => {
-    // Only published/active summits are visible (planned summits are strictly hidden)
     const activeSummits = (summits || []).filter(s => s.status && s.status !== 'planned' && s.status !== 'cancelled');
-    
-    if (isUnrestricted) {
-      return activeSummits;
-    }
-
-    const assignedSummitIds = new Set(currentJudge?.assignedSummits || []);
-    // Also include any summit if the judge was explicitly assigned to one of its programs
+    const assignedSummitIds = new Set();
     (programs || []).forEach(p => {
-      if ((p.assignedJudges?.includes(currentUser?.id) || currentJudge?.assignedPrograms?.includes(p.id)) && p.summitId) {
+      if (p.status === 'draft' || p.status === 'planned') return;
+      if (isProgramAssignedToJudge(p) && p.summitId) {
         assignedSummitIds.add(p.summitId);
       }
     });
-
     return activeSummits.filter(s => assignedSummitIds.has(s.id));
-  }, [summits, isUnrestricted, currentJudge, programs, currentUser]);
+  }, [summits, programs, judgeIdentifiers, explicitlyAssignedProgramIds]);
 
   const publishedSummitIds = useMemo(() => new Set(publishedSummits.map(s => s.id)), [publishedSummits]);
 
-  // 2. PROGRAMS AVAILABLE TO THIS JUDGE
+  // 2. PROGRAMS EXPLICITLY ASSIGNED TO THIS JUDGE
   const assignedPrograms = useMemo(() => {
-    let pool = [];
-    if (isUnrestricted) {
-      pool = programs || [];
-    } else {
-      const assignedSummitIds = new Set(currentJudge?.assignedSummits || []);
-      pool = (programs || []).filter(p =>
-        p.assignedJudges?.includes(currentUser?.id) ||
-        currentJudge?.assignedPrograms?.includes(p.id) ||
-        (p.summitId && assignedSummitIds.has(p.summitId))
-      );
-    }
-
-    // Exclude draft/planned programs or programs belonging to unallocated/planned summits
-    pool = pool.filter(p => {
+    let pool = (programs || []).filter(p => {
       if (p.status === 'draft' || p.status === 'planned') return false;
-      if (p.summitId && !publishedSummitIds.has(p.summitId)) return false;
-      return true;
+      if (p.summitId && publishedSummitIds.size > 0 && !publishedSummitIds.has(p.summitId)) return false;
+      return isProgramAssignedToJudge(p);
     });
 
     if (selectedSummitFilter !== 'all') {
@@ -182,7 +198,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     }
 
     return pool;
-  }, [programs, currentUser, currentJudge, isUnrestricted, publishedSummitIds, selectedSummitFilter, searchFilter]);
+  }, [programs, judgeIdentifiers, explicitlyAssignedProgramIds, publishedSummitIds, selectedSummitFilter, searchFilter]);
 
   const [selectedProgramId, setSelectedProgramId] = useState('');
   const [toastMsg, setToastMsg] = useState('');
@@ -202,9 +218,35 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
   const currentProgram = (programs || []).find(p => p.id === selectedProgramId);
   const isLocked = currentProgram?.status === 'locked' || currentProgram?.status === 'published';
 
-  // Entries for selected program
+  // Entries for selected program (collapsing same-team entries in group events so all nominated members appear together)
   const currentEntries = useMemo(() => {
-    let list = (entries || []).filter(e => e.programId === selectedProgramId);
+    const progEntries = (entries || []).filter(e => e.programId === selectedProgramId);
+    const isProgGroup = currentProgram?.type === 'group' || currentProgram?.isGroup;
+
+    let list = progEntries;
+    if (isProgGroup) {
+      const byTeam = new Map();
+      const ungrouped = [];
+      progEntries.forEach((e) => {
+        const st = (students || []).find((s) => s.id === e.studentId);
+        const tId = e.teamId || st?.teamId;
+        if (tId) {
+          const existing = byTeam.get(tId);
+          if (!existing) {
+            byTeam.set(tId, e);
+          } else if (
+            (!existing.memberIds || existing.memberIds.length === 0) &&
+            Array.isArray(e.memberIds) &&
+            e.memberIds.length > 0
+          ) {
+            byTeam.set(tId, e);
+          }
+        } else {
+          ungrouped.push(e);
+        }
+      });
+      list = [...Array.from(byTeam.values()), ...ungrouped];
+    }
 
     if (participantSearch.trim()) {
       const q = participantSearch.toLowerCase();
@@ -212,8 +254,14 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
         const st = (students || []).find(s => s.id === e.studentId);
         const cl = classesMap?.[st?.classId] || (classes || []).find(c => c.id === st?.classId);
         const tm = teamsMap?.[e.teamId] || (teams || []).find(t => t.id === e.teamId);
+        const membersMatch = resolveEntryMembers(e).some(
+          (m) =>
+            m?.name?.toLowerCase().includes(q) ||
+            m?.cicNo?.toLowerCase().includes(q)
+        );
 
         return (
+          membersMatch ||
           st?.name?.toLowerCase().includes(q) ||
           st?.cicNo?.toLowerCase().includes(q) ||
           cl?.name?.toLowerCase().includes(q) ||
@@ -224,7 +272,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     }
 
     return list;
-  }, [entries, selectedProgramId, participantSearch, students, classesMap, classes, teamsMap, teams]);
+  }, [entries, selectedProgramId, currentProgram, participantSearch, students, classesMap, classes, teamsMap, teams]);
 
   // Local state of marks entered by this judge
   const [marksState, setMarksState] = useState({});
@@ -259,6 +307,79 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     setMarksState(prev => ({ ...prev, [entryId]: val }));
   };
 
+  const isSyntheticPlaceholderName = (name) => {
+    if (!name) return false;
+    const trimmed = String(name).trim();
+    return /^team\s+/i.test(trimmed) || /ensemble/i.test(trimmed);
+  };
+
+  const resolveEntryMembers = (entry) => {
+    if (!entry) return [];
+    const seen = new Set();
+    const resolved = [];
+    const addStudent = (candidate) => {
+      if (!candidate) return;
+      const sid = typeof candidate === 'string' ? candidate : candidate.id || candidate.studentId;
+      const found = sid ? (students || []).find((s) => s.id === sid) : null;
+      const obj = found || (typeof candidate === 'object' ? candidate : null);
+      if (!obj || isSyntheticPlaceholderName(obj.name)) return;
+      const key = obj.id || sid || obj.cicNo;
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      resolved.push(obj);
+    };
+
+    const collectFromEntry = (e) => {
+      if (!e) return;
+      if (e.studentId) addStudent(e.studentId);
+      if (Array.isArray(e.memberIds)) e.memberIds.forEach(addStudent);
+      if (Array.isArray(e.studentIds)) e.studentIds.forEach(addStudent);
+      if (Array.isArray(e.members)) e.members.forEach(addStudent);
+      if (Array.isArray(e.participants)) e.participants.forEach(addStudent);
+    };
+
+    collectFromEntry(entry);
+
+    // Also gather all individual/group nominations matching the same (summitId, programId, teamId)
+    const entryTeamId = entry.teamId || (students || []).find((s) => s.id === entry.studentId)?.teamId;
+    const entrySummitId = entry.summitId || currentProgram?.summitId;
+    if (entryTeamId && entry.programId) {
+      (entries || []).forEach((other) => {
+        if (other.id === entry.id) return;
+        if (other.programId !== entry.programId) return;
+        const otherSummitId = other.summitId || currentProgram?.summitId;
+        if (entrySummitId && otherSummitId && otherSummitId !== entrySummitId) return;
+        const otherTeamId = other.teamId || (students || []).find((s) => s.id === other.studentId)?.teamId;
+        if (otherTeamId === entryTeamId) {
+          collectFromEntry(other);
+        }
+      });
+    }
+
+    return resolved;
+  };
+
+  const resolveClassAndSection = (memberList, program) => {
+    const first = memberList[0];
+    const classNames = Array.from(
+      new Set(
+        memberList
+          .map((m) => classesMap?.[m?.classId]?.name || m?.className || m?.classId)
+          .filter(Boolean)
+      )
+    );
+    const effectiveSecId = first
+      ? getEffectiveStudentSectionId(first, classesMap)
+      : program?.sectionId || '';
+    const sectionName = effectiveSecId
+      ? getSectionDisplayName(effectiveSecId, sections)
+      : '—';
+    return {
+      classLabel: classNames.join(', ') || '—',
+      sectionLabel: sectionName
+    };
+  };
+
   const getGradeInfo = (val) => {
     if (val === '' || val == null || isNaN(val)) return null;
     const num = Number(val);
@@ -271,6 +392,11 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
   const handleSaveIndividualMark = (entry) => {
     if (isLocked) return;
+    if (!currentProgram || !isProgramAssignedToJudge(currentProgram)) {
+      setToastMsg('You are not assigned to evaluate this program.');
+      setTimeout(() => setToastMsg(''), 3000);
+      return;
+    }
     const val = marksState[entry.id];
     if (val == null || val === '') return;
 
@@ -310,6 +436,11 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
   const handleSaveAllMarks = () => {
     if (isLocked) return;
+    if (!currentProgram || !isProgramAssignedToJudge(currentProgram)) {
+      setToastMsg('You are not assigned to evaluate this program.');
+      setTimeout(() => setToastMsg(''), 3000);
+      return;
+    }
     let savedCount = 0;
     let skippedLocked = 0;
 
@@ -389,6 +520,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
   return (
     <AppShell
       role="judge"
+      hideSidebar
       activeTab={activeShellTab}
       onTabChange={handleShellTabChange}
       appTitle="MUSF Union"
@@ -397,7 +529,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       isDark={isDark}
       setIsDark={setIsDark}
     >
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+      <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
         {/* Radiant Judge Header Hero Banner */}
       <div className="relative overflow-hidden p-6 sm:p-7 rounded-3xl bg-gradient-to-r from-[#0F2A4A] via-[#1E3A8A] to-[#0E7C86] text-white shadow-xl shadow-teal-900/15 flex flex-col md:flex-row md:items-center justify-between gap-5">
         {/* Ambient Glow Orbs */}
@@ -653,9 +785,15 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   ) : (
                     currentEntries.map((entry, index) => {
                       const st = (students || []).find(s => s.id === entry.studentId);
-                      const cl = classesMap?.[st?.classId] || (classes || []).find(c => c.id === st?.classId);
+                      const entryMembers = resolveEntryMembers(entry);
                       const tm = teamsMap?.[entry.teamId || st?.teamId] || (teams || []).find(t => t.id === (entry.teamId || st?.teamId));
-                      const isGroup = Boolean(entry.groupName || (entry.memberIds && entry.memberIds.length > 0));
+                      const isGroup = Boolean(
+                        currentProgram?.type === 'group' ||
+                        currentProgram?.isGroup ||
+                        entry.groupName ||
+                        entryMembers.length > 1
+                      );
+                      const { classLabel, sectionLabel } = resolveClassAndSection(entryMembers, currentProgram);
 
                       const val = marksState[entry.id] || '';
                       const gradeInfo = getGradeInfo(val);
@@ -688,12 +826,18 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                               </div>
                               <div className="min-w-0 flex-1">
                                 <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                                  {isGroup ? (entry.groupName || 'Group Performance') : (st?.name || 'Student Name')}
+                                  {isGroup ? (tm?.name || 'Team Entry') : (st?.name || 'Student Name')}
                                 </h4>
                                 <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
-                                  <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">{st?.cicNo || 'WAFY-ID'}</span>
-                                  <span>•</span>
-                                  <span>{cl?.name || st?.classId}</span>
+                                  {!isGroup && (
+                                    <>
+                                      <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
+                                        {st?.cicNo || 'WAFY-ID'}
+                                      </span>
+                                      <span>•</span>
+                                    </>
+                                  )}
+                                  <span>{isGroup ? `${entryMembers.length} Nominated Members • ${sectionLabel}` : `${classLabel} • ${sectionLabel}`}</span>
                                 </div>
                               </div>
                             </div>
@@ -716,15 +860,24 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                           </div>
 
                           {/* Group Members */}
-                          {isGroup && entry.memberIds && entry.memberIds.length > 0 && (
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 p-2 rounded-xl space-y-0.5">
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">Performers:</span>
-                              {entry.memberIds.map(mId => {
-                                const mem = (students || []).find(s => s.id === mId);
+                          {isGroup && entryMembers.length > 0 && (
+                            <div className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 p-2 rounded-xl space-y-1">
+                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
+                                Nominated Members ({entryMembers.length}):
+                              </span>
+                              {entryMembers.map((mem, mIdx) => {
+                                const memClass = classesMap?.[mem?.classId]?.name || mem?.className || mem?.classId || '—';
+                                const memSec = getSectionDisplayName(getEffectiveStudentSectionId(mem, classesMap), sections);
                                 return (
-                                  <div key={mId} className="flex items-center gap-1.5 font-medium">
-                                    <span>{mem?.name}</span>
-                                    <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">({mem?.cicNo})</span>
+                                  <div key={mem.id || mIdx} className="flex flex-wrap items-center gap-1.5 font-medium">
+                                    <span className="text-slate-400 font-mono text-[10px]">{mIdx + 1}.</span>
+                                    <span className="text-slate-800 dark:text-slate-200 font-semibold">{mem.name || 'Student'}</span>
+                                    {mem.cicNo && (
+                                      <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">
+                                        ({mem.cicNo})
+                                      </span>
+                                    )}
+                                    <span className="text-[10px] text-slate-400">• {memClass} • {memSec}</span>
                                   </div>
                                 );
                               })}
@@ -848,10 +1001,16 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                         ) : (
                           currentEntries.map((entry, index) => {
                             const st = (students || []).find(s => s.id === entry.studentId);
-                            const cl = classesMap?.[st?.classId] || (classes || []).find(c => c.id === st?.classId);
+                            const entryMembers = resolveEntryMembers(entry);
                             const tm = teamsMap?.[entry.teamId || st?.teamId] || (teams || []).find(t => t.id === (entry.teamId || st?.teamId));
                             const fld = fieldsMap?.[st?.fieldId] || (fields || []).find(f => f.id === st?.fieldId);
-                            const isGroup = Boolean(entry.groupName || (entry.memberIds && entry.memberIds.length > 0));
+                            const isGroup = Boolean(
+                              currentProgram?.type === 'group' ||
+                              currentProgram?.isGroup ||
+                              entry.groupName ||
+                              entryMembers.length > 1
+                            );
+                            const { classLabel, sectionLabel } = resolveClassAndSection(entryMembers, currentProgram);
 
                             const val = marksState[entry.id] || '';
                             const gradeInfo = getGradeInfo(val);
@@ -874,24 +1033,28 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
                                 <td className="py-2.5 px-3 sm:px-4 sticky left-0 bg-white dark:bg-[#0F1B2B] z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
                                   {isGroup ? (
-                                    <div className="space-y-1">
-                                      <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 text-xs sm:text-sm">
-                                        <Users className="w-4 h-4 text-[#0E7C86]" />
-                                        <span>{entry.groupName || 'Group Performance'}</span>
-                                      </div>
-                                      {entry.memberIds && entry.memberIds.length > 0 && (
-                                        <div className="text-[11px] text-slate-500 space-y-0.5 pt-0.5">
-                                          {entry.memberIds.map(mId => {
-                                            const mem = (students || []).find(s => s.id === mId);
-                                            const memClass = classesMap?.[mem?.classId]?.name || mem?.classId;
+                                    <div className="space-y-1.5">
+                                      {entryMembers.length > 0 ? (
+                                        <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
+                                          {entryMembers.map((mem, mIdx) => {
+                                            const memClass = classesMap?.[mem?.classId]?.name || mem?.className || mem?.classId || '—';
+                                            const memSec = getSectionDisplayName(getEffectiveStudentSectionId(mem, classesMap), sections);
                                             return (
-                                              <div key={mId} className="flex items-center gap-1.5">
-                                                <span className="font-semibold text-slate-800 dark:text-slate-200">{mem?.name}</span>
-                                                <span className="font-mono text-[10px] text-emerald-700 dark:text-emerald-400">({mem?.cicNo})</span>
-                                                {memClass && <span className="text-[10px] text-slate-400">• {memClass}</span>}
+                                              <div key={mem.id || mIdx} className="flex flex-wrap items-center gap-1.5">
+                                                <span className="font-mono text-[11px] text-slate-400">{mIdx + 1}.</span>
+                                                <span className="font-bold text-slate-900 dark:text-white">{mem.name || 'Student'}</span>
+                                                {mem.cicNo && (
+                                                  <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">({mem.cicNo})</span>
+                                                )}
+                                                <span className="text-[11px] text-slate-500">• {memClass} • {memSec}</span>
                                               </div>
                                             );
                                           })}
+                                        </div>
+                                      ) : (
+                                        <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 text-xs sm:text-sm">
+                                          <Users className="w-4 h-4 text-[#0E7C86]" />
+                                          <span>{tm?.name || 'Team Entry'}</span>
                                         </div>
                                       )}
                                     </div>
@@ -919,7 +1082,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                             {tm?.name || 'House'}
                                           </span>
                                           <span className="sm:hidden text-slate-400 font-sans text-[10px]">
-                                            • {cl?.name || st?.classId}
+                                            • {classLabel}
                                           </span>
                                         </div>
                                       </div>
@@ -929,10 +1092,10 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
                                 <td className="hidden sm:table-cell py-2.5 px-3">
                                   <div className="font-semibold text-slate-800 dark:text-slate-200">
-                                    {cl?.name || st?.classId || 'Wafy Class'}
+                                    {classLabel}
                                   </div>
                                   <div className="text-[11px] text-slate-500 uppercase tracking-wide">
-                                    {st?.sectionId === 'aliya' ? 'Aliya Section' : 'Thamheediyya Section'}
+                                    {sectionLabel}
                                   </div>
                                 </td>
 

@@ -9,7 +9,7 @@
  * 4. Cache bust and prompt for updates.
  */
 
-const CACHE_NAME = 'musf-summit-v4';
+const CACHE_NAME = 'musf-summit-v5';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -49,10 +49,45 @@ self.addEventListener('message', (event) => {
   }
 });
 
+const BYPASS_HOSTS = new Set([
+  'firestore.googleapis.com',
+  'firebase.googleapis.com',
+  'identitytoolkit.googleapis.com',
+  'securetoken.googleapis.com',
+  'firebasestorage.googleapis.com'
+]);
+
+function isCacheableStaticResponse(response) {
+  return Boolean(response && response.status === 200 && response.type === 'basic');
+}
+
+function safeCachePut(request, response) {
+  if (!isCacheableStaticResponse(response)) return;
+  try {
+    const copy = response.clone();
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.put(request, copy))
+      .catch(() => {});
+  } catch {
+    // Ignore clone/cache errors on opaque or streaming responses
+  }
+}
+
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
-  const url = new URL(event.request.url);
+  let url;
+  try {
+    url = new URL(event.request.url);
+  } catch {
+    return;
+  }
+
+  // Immediately bypass Firebase/Firestore and all cross-origin streaming/API calls
+  if (BYPASS_HOSTS.has(url.hostname) || url.origin !== self.location.origin) {
+    return;
+  }
 
   // 1. Navigation requests & index.html: NETWORK-FIRST!
   // Ensures user always gets the latest deployed index.html with fresh asset hashes.
@@ -60,15 +95,14 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const copy = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
+          safeCachePut(event.request, networkResponse);
           return networkResponse;
         })
         .catch(() => {
-          // Offline fallback
-          return caches.match(event.request).then((cached) => cached || caches.match('/index.html'));
+          return caches
+            .match(event.request)
+            .then((cached) => cached || caches.match('/index.html'))
+            .then((res) => res || Response.error());
         })
     );
     return;
@@ -79,30 +113,26 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       caches.match(event.request).then((cached) => {
         if (cached) return cached;
-        return fetch(event.request).then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const copy = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return networkResponse;
-        });
+        return fetch(event.request)
+          .then((networkResponse) => {
+            safeCachePut(event.request, networkResponse);
+            return networkResponse;
+          })
+          .catch(() => Response.error());
       })
     );
     return;
   }
 
-  // 3. All other requests: Network with cache fallback
+  // 3. Same-origin static files: Network with cache fallback
   event.respondWith(
     caches.match(event.request).then((cached) => {
       return fetch(event.request)
         .then((networkResponse) => {
-          if (networkResponse && networkResponse.status === 200) {
-            const copy = networkResponse.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
+          safeCachePut(event.request, networkResponse);
           return networkResponse;
         })
-        .catch(() => cached);
+        .catch(() => cached || Response.error());
     })
   );
 });

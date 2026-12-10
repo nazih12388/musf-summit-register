@@ -23,6 +23,7 @@ export const AppShell = ({
   onOpenSettings,
   isDark,
   setIsDark,
+  hideSidebar = false,
   children,
   scrollContainerRef = null
 }) => {
@@ -33,24 +34,28 @@ export const AppShell = ({
   return (
     <div className="min-h-[100dvh] w-full flex bg-[#F6F8FB] dark:bg-[#0B1320] text-[#0F2A4A] dark:text-[#E6EDF7] font-sans">
       {/* Desktop / Tablet Sidebar (>= 768px: Windows / PC view) */}
-      <Sidebar
-        items={items}
-        activeId={activeTab}
-        onSelect={onTabChange}
-        badges={badges}
-        appTitle={appTitle}
-        roleLabel={roleLabel}
-        userName={userName}
-        role={role}
-        isDark={isDark}
-        setIsDark={setIsDark}
-        onOpenSettings={onOpenSettings}
-      />
+      {!hideSidebar && (
+        <Sidebar
+          items={items}
+          activeId={activeTab}
+          onSelect={onTabChange}
+          badges={badges}
+          appTitle={appTitle}
+          roleLabel={roleLabel}
+          userName={userName}
+          role={role}
+          isDark={isDark}
+          setIsDark={setIsDark}
+          onOpenSettings={onOpenSettings}
+        />
+      )}
 
       {/* Centered Content Area (max width 1200px) */}
       <main
         ref={scrollContainerRef}
-        className="flex-1 min-w-0 pb-[calc(64px+env(safe-area-inset-bottom,0px)+16px)] md:pb-10 overflow-y-auto"
+        className={`flex-1 min-w-0 pb-[calc(64px+env(safe-area-inset-bottom,0px)+16px)] ${
+          hideSidebar ? 'pb-[calc(64px+env(safe-area-inset-bottom,0px)+24px)]' : 'md:pb-10'
+        } overflow-y-auto`}
       >
         <div className="max-w-[1200px] mx-auto w-full">
           <AnimatePresence mode="wait">
@@ -68,13 +73,14 @@ export const AppShell = ({
         </div>
       </main>
 
-      {/* Mobile BottomBar (< 768px: Mobile view only) */}
+      {/* BottomBar (Mobile < 768px, or all viewports when hideSidebar is enabled) */}
       <BottomBar
         items={items}
         activeId={activeTab}
         onSelect={onTabChange}
         badges={badges}
         scrollContainerRef={scrollContainerRef}
+        className={hideSidebar ? '!block' : ''}
       />
     </div>
   );

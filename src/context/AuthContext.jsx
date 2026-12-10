@@ -33,6 +33,7 @@ export const AuthProvider = ({ children }) => {
     setActiveUser,
     unionOfficials,
     sportsGroups,
+    wings,
     updateAdminPassword,
     updateStudentPassword
   } = useApp();
@@ -569,7 +570,16 @@ export const AuthProvider = ({ children }) => {
     }
 
     // 3b. Check Wings directly (Conveners logging in via Wing Code / Wing ID)
-    const wingMatch = (wings || []).find(w =>
+    let wingsList = Array.isArray(wings) ? wings : [];
+    if (wingsList.length === 0 && db) {
+      try {
+        const snap = await getDocs(collection(db, COLLECTIONS.WINGS));
+        wingsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (e) {
+        console.warn('[Auth] Wings fallback fetch skipped:', e?.message || e);
+      }
+    }
+    const wingMatch = (wingsList ?? []).find(w =>
       w.id?.toLowerCase() === trimmedUser ||
       w.code?.toLowerCase() === trimmedUser ||
       w.shortName?.toLowerCase() === trimmedUser ||

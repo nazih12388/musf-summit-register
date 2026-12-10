@@ -2629,22 +2629,32 @@ export const AppProvider = ({ children }) => {
         passwordHash,
         role: 'judge',
         unrestricted: Boolean(judgeData.unrestricted),
+        assignedSummits: judgeData.assignedSummits || [],
         assignedPrograms: judgeData.assignedPrograms || []
       };
       setJudges(prev => [...prev, newJudge]);
       saveDoc(COLLECTIONS.JUDGES, newJudge.id, newJudge);
 
-      // Bidirectional sync: link judge to selected programs
+      // Bidirectional sync: link judge to selected programs and persist to Firestore
       if (newJudge.assignedPrograms && newJudge.assignedPrograms.length > 0) {
+        const changedProgs = [];
         setPrograms(prev => prev.map(p => {
           if (newJudge.assignedPrograms.includes(p.id)) {
             const currentJudges = p.assignedJudges || [];
-            if (!currentJudges.includes(newId)) {
-              return { ...p, assignedJudges: [...currentJudges, newId] };
+            const currentJudgeIds = p.assignedJudgeIds || [];
+            const nextJudges = currentJudges.includes(newId) ? currentJudges : [...currentJudges, newId];
+            const nextJudgeIds = currentJudgeIds.includes(newId) ? currentJudgeIds : [...currentJudgeIds, newId];
+            if (nextJudges !== currentJudges || nextJudgeIds !== currentJudgeIds) {
+              const updatedProg = { ...p, assignedJudges: nextJudges, assignedJudgeIds: nextJudgeIds };
+              changedProgs.push(updatedProg);
+              return updatedProg;
             }
           }
           return p;
         }));
+        if (changedProgs.length > 0) {
+          batchSaveDocs(COLLECTIONS.PROGRAMS, changedProgs);
+        }
       }
 
       // Create Secondary Auth Account for Judge (without logging out admin)
@@ -2682,21 +2692,38 @@ export const AppProvider = ({ children }) => {
         saveDoc(COLLECTIONS.JUDGES, id, updatedJudge);
       }
 
-      // Bidirectional sync with programs
+      // Bidirectional sync with programs and persist to Firestore
       if (updates.assignedPrograms !== undefined) {
         const assigned = updates.assignedPrograms || [];
+        const changedProgs = [];
         setPrograms(prev => prev.map(p => {
           const curJudges = p.assignedJudges || [];
+          const curJudgeIds = p.assignedJudgeIds || [];
           const isAssigned = assigned.includes(p.id);
-          const hasJudge = curJudges.includes(id);
+          const hasJudge = curJudges.includes(id) || curJudgeIds.includes(id);
 
           if (isAssigned && !hasJudge) {
-            return { ...p, assignedJudges: [...curJudges, id] };
+            const updatedProg = {
+              ...p,
+              assignedJudges: curJudges.includes(id) ? curJudges : [...curJudges, id],
+              assignedJudgeIds: curJudgeIds.includes(id) ? curJudgeIds : [...curJudgeIds, id]
+            };
+            changedProgs.push(updatedProg);
+            return updatedProg;
           } else if (!isAssigned && hasJudge) {
-            return { ...p, assignedJudges: curJudges.filter(jId => jId !== id) };
+            const updatedProg = {
+              ...p,
+              assignedJudges: curJudges.filter(jId => jId !== id),
+              assignedJudgeIds: curJudgeIds.filter(jId => jId !== id)
+            };
+            changedProgs.push(updatedProg);
+            return updatedProg;
           }
           return p;
         }));
+        if (changedProgs.length > 0) {
+          batchSaveDocs(COLLECTIONS.PROGRAMS, changedProgs);
+        }
       }
 
       addAuditLog(actor, 'UPDATE_JUDGE', `Updated judge ${id}`);

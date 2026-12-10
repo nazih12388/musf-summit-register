@@ -72,31 +72,49 @@ function resolveParticipantDetails(prog, teamId, entries, students, classesMap, 
   const classLines = [];
   let minClassNum = 9999;
 
+  const isPlaceholderName = (name) => {
+    if (!name) return false;
+    const trimmed = String(name).trim();
+    return /^team\s+/i.test(trimmed) || /ensemble/i.test(trimmed);
+  };
+
+  const resolvePrintMembers = (entry) => {
+    const seen = new Set();
+    const list = [];
+    const addCandidate = (cand) => {
+      if (!cand) return;
+      const sid = typeof cand === 'string' ? cand : cand.id || cand.studentId;
+      const found = sid ? (students || []).find((s) => s.id === sid) : null;
+      const obj = found || (typeof cand === 'object' ? cand : null);
+      if (!obj || isPlaceholderName(obj.name)) return;
+      const key = obj.id || sid || obj.cicNo;
+      if (!key || seen.has(key)) return;
+      seen.add(key);
+      list.push(obj);
+    };
+    if (entry.studentId) addCandidate(entry.studentId);
+    if (Array.isArray(entry.memberIds)) entry.memberIds.forEach(addCandidate);
+    if (Array.isArray(entry.studentIds)) entry.studentIds.forEach(addCandidate);
+    if (Array.isArray(entry.members)) entry.members.forEach(addCandidate);
+    if (Array.isArray(entry.participants)) entry.participants.forEach(addCandidate);
+    return list;
+  };
+
   progEntries.forEach((entry) => {
-    if (Array.isArray(entry.memberIds) && entry.memberIds.length > 0) {
-      const members = entry.memberIds
-        .map((mid) => (students || []).find((s) => s.id === mid))
-        .filter(Boolean);
-      const label = entry.groupName
-        ? `<strong>${esc(entry.groupName)}</strong> (${members.map((m) => esc(m.name)).join(', ')})`
-        : members.map((m) => esc(m.name)).join(', ');
-      nameLines.push(label || esc(entry.studentName || 'Group'));
-      const clsSet = Array.from(
-        new Set(
-          members.map((m) => {
-            const derived = deriveClassAndSection(m, null, classesMap, sections);
-            if (derived.classNum < minClassNum) minClassNum = derived.classNum;
-            return derived.label;
-          })
-        )
-      );
-      classLines.push(clsSet.map(esc).join(', ') || '—');
-    } else {
-      const st = (students || []).find((s) => s.id === entry.studentId);
-      const stName = st?.name || entry.studentName || entry.participantName || 'Student';
-      const cic = st?.cicNo ? ` <span style="color:#64748b;font-size:9pt;">(CIC ${esc(st.cicNo)})</span>` : '';
-      nameLines.push(`${esc(stName)}${cic}`);
-      const derived = deriveClassAndSection(st, entry.className, classesMap, sections);
+    const members = resolvePrintMembers(entry);
+    if (members.length > 0) {
+      members.forEach((m, idx) => {
+        const cic = m.cicNo ? ` <span style="color:#64748b;font-size:9pt;">(${esc(m.cicNo)})</span>` : '';
+        const prefix = members.length > 1 ? `${idx + 1}. ` : '';
+        nameLines.push(`${prefix}${esc(m.name || 'Student')}${cic}`);
+        const derived = deriveClassAndSection(m, entry.className, classesMap, sections);
+        if (derived.classNum < minClassNum) minClassNum = derived.classNum;
+        classLines.push(esc(derived.label));
+      });
+    } else if (!isPlaceholderName(entry.studentName || entry.participantName || entry.groupName)) {
+      const stName = entry.studentName || entry.participantName || 'Student';
+      nameLines.push(esc(stName));
+      const derived = deriveClassAndSection(null, entry.className, classesMap, sections);
       if (derived.classNum < minClassNum) minClassNum = derived.classNum;
       classLines.push(esc(derived.label));
     }
