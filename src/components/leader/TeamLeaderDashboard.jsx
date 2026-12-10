@@ -15,7 +15,11 @@ import { NomineePickerList } from '../common/NomineePickerList';
 import { AppShell } from '../ui/AppShell';
 import { isNotificationForUser } from '../../utils/notifications';
 import { printTeamLeaderProgramList } from '../../utils/programListPrint';
-import { doesStudentMatchProgramSection } from '../../utils/classSection';
+import {
+  doesStudentMatchProgramSection,
+  getEffectiveStudentSectionId,
+  getSectionDisplayName
+} from '../../utils/classSection';
 import {
   Shield,
   Users,
@@ -583,6 +587,193 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
       .slice(0, 3);
   }, [teamSchedules, myAssignedSummitPrograms]);
 
+  const teamResultsAnalytics = useMemo(() => {
+    const summitProgs = (programs || []).filter(
+      (p) =>
+        (p.summitId || defaultSummitId) === nominationSummitId &&
+        p.status !== 'draft' &&
+        p.status !== 'planned'
+    );
+    const publishedProgs = summitProgs.filter((p) => p.status === 'published');
+
+    const nominatedCount = summitProgs.filter((p) =>
+      (entries || []).some((e) => e.programId === p.id && e.teamId === myTeam?.id)
+    ).length;
+
+    const isPlaceholderName = (n) => {
+      if (!n) return false;
+      const tr = String(n).trim();
+      return /^team\s+/i.test(tr) || /ensemble/i.test(tr);
+    };
+
+    const publishedItems = [];
+    const gradeCounts = { A: 0, B: 0, C: 0, D: 0 };
+
+    publishedProgs.forEach((prog) => {
+      const resList = (programResultsMap[prog.id] || []).filter((r) => r.teamId === myTeam?.id);
+      const fld = fieldsMap[prog.fieldId];
+      const skillCategory = fld?.name || prog.category || 'General';
+      const format = prog.type === 'group' || prog.isGroup ? 'Group' : 'Individual';
+
+      resList.forEach((r) => {
+        const entry = (entries || []).find((e) => e.id === r.entryId);
+        const rawIds = Array.from(
+          new Set([
+            ...(Array.isArray(entry?.memberIds) ? entry.memberIds : []),
+            ...(Array.isArray(r.memberIds) ? r.memberIds : []),
+            ...(entry?.studentId ? [entry.studentId] : []),
+            ...(r.studentId ? [r.studentId] : [])
+          ].filter(Boolean))
+        );
+        const memberDetails = rawIds
+          .map((sid) => (students || []).find((s) => s.id === sid))
+          .filter((st) => st && !isPlaceholderName(st.name))
+          .map((st) => ({
+            id: st.id,
+            name: st.name,
+            cicNo: st.cicNo || '',
+            className: classesMap[st.classId]?.name || st.className || '—',
+            sectionName: getSectionDisplayName(getEffectiveStudentSectionId(st, classesMap), sections)
+          }));
+
+        const maxMarks = Number(r.maxMarks || prog.maxMarks || 10);
+        const finalMark = Number(r.finalMark ?? r.score ?? 0);
+        const percentage = r.percentage != null ? Number(r.percentage) : maxMarks > 0 ? (finalMark / maxMarks) * 100 : 0;
+        const grade =
+          r.grade && r.grade !== '-'
+            ? r.grade
+            : percentage >= 90
+              ? 'A'
+              : percentage >= 70
+                ? 'B'
+                : percentage >= 50
+                  ? 'C'
+                  : 'D';
+        if (gradeCounts[grade] !== undefined) gradeCounts[grade] += 1;
+        const pointsEarned = Number(r.points ?? finalMark);
+
+        publishedItems.push({
+          id: `${prog.id}_${r.entryId || r.studentId || publishedItems.length}`,
+          programId: prog.id,
+          programName: prog.name || 'Program',
+          date: prog.date || '',
+          skillCategory,
+          format,
+          memberDetails,
+          fallbackName: !isPlaceholderName(r.participantName) ? r.participantName : myTeam?.name || 'Participant',
+          finalMark,
+          maxMarks,
+          percentage,
+          grade,
+          pointsEarned
+        });
+      });
+    });
+
+    const totalGroupPoints = publishedItems.reduce((sum, item) => sum + item.pointsEarned, 0);
+    const avgMarksPct =
+      publishedItems.length > 0
+        ? publishedItems.reduce((sum, item) => sum + item.percentage, 0) / publishedItems.length
+        : 0;
+    const overallTeamGrade =
+      publishedItems.length === 0
+        ? '—'
+        : avgMarksPct >= 90
+          ? 'A'
+          : avgMarksPct >= 70
+            ? 'B'
+            : avgMarksPct >= 50
+              ? 'C'
+              : 'D';
+
+    const isPresentLike = (st) => {
+      const s = String(st || '').toLowerCase();
+      return s === 'present' || s === 'late' || s === 'excused' || s === 'attended';
+    };
+
+    const memberBreakdown = (myMembers || []).map((m) => {
+      const className = classesMap[m.classId]?.name || m.className || '—';
+      const sectionName = getSectionDisplayName(getEffectiveStudentSectionId(m, classesMap), sections);
+      const summitAtt = (attendance || []).filter(
+        (a) => a.studentId === m.id && (!nominationSummitId || !a.summitId || a.summitId === nominationSummitId)
+      );
+      const presentCount = summitAtt.filter((a) => isPresentLike(a.status)).length;
+      const totalSessions = summitAtt.length > 0 ? Math.max(3, summitAtt.length) : 0;
+      const attPct =
+        totalSessions > 0
+          ? (presentCount / totalSessions) * 100
+          : studentAttendanceMap[m.id]?.percentage ?? 0;
+
+      const memberPublished = publishedItems.filter((item) =>
+        item.memberDetails.some((md) => md.id === m.id)
+      );
+      const memberPoints = memberPublished.reduce((sum, it) => sum + it.pointsEarned, 0);
+      const memberAvgPct =
+        memberPublished.length > 0
+          ? memberPublished.reduce((sum, it) => sum + it.percentage, 0) / memberPublished.length
+          : null;
+      const memberGrade =
+        memberAvgPct == null
+          ? '—'
+          : memberAvgPct >= 90
+            ? 'A'
+            : memberAvgPct >= 70
+              ? 'B'
+              : memberAvgPct >= 50
+                ? 'C'
+                : 'D';
+
+      return {
+        id: m.id,
+        name: m.name,
+        cicNo: m.cicNo || '—',
+        className,
+        sectionName,
+        presentCount,
+        totalSessions,
+        attPct,
+        memberPoints,
+        memberGrade,
+        eventsCount: memberPublished.length
+      };
+    });
+
+    const overallGroupAttendancePct =
+      memberBreakdown.length > 0
+        ? memberBreakdown.reduce((sum, mb) => sum + mb.attPct, 0) / memberBreakdown.length
+        : 0;
+
+    return {
+      isPublished: publishedProgs.length > 0 || activeNominationSummit?.status === 'published',
+      hasPublishedItems: publishedItems.length > 0,
+      publishedCount: new Set(publishedItems.map((i) => i.programId)).size,
+      nominatedCount,
+      publishedItems,
+      totalGroupPoints,
+      avgMarksPct,
+      overallTeamGrade,
+      gradeCounts,
+      memberBreakdown,
+      overallGroupAttendancePct
+    };
+  }, [
+    programs,
+    defaultSummitId,
+    nominationSummitId,
+    entries,
+    myTeam?.id,
+    myTeam?.name,
+    programResultsMap,
+    fieldsMap,
+    students,
+    classesMap,
+    sections,
+    myMembers,
+    attendance,
+    studentAttendanceMap,
+    activeNominationSummit?.status
+  ]);
+
   const isAuthorizedLeader = Boolean(myTeam?.id && currentUser?.role === 'leader');
 
   const runQuickAction = async (key, fn) => {
@@ -663,6 +854,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
   return (
     <AppShell
       role="leader"
+      hideSidebar
       activeTab={activeShellTab}
       onTabChange={handleShellTabChange}
       appTitle="MUSF Union"
@@ -671,7 +863,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
       isDark={isDark}
       setIsDark={setIsDark}
     >
-      <div className="max-w-5xl mx-auto w-full px-3 sm:px-6 pb-8 space-y-5 overflow-x-hidden">
+      <div className="max-w-5xl mx-auto w-full px-6 py-8 space-y-5 overflow-x-hidden">
         {/* Top segmented role toggle (Student | Team Leader) */}
         {Array.isArray(currentUser?.availableRoles) && currentUser.availableRoles.length > 1 && (
           <div className="pt-3 flex justify-center sm:justify-end">
@@ -1648,43 +1840,217 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
         </div>
       )}
 
-      {/* VIEW 6: Published Marks & Results */}
+      {/* VIEW 6: Published Marks, Performance & Attendance Breakdown */}
       {effectiveTab === 'results' && (
-        <div className="space-y-4">
-          <h3 className="text-base font-bold text-[#0F2A4A] dark:text-white">
-            Official Published Results for House {myTeam.name}
-          </h3>
+        <div className="space-y-5">
+          {/* Header + Summit Switcher */}
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h3 className="text-base sm:text-lg font-extrabold text-[#0F2A4A] dark:text-white">
+                Published Results &amp; Performance &mdash; {myTeam.name}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {activeNominationSummit?.name || 'Active Summit'} &bull; Live Firestore breakdown
+              </p>
+            </div>
+            {publishedSummits.length > 0 && (
+              <select
+                value={nominationSummitId}
+                onChange={(e) => setNominationSummitId(e.target.value)}
+                aria-label="Select Summit for Results"
+                className="min-h-[42px] px-3 py-1.5 rounded-xl border border-[#0E7C86]/35 bg-[#FFFDF9] dark:bg-[#111B2B] text-xs font-bold text-[#0F2A4A] dark:text-white cursor-pointer"
+              >
+                {publishedSummits.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
 
-          <div className="bg-white dark:bg-[#0F1B2B] rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 dark:bg-slate-900 font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b">
-                <tr>
-                  <th className="py-2.5 px-4">Event</th>
-                  <th className="py-2.5 px-4">Participant</th>
-                  <th className="py-2.5 px-4">Date</th>
-                  <th className="py-2.5 px-4 text-center">Score (Obt / Max)</th>
-                  <th className="py-2.5 px-4 text-center">Percentage</th>
-                  <th className="py-2.5 px-4 text-center">Grade</th>
-                  <th className="py-2.5 px-4 text-center">Position</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {programs.filter(p => p.status === 'published').map(prog => {
-                  const results = programResultsMap[prog.id]?.filter(r => r.teamId === myTeam.id) || [];
-                  return results.map(r => (
-                    <tr key={r.entryId}>
-                      <td className="py-2.5 px-4 font-bold text-[#0F2A4A] dark:text-white">{prog.name}</td>
-                      <td className="py-2.5 px-4 font-semibold">{r.participantName}</td>
-                      <td className="py-2.5 px-4 text-slate-400">{prog.date}</td>
-                      <td className="py-2.5 px-4 text-center font-mono font-bold">{r?.finalMark != null ? Number(r.finalMark).toFixed(1) : '-'} / {r.maxMarks}</td>
-                      <td className="py-2.5 px-4 text-center font-mono font-bold text-[#0E7C86]">{r?.percentage != null ? `${Number(r.percentage).toFixed(0)}%` : '-'}</td>
-                      <td className="py-2.5 px-4 text-center font-bold">{r.grade}</td>
-                      <td className="py-2.5 px-4 text-center font-bold text-amber-600">{r.position}</td>
+          {/* Team Overall Performance & House Standings Summary Cards */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Group Points &amp; Standing
+              </span>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xl font-extrabold text-[#0E7C86] dark:text-teal-300 tabular-nums">
+                  {teamResultsAnalytics.totalGroupPoints.toFixed(1)} pts
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 text-xs font-bold">
+                  {selectedSummitStandingRank ? `Rank #${selectedSummitStandingRank}` : '—'}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Avg Marks &amp; Team Grade
+              </span>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xl font-extrabold text-[#0F2A4A] dark:text-white tabular-nums">
+                  {teamResultsAnalytics.hasPublishedItems ? `${teamResultsAnalytics.avgMarksPct.toFixed(1)}%` : '—'}
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                  Grade {teamResultsAnalytics.overallTeamGrade}
+                </span>
+              </div>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Grades &amp; Completion
+              </span>
+              <div className="text-xs font-bold text-[#0F2A4A] dark:text-white flex items-center gap-2 flex-wrap">
+                <span>A: {teamResultsAnalytics.gradeCounts.A}</span>
+                <span>B: {teamResultsAnalytics.gradeCounts.B}</span>
+                <span>C: {teamResultsAnalytics.gradeCounts.C}</span>
+              </div>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                {teamResultsAnalytics.publishedCount} of {teamResultsAnalytics.nominatedCount} events scored
+              </p>
+            </div>
+
+            <div className="p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-1">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Group Attendance
+              </span>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="text-xl font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                  {teamResultsAnalytics.overallGroupAttendancePct.toFixed(0)}%
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 font-semibold">
+                  {myMembers.length} members
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Published Group Results & Member Breakdown */}
+          {!teamResultsAnalytics.isPublished ? (
+            <div className="p-6 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] text-center space-y-2">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 text-xs font-bold">
+                <Clock className="w-3.5 h-3.5" />
+                <span>Results not published yet</span>
+              </span>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Published marks, grades, and house points for {activeNominationSummit?.name || 'this summit'} will appear here once Admin publishes the results.
+              </p>
+            </div>
+          ) : !teamResultsAnalytics.hasPublishedItems ? (
+            <div className="p-6 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] text-center text-xs text-slate-500 dark:text-slate-400">
+              No published event results recorded for {myTeam.name} in {activeNominationSummit?.name || 'this summit'} yet.
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-0.5">
+                Published Event Results ({teamResultsAnalytics.publishedItems.length})
+              </h4>
+              <div className="space-y-2.5">
+                {teamResultsAnalytics.publishedItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className="p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-2.5 shadow-xs"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="px-2 py-0.5 rounded-full bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold">
+                            {item.skillCategory}
+                          </span>
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300 text-[10px] font-bold">
+                            {item.format}
+                          </span>
+                        </div>
+                        <h5 className="font-bold text-sm text-[#0F2A4A] dark:text-white">
+                          {item.programName}
+                        </h5>
+                      </div>
+
+                      <div className="text-right shrink-0">
+                        <div className="text-sm font-extrabold text-[#0E7C86] dark:text-teal-300 font-mono">
+                          {item.finalMark.toFixed(2)} / {item.maxMarks}
+                        </div>
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          {item.percentage.toFixed(1)}% &bull; Grade {item.grade} &bull; +{item.pointsEarned.toFixed(1)} pts
+                        </div>
+                      </div>
+                    </div>
+
+                    {item.memberDetails.length > 0 ? (
+                      <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] space-y-1">
+                        {item.memberDetails.map((mem, mIdx) => (
+                          <div key={mem.id} className="text-xs text-slate-700 dark:text-slate-300 flex flex-wrap items-center gap-1.5">
+                            {item.memberDetails.length > 1 && (
+                              <span className="font-mono text-[11px] text-slate-400">{mIdx + 1}.</span>
+                            )}
+                            <span className="font-semibold text-[#0F2A4A] dark:text-white">{mem.name}</span>
+                            {mem.cicNo && (
+                              <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">
+                                ({mem.cicNo})
+                              </span>
+                            )}
+                            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                              &bull; {mem.className} &bull; {mem.sectionName}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="pt-2 border-t border-slate-100 dark:border-white/[0.06] text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        {item.fallbackName}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Member-Wise Attendance & Overall Performance Breakdown */}
+          <div className="space-y-2.5">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-0.5">
+              Member-Wise Attendance &amp; Performance ({teamResultsAnalytics.memberBreakdown.length})
+            </h4>
+            <div className="bg-[#FFFDF9] dark:bg-[#111B2B] rounded-2xl border border-slate-200 dark:border-white/[0.08] overflow-hidden shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs min-w-[560px]">
+                  <thead className="bg-slate-50 dark:bg-slate-900/60 font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-white/[0.08]">
+                    <tr>
+                      <th className="py-2.5 px-4">Student &amp; CIC</th>
+                      <th className="py-2.5 px-3">Class &amp; Section</th>
+                      <th className="py-2.5 px-3 text-center">Sessions</th>
+                      <th className="py-2.5 px-3 text-center">Attendance %</th>
+                      <th className="py-2.5 px-4 text-right">Grade &amp; Points</th>
                     </tr>
-                  ));
-                })}
-              </tbody>
-            </table>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                    {teamResultsAnalytics.memberBreakdown.map((mb) => (
+                      <tr key={mb.id} className="hover:bg-slate-50/70 dark:hover:bg-white/[0.02]">
+                        <td className="py-2.5 px-4">
+                          <div className="font-bold text-[#0F2A4A] dark:text-white">{mb.name}</div>
+                          <div className="text-[11px] font-mono text-slate-400">CIC: {mb.cicNo}</div>
+                        </td>
+                        <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300">
+                          {mb.className} &bull; {mb.sectionName}
+                        </td>
+                        <td className="py-2.5 px-3 text-center font-mono font-semibold text-slate-700 dark:text-slate-200">
+                          {mb.totalSessions > 0 ? `${mb.presentCount}/${mb.totalSessions}` : '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-center font-mono font-bold text-[#0E7C86] dark:text-teal-300">
+                          {mb.attPct.toFixed(0)}%
+                        </td>
+                        <td className="py-2.5 px-4 text-right font-mono font-bold text-[#0F2A4A] dark:text-white">
+                          {mb.eventsCount > 0 ? `Grade ${mb.memberGrade} • ${mb.memberPoints.toFixed(1)} pts` : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         </div>
       )}

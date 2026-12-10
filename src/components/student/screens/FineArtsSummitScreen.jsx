@@ -19,6 +19,7 @@ export const FineArtsSummitScreen = ({
   teamStandings = [],
   myProgramsList = [],
   mySummitHistory = [],
+  studentAttendanceSummary = null,
   embedded = false,
   onBack
 }) => {
@@ -120,7 +121,30 @@ export const FineArtsSummitScreen = ({
           )}
         </div>
       ) : (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
+          {studentAttendanceSummary && (
+            <Card className="space-y-2">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {tr('Attendance Progress', 'ഹാജർ പുരോഗതി')}
+                  </span>
+                  <p className="text-sm font-bold text-[#0F2A4A] dark:text-white">
+                    {studentAttendanceSummary.summitPresent}/{studentAttendanceSummary.summitTotal} {tr('Attended', 'ഹാജരായി')} ({studentAttendanceSummary.summitPercentage}%)
+                  </p>
+                </div>
+                <Tag
+                  variant={studentAttendanceSummary.firstAttendanceTaken ? 'success' : 'grey'}
+                  showDot={studentAttendanceSummary.firstAttendanceTaken}
+                >
+                  {studentAttendanceSummary.firstAttendanceTaken
+                    ? tr('1st Attendance Taken', 'ഒന്നാം ഹാജർ രേഖപ്പെടുത്തി')
+                    : tr('Awaiting 1st Attendance', 'ഹാജർ രേഖപ്പെടുത്തിയിട്ടില്ല')}
+                </Tag>
+              </div>
+            </Card>
+          )}
+
           <SectionHeader
             title={tr('Registered summit programs', 'പങ്കെടുക്കുന്ന ഇനങ്ങൾ')}
             count={myProgramsList.length}
@@ -133,34 +157,46 @@ export const FineArtsSummitScreen = ({
             />
           ) : (
             <Card noPadding divided>
-              {myProgramsList.map((item, idx) => (
-                <ListRow
-                  key={item.program?.id || idx}
-                  icon={BookOpen}
-                  iconTone={item.isPublished ? 'amber' : 'teal'}
-                  title={item.program?.title || 'Summit Competition'}
-                  subtitle={[item.fieldName, item.program?.date, item.program?.venue].filter(Boolean).join(' • ')}
-                  tags={[
-                    item.grade && item.grade !== '-' ? (
-                      <Tag key="g" variant="teal">
-                        Grade {item.grade}
-                      </Tag>
-                    ) : null,
-                    item.position && item.position !== '-' ? (
-                      <Tag key="p" variant="warning">
-                        {item.position}
-                      </Tag>
-                    ) : null
-                  ].filter(Boolean)}
-                  trailingText={
-                    item.isPublished && item.obtainedMark !== null
-                      ? `${item.obtainedMark}/${item.maxMarks}`
-                      : 'Pending'
-                  }
-                  showChevron={false}
-                  index={idx}
-                />
-              ))}
+              {myProgramsList.map((item, idx) => {
+                const progTitle = item.programName || item.program?.name || item.program?.title || 'Summit Competition';
+                const detailsParts = [
+                  item.summitName,
+                  item.fieldName,
+                  item.division && item.format ? `${item.division} (${item.format})` : null,
+                  item.timeVenue
+                ].filter(Boolean);
+                const memberInfo = item.teamMembers?.length > 0
+                  ? ` • ${item.teamName || 'Team'}: ${item.teamMembers.join(', ')}`
+                  : '';
+                return (
+                  <ListRow
+                    key={item.program?.id || idx}
+                    icon={BookOpen}
+                    iconTone={item.isPublished ? 'amber' : 'teal'}
+                    title={progTitle}
+                    subtitle={`${detailsParts.join(' • ')}${memberInfo}`}
+                    tags={[
+                      !item.isPublished && item.timeStatus === 'Live Now' ? (
+                        <Tag key="live" variant="success" showDot>
+                          Live Now
+                        </Tag>
+                      ) : null,
+                      item.grade && item.grade !== '-' ? (
+                        <Tag key="g" variant="teal">
+                          Grade {item.grade}
+                        </Tag>
+                      ) : null
+                    ].filter(Boolean)}
+                    trailingText={
+                      item.isPublished && item.obtainedMark !== null
+                        ? `${item.obtainedMark}/${item.maxMarks}`
+                        : (item.completionStatus || item.timeStatus || 'Upcoming')
+                    }
+                    showChevron={false}
+                    index={idx}
+                  />
+                );
+              })}
             </Card>
           )}
         </div>

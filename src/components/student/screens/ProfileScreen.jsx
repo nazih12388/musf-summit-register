@@ -37,6 +37,7 @@ export const ProfileScreen = ({
   myUnionWins = [],
   myCertificates = [],
   summitHistoryCount = 0,
+  studentAttendanceSummary = { percentage: 0, present: 0, total: 0, logs: [] },
   isDark,
   setIsDark,
   onOpenActivityReport,
@@ -50,6 +51,7 @@ export const ProfileScreen = ({
   const { reduceMotion, toggleReduceMotion } = useReducedMotionPreference();
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
+  const [attendanceOpen, setAttendanceOpen] = useState(false);
 
   const localDark = isDark !== undefined ? isDark : document.documentElement.classList.contains('dark');
 
@@ -180,6 +182,33 @@ export const ProfileScreen = ({
                 }
                 onClick={onOpenWallet}
               />
+            )}
+            <ListRow
+              icon={History}
+              iconTone="teal"
+              title={tr('Attendance Summary & Log', 'ഹാജർ നിലയും ചരിത്രവും')}
+              subtitle={
+                studentAttendanceSummary.total > 0
+                  ? `${studentAttendanceSummary.present} of ${studentAttendanceSummary.total} sessions attended (${studentAttendanceSummary.percentage}%)`
+                  : tr('No attendance sessions recorded yet', 'ഹാജർ രേഖപ്പെടുത്തിയിട്ടില്ല')
+              }
+              trailingText={studentAttendanceSummary.total > 0 ? `${studentAttendanceSummary.percentage}%` : undefined}
+              onClick={() => setAttendanceOpen((prev) => !prev)}
+            />
+            {attendanceOpen && studentAttendanceSummary.logs.length > 0 && (
+              <div className="px-4 py-3 bg-slate-50/70 dark:bg-white/[0.02] space-y-2 max-h-60 overflow-y-auto">
+                {studentAttendanceSummary.logs.map((log, i) => (
+                  <div key={log.id || i} className="flex items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-[#0F2A4A] dark:text-white truncate">{log.title}</p>
+                      <p className="text-[11px] text-slate-500">{log.date || 'Scheduled'}</p>
+                    </div>
+                    <Tag variant={log.status === 'Present' ? 'success' : log.status === 'Absent' ? 'danger' : 'warning'}>
+                      {log.status}
+                    </Tag>
+                  </div>
+                ))}
+              </div>
             )}
             <ListRow
               icon={History}

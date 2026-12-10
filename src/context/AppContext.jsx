@@ -966,7 +966,7 @@ export const AppProvider = ({ children }) => {
           const entryMarks = marks.filter(m =>
             m.programId === program.id &&
             (m.entryId === entry.id || (entry.studentId && m.studentId === entry.studentId)) &&
-            (m.status === 'approved' || m.status === 'edited_by_admin')
+            (m.status === 'approved' || m.status === 'edited_by_admin' || m.status === 'scored')
           );
 
           let finalMark = null;

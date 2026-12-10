@@ -38,16 +38,23 @@ export const MarksManagement = () => {
   const { t } = useLanguage();
 
   const [selectedSummitId, setSelectedSummitId] = useState(summits[0]?.id || '');
-  const [selectedProgramId, setSelectedProgramId] = useState(programs[0]?.id || '');
+  const [selectedProgramId, setSelectedProgramId] = useState('ALL');
   const [editMarkModal, setEditMarkModal] = useState(null);
   const [newMarkValue, setNewMarkValue] = useState('');
   const [editStatus, setEditStatus] = useState('approved');
   const [toastMsg, setToastMsg] = useState('');
 
+  const summitPrograms = programs.filter(p => !selectedSummitId || p.summitId === selectedSummitId);
+  const isAllProgramsMode = selectedProgramId === 'ALL';
+
   // Current program & results
-  const currentProgram = programs.find(p => p.id === selectedProgramId) || programs[0];
-  const currentEntries = entries.filter(e => e.programId === currentProgram?.id);
-  const currentResults = programResultsMap[currentProgram?.id] || [];
+  const currentProgram = isAllProgramsMode
+    ? null
+    : programs.find(p => p.id === selectedProgramId) || summitPrograms[0] || programs[0];
+  const currentEntries = isAllProgramsMode
+    ? entries.filter(e => summitPrograms.some(p => p.id === e.programId))
+    : entries.filter(e => e.programId === currentProgram?.id);
+  const currentResults = currentProgram ? (programResultsMap[currentProgram.id] || []) : [];
 
   const handleOpenEdit = (existingMark, entry, participantName) => {
     setEditMarkModal({
@@ -73,10 +80,11 @@ export const MarksManagement = () => {
       );
     } else {
       // Enter new mark as admin
+      const targetProgId = editMarkModal.entry?.programId || currentProgram?.id;
       submitJudgeMark(
-        currentProgram.id,
+        targetProgId,
         editMarkModal.entry.id,
-        editMarkModal.entry.studentId,
+        editMarkModal.entry.studentId || null,
         currentUser.id,
         `Admin: ${currentUser.name}`,
         newMarkValue,
@@ -159,8 +167,7 @@ export const MarksManagement = () => {
             value={selectedSummitId}
             onChange={(e) => {
               setSelectedSummitId(e.target.value);
-              const progs = programs.filter(p => p.summitId === e.target.value);
-              if (progs.length > 0) setSelectedProgramId(progs[0].id);
+              setSelectedProgramId('ALL');
             }}
             className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold"
           >
@@ -177,7 +184,8 @@ export const MarksManagement = () => {
             onChange={(e) => setSelectedProgramId(e.target.value)}
             className="w-full p-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold"
           >
-            {programs.filter(p => p.summitId === selectedSummitId).map(p => (
+            <option value="ALL">All Programs (Selected Summit)</option>
+            {summitPrograms.map(p => (
               <option key={p.id} value={p.id}>
                 {p.name} [{p.status.toUpperCase()}] ({p.category})
               </option>
@@ -225,7 +233,7 @@ export const MarksManagement = () => {
         </div>
       )}
 
-      {!currentProgram ? (
+      {!isAllProgramsMode && !currentProgram ? (
         <div className="p-12 text-center bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 space-y-3">
           <Award className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto" />
           <h4 className="font-bold text-base text-slate-700 dark:text-slate-300">No Programs Available for Mark Evaluation</h4>
@@ -243,19 +251,32 @@ export const MarksManagement = () => {
           </div>
         ) : (
           currentEntries.map(entry => {
+            const entryProg = currentProgram || programs.find(p => p.id === entry.programId);
+            const entryResults = isAllProgramsMode ? (programResultsMap[entry.programId] || []) : currentResults;
             let participantName = '';
             let team = teams.find(t => t.id === entry.teamId);
 
-            if (currentProgram.type === 'individual') {
+            if (entryProg?.type === 'individual') {
               const st = students.find(s => s.id === entry.studentId);
               participantName = st ? st.name : 'Unknown';
               team = teams.find(t => t.id === st?.teamId) || team;
             } else {
-              participantName = entry.groupName;
+              const memberStudents = Array.isArray(entry.memberIds) && entry.memberIds.length > 0
+                ? entry.memberIds.map(id => students.find(s => s.id === id)).filter(Boolean)
+                : [];
+              participantName = memberStudents.length > 0
+                ? memberStudents.map(m => m.name).join(', ')
+                : (entry.groupName || team?.name || 'Group');
             }
 
-            const res = currentResults.find(r => r.entryId === entry.id || r.studentId === entry.studentId);
-            const entryMarks = marks.filter(m => m.programId === currentProgram.id && (m.entryId === entry.id || m.studentId === entry.studentId));
+            const res = entryResults.find(
+              r => r.entryId === entry.id || (entry.studentId && r.studentId === entry.studentId)
+            );
+            const entryMarks = marks.filter(
+              m =>
+                m.programId === entry.programId &&
+                (m.entryId === entry.id || (entry.studentId && m.studentId === entry.studentId))
+            );
 
             return (
               <div
@@ -265,6 +286,11 @@ export const MarksManagement = () => {
                 {/* Header: Name + House + Position */}
                 <div className="flex items-start justify-between gap-2">
                   <div>
+                    {isAllProgramsMode && entryProg && (
+                      <span className="inline-block mb-1 px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold">
+                        {entryProg.name}
+                      </span>
+                    )}
                     <h4 className="font-bold text-sm text-slate-900 dark:text-white">
                       {participantName}
                     </h4>
@@ -277,18 +303,11 @@ export const MarksManagement = () => {
                   </div>
 
                   <div className="text-right">
-                    {res?.position ? (
-                      <span className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
-                        res.rank === 1 ? 'bg-amber-100 text-amber-800 border border-amber-300' :
-                        res.rank === 2 ? 'bg-slate-200 text-slate-800' :
-                        res.rank === 3 ? 'bg-amber-50 text-amber-900 border border-amber-200' :
-                        'text-slate-600 bg-slate-100 dark:bg-slate-800'
-                      }`}>
-                        {res.position}
+                    {res?.grade && res.grade !== '-' ? (
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-50 text-[#0E7C86] dark:bg-teal-950/60 dark:text-teal-300">
+                        Grade {res.grade}
                       </span>
-                    ) : (
-                      <span className="text-[11px] text-slate-400 italic">Unranked</span>
-                    )}
+                    ) : null}
                   </div>
                 </div>
 
@@ -350,43 +369,61 @@ export const MarksManagement = () => {
             <thead className="bg-slate-50 dark:bg-slate-900/60 font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
               <tr>
                 <th className="py-3 px-4 sticky left-0 bg-slate-50 dark:bg-slate-900 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">Participant / Group</th>
+                {isAllProgramsMode && <th className="py-3 px-4">Program</th>}
                 <th className="py-3 px-4">House Team</th>
                 <th className="py-3 px-4 text-center">Marks Breakdown / Source</th>
                 <th className="py-3 px-4 text-center">Final Mark</th>
                 <th className="py-3 px-4 text-center">Marks %</th>
                 <th className="py-3 px-4 text-center">Grade</th>
-                <th className="py-3 px-4 text-center">Position</th>
                 <th className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
               {currentEntries.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="text-center py-8 text-slate-400">
+                  <td colSpan={isAllProgramsMode ? 8 : 7} className="text-center py-8 text-slate-400">
                     No participants assigned to this program yet.
                   </td>
                 </tr>
               ) : (
                 currentEntries.map(entry => {
+                  const entryProg = currentProgram || programs.find(p => p.id === entry.programId);
+                  const entryResults = isAllProgramsMode ? (programResultsMap[entry.programId] || []) : currentResults;
                   let participantName = '';
                   let team = teams.find(t => t.id === entry.teamId);
 
-                  if (currentProgram.type === 'individual') {
+                  if (entryProg?.type === 'individual') {
                     const st = students.find(s => s.id === entry.studentId);
                     participantName = st ? st.name : 'Unknown';
                     team = teams.find(t => t.id === st?.teamId) || team;
                   } else {
-                    participantName = entry.groupName;
+                    const memberStudents = Array.isArray(entry.memberIds) && entry.memberIds.length > 0
+                      ? entry.memberIds.map(id => students.find(s => s.id === id)).filter(Boolean)
+                      : [];
+                    participantName = memberStudents.length > 0
+                      ? memberStudents.map(m => m.name).join(', ')
+                      : (entry.groupName || team?.name || 'Group');
                   }
 
-                  const res = currentResults.find(r => r.entryId === entry.id || r.studentId === entry.studentId);
-                  const entryMarks = marks.filter(m => m.programId === currentProgram.id && (m.entryId === entry.id || m.studentId === entry.studentId));
+                  const res = entryResults.find(
+                    r => r.entryId === entry.id || (entry.studentId && r.studentId === entry.studentId)
+                  );
+                  const entryMarks = marks.filter(
+                    m =>
+                      m.programId === entry.programId &&
+                      (m.entryId === entry.id || (entry.studentId && m.studentId === entry.studentId))
+                  );
 
                   return (
                     <tr key={entry.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
                       <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white sticky left-0 bg-white dark:bg-[#0F1B2B] z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
                         {participantName}
                       </td>
+                      {isAllProgramsMode && (
+                        <td className="py-2.5 px-4 font-semibold text-[#0E7C86] dark:text-teal-300">
+                          {entryProg?.name || 'Program'}
+                        </td>
+                      )}
                       <td className="py-2.5 px-4">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold text-white" style={{ backgroundColor: team?.color }}>
                           {team?.name}
@@ -404,7 +441,7 @@ export const MarksManagement = () => {
                                 <span className="font-mono font-bold">{em.marks}/10</span>
                                 <span className="text-[10px] text-slate-400">({em.enteredByName || em.sourceRole})</span>
                                 <span className={`text-[9px] px-1 rounded uppercase font-bold ${
-                                  em.status === 'approved' ? 'bg-emerald-100 text-emerald-800' :
+                                  em.status === 'approved' || em.status === 'scored' ? 'bg-emerald-100 text-emerald-800' :
                                   em.status === 'submitted' ? 'bg-amber-100 text-amber-800' :
                                   'bg-blue-100 text-blue-800'
                                 }`}>
@@ -429,20 +466,6 @@ export const MarksManagement = () => {
                       {/* Grade */}
                       <td className="py-2.5 px-4 text-center font-bold">
                         {res?.grade || '-'}
-                      </td>
-
-                      {/* Position */}
-                      <td className="py-2.5 px-4 text-center font-bold">
-                        {res?.position ? (
-                          <span className={`px-2 py-0.5 rounded text-[11px] ${
-                            res.rank === 1 ? 'bg-amber-100 text-amber-800 font-black' :
-                            res.rank === 2 ? 'bg-slate-200 text-slate-800' :
-                            res.rank === 3 ? 'bg-amber-50 text-amber-900 border border-amber-300' :
-                            'text-slate-500'
-                          }`}>
-                            {res.position}
-                          </span>
-                        ) : '-'}
                       </td>
 
                       {/* Actions */}

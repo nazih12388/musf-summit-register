@@ -122,12 +122,7 @@ export const SummitHistoryScreen = ({
                         {Number(item.obtainedMark).toFixed(1)}/{item.maxMarks || 10}
                       </div>
                       <div className="text-[11px] text-slate-500">
-                        {[
-                          item.grade && item.grade !== '-' ? `Grade ${item.grade}` : null,
-                          item.position && item.position !== '-' ? item.position : null
-                        ]
-                          .filter(Boolean)
-                          .join(' • ') || 'Evaluated'}
+                        {item.grade && item.grade !== '-' ? `Grade ${item.grade}` : 'Evaluated'}
                       </div>
                     </div>
                   )}

@@ -37,6 +37,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     notices = [],
     notifications = [],
     programResultsMap = {},
+    studentAttendanceMap = {},
     studentStandings = [],
     teamStandings = [],
     certificates = [],
@@ -354,38 +355,61 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     return combined;
   }, [certificates, wingPrograms, wings, student, cl, team]);
 
-  const isProgramPastDateTime = (prog) => {
-    if (!prog) return false;
-    if (prog.status === 'completed' || prog.status === 'published') return true;
-    if (!prog.date) return false;
-    const rawDate = String(prog.date).trim();
-    const dateParts = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    let targetMs = NaN;
-    if (dateParts) {
-      const year = Number(dateParts[1]);
-      const month = Number(dateParts[2]) - 1;
-      const day = Number(dateParts[3]);
-      let hour = 23;
-      let minute = 59;
-      if (prog.time) {
-        const timeStr = String(prog.time).trim();
-        const match12 = timeStr.match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-        const match24 = timeStr.match(/(\d{1,2}):(\d{2})/);
-        if (match12) {
-          hour = Number(match12[1]) % 12;
-          if (match12[3].toUpperCase() === 'PM') hour += 12;
-          minute = Number(match12[2]);
-        } else if (match24) {
-          hour = Number(match24[1]);
-          minute = Number(match24[2]);
-        }
-      }
-      targetMs = new Date(year, month, day, hour, minute, 0, 0).getTime();
-    } else {
-      targetMs = Date.parse(rawDate);
+  const parseTimeToMinutes = (timeStr) => {
+    if (!timeStr) return null;
+    const match12 = String(timeStr).trim().match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
+    const match24 = String(timeStr).trim().match(/(\d{1,2}):(\d{2})/);
+    if (match12) {
+      let h = Number(match12[1]) % 12;
+      if (match12[3].toUpperCase() === 'PM') h += 12;
+      return h * 60 + Number(match12[2]);
     }
-    return !Number.isNaN(targetMs) && targetMs <= Date.now();
+    if (match24) {
+      return Number(match24[1]) * 60 + Number(match24[2]);
+    }
+    return null;
   };
+
+  const getProgramTimeStatus = (prog, sm) => {
+    if (!prog) return 'Upcoming';
+    if (prog.status === 'completed' || prog.status === 'published') return 'Completed';
+    const rawDate = String(prog.date || sm?.date || '').trim();
+    if (!rawDate) {
+      return sm?.status === 'active' || sm?.status === 'open' ? 'Live Now' : 'Upcoming';
+    }
+    const dateParts = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!dateParts) {
+      const parsed = Date.parse(rawDate);
+      return !Number.isNaN(parsed) && parsed <= Date.now() ? 'Completed' : 'Upcoming';
+    }
+    const year = Number(dateParts[1]);
+    const month = Number(dateParts[2]) - 1;
+    const day = Number(dateParts[3]);
+    const now = Date.now();
+
+    const timeParts = String(prog.time || '').split(/\s*[-–to]+\s*/i);
+    const startMins = parseTimeToMinutes(timeParts[0]);
+    const endMins = timeParts[1] ? parseTimeToMinutes(timeParts[1]) : null;
+
+    if (startMins != null) {
+      const startMs = new Date(year, month, day, Math.floor(startMins / 60), startMins % 60, 0, 0).getTime();
+      const effectiveEndMs =
+        endMins != null
+          ? new Date(year, month, day, Math.floor(endMins / 60), endMins % 60, 0, 0).getTime()
+          : startMs + 2 * 60 * 60 * 1000;
+      if (now >= startMs && now <= effectiveEndMs) return 'Live Now';
+      if (now > effectiveEndMs) return 'Completed';
+      return 'Upcoming';
+    }
+
+    const dayStartMs = new Date(year, month, day, 0, 0, 0, 0).getTime();
+    const dayEndMs = new Date(year, month, day, 23, 59, 59, 999).getTime();
+    if (now >= dayStartMs && now <= dayEndMs) return 'Live Now';
+    if (now > dayEndMs) return 'Completed';
+    return 'Upcoming';
+  };
+
+  const isProgramPastDateTime = (prog, sm) => getProgramTimeStatus(prog, sm) === 'Completed';
 
   const myAllSummitPrograms = useMemo(() => {
     const list = [];
@@ -419,6 +443,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           (myEntry.isAbsent || res?.isAbsent ? 'Absent' : null);
         const normalizedAtt = rawAtt ? String(rawAtt).trim().toLowerCase() : '';
 
+        const timeStatus = getProgramTimeStatus(prog, sm);
         let completionStatus = null;
         if (normalizedAtt === 'absent') {
           completionStatus = 'Absent';
@@ -430,7 +455,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           normalizedAtt === 'excused'
         ) {
           completionStatus = 'Attended';
-        } else if (isProgramPastDateTime(prog)) {
+        } else if (timeStatus === 'Completed') {
           completionStatus = isPublished && res && !res.isAbsent ? 'Attended' : 'Time Completed';
         }
 
@@ -439,13 +464,24 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         const divisionLabel = prog.sectionId
           ? getSectionDisplayName(prog.sectionId, sections)
           : prog.division || 'All';
+        const cleanTime = prog.time && !/^nill$/i.test(String(prog.time).trim()) ? String(prog.time).trim() : '';
+        const rawStage = prog.stage || prog.venue || '';
+        const cleanStage = rawStage && !/^nill$/i.test(String(rawStage).trim()) ? String(rawStage).trim() : '';
+        const timeVenue = [cleanTime, cleanStage].filter(Boolean).join(' • ') || 'Schedule TBD';
+        const teamMembers = Array.isArray(myEntry.memberIds) && myEntry.memberIds.length > 0
+          ? myEntry.memberIds.map((id) => (students || []).find((s) => s.id === id)?.name).filter(Boolean)
+          : [];
 
         list.push({
           program: prog,
+          programName: prog.name || prog.title || 'Summit Competition',
           entry: myEntry,
           summitId: prog.summitId || sm?.id || 'default',
           summitName: sm?.name || 'Summit',
+          summitDate: prog.date || sm?.date || '',
+          timeVenue,
           teamName: progTeam?.name || team?.name || '',
+          teamMembers,
           division: divisionLabel,
           format: prog.isGroup || prog.type === 'group' ? 'Group' : 'Individual',
           fieldName: fld?.name || prog.category || 'General',
@@ -455,12 +491,87 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           grade: isPublished ? res?.grade : '-',
           position: isPublished ? res?.position : '-',
           completionStatus,
+          timeStatus,
           isCompletedOrPast
         });
       }
     });
     return list;
-  }, [programs, entries, attendance, programResultsMap, student, fieldsMap, summitsMap, teamsMap, team, sections]);
+  }, [programs, entries, attendance, programResultsMap, student, students, fieldsMap, summitsMap, teamsMap, team, sections]);
+
+  const studentAttendanceSummary = useMemo(() => {
+    if (!student) {
+      return {
+        percentage: 0,
+        present: 0,
+        total: 0,
+        summitPresent: 0,
+        summitTotal: 3,
+        summitPercentage: 0,
+        firstAttendanceTaken: false,
+        sessionStatusMap: {},
+        logs: []
+      };
+    }
+    const stat = studentAttendanceMap[student.id];
+    const studentAtt = (attendance || []).filter((a) => a.studentId === student.id);
+    const logs = studentAtt
+      .map((a) => {
+        const sm = summitsMap[a.summitId];
+        const prog = programs.find((p) => p.id === a.programId);
+        return {
+          id: a.id,
+          summitId: a.summitId,
+          session: a.session || '',
+          date: a.date || prog?.date || sm?.date || '',
+          title: prog?.name || (a.session ? `${sm?.name || 'Summit'} • ${a.session}` : sm?.name) || 'Summit Session',
+          status: a.status || 'Present'
+        };
+      })
+      .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+
+    const activeSummit =
+      (summits || []).find((s) => s.status === 'active' || s.status === 'open' || s.status === 'published') ||
+      summits[0] ||
+      null;
+    const activeSummitAtt = activeSummit
+      ? studentAtt.filter((a) => !a.summitId || a.summitId === activeSummit.id)
+      : studentAtt;
+
+    const sessionKeys = ['START', 'MID', 'END'];
+    const sessionStatusMap = {};
+    sessionKeys.forEach((key) => {
+      const rec = activeSummitAtt.find((a) => String(a.session || '').toUpperCase() === key);
+      if (rec) sessionStatusMap[key] = rec.status || 'Present';
+    });
+
+    const isPresentLike = (st) => {
+      const s = String(st || '').toLowerCase();
+      return s === 'present' || s === 'late' || s === 'excused' || s === 'attended';
+    };
+
+    const sessionMarkedPresent = sessionKeys.filter((k) => isPresentLike(sessionStatusMap[k])).length;
+    const fallbackPresent = activeSummitAtt.filter((a) => isPresentLike(a.status)).length;
+    const summitPresent = sessionMarkedPresent > 0 ? sessionMarkedPresent : fallbackPresent;
+    const summitTotal = Math.max(3, activeSummitAtt.length);
+    const summitPercentage = summitTotal > 0 ? Math.round((summitPresent / summitTotal) * 100) : 0;
+
+    const total = stat?.totalSessions ?? logs.length;
+    const present = stat?.presentSessions ?? logs.filter((l) => isPresentLike(l.status)).length;
+    const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
+    return {
+      percentage,
+      present,
+      total,
+      summitPresent,
+      summitTotal,
+      summitPercentage,
+      firstAttendanceTaken: summitPresent >= 1 || present >= 1,
+      sessionStatusMap,
+      activeSummitName: activeSummit?.name || 'Active Summit',
+      logs
+    };
+  }, [student, studentAttendanceMap, attendance, summitsMap, programs, summits]);
 
   const myProgramsList = useMemo(
     () => myAllSummitPrograms.filter((item) => !item.isCompletedOrPast),
@@ -544,6 +655,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             myRegisteredWingPrograms={myRegisteredWingPrograms}
             myProgramsList={myProgramsList}
             mySummitHistory={mySummitHistory}
+            studentAttendanceSummary={studentAttendanceSummary}
             activeSegment={programSegment}
             onSegmentChange={setProgramSegment}
             onBack={() => handleNavigate('home')}
@@ -581,6 +693,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             myUnionWins={myUnionWins}
             myCertificates={myCertificates}
             summitHistoryCount={mySummitHistory.length}
+            studentAttendanceSummary={studentAttendanceSummary}
             isDark={isDark}
             setIsDark={setIsDark}
             onOpenActivityReport={() => handleNavigate('activity_report')}

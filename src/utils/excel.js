@@ -114,8 +114,7 @@ export function exportMonthlyReportExcel(reportRows, monthName, meta = {}) {
     "Class": row.className,
     "Team": row.teamName,
     "Final Mark (out of 10)": row.obtainedMark != null ? Number(row.obtainedMark).toFixed(2) : "-",
-    "Grade": row.grade || "-",
-    "Position": row.position || "-"
+    "Grade": row.grade || "-"
   }));
 
   const ws = XLSX.utils.json_to_sheet([...headerInfo, ...data]);
