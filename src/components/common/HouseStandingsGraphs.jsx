@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Trophy, TrendingUp, Users, Award, Calendar, Clock } from 'lucide-react';
+import { Trophy, TrendingUp, Users, Calendar, Clock } from 'lucide-react';
 
 const DEFAULT_TEAM_COLORS = ['#0E7C86', '#2563EB', '#D97706', '#7C3AED'];
 
@@ -59,10 +59,13 @@ export const HouseStandingsGraphs = ({
     );
     const publishedProgs = allowUnpublishedPreview
       ? summitProgs
-      : summitProgs.filter((p) => p.status === 'published');
+      : summitProgs.filter((p) => {
+          const sm = visibleSummits.find((s) => s.id === p.summitId);
+          return p.status === 'published' || sm?.status === 'published';
+        });
 
-    const hasPublishedResults = publishedProgs.some(
-      (p) => (programResultsMap[p.id] || []).length > 0
+    const hasPublishedResults = publishedProgs.some((p) =>
+      (programResultsMap[p.id] || []).some((r) => r.finalMark != null || r.score != null)
     );
 
     const isPresentLike = (st) => {
@@ -88,7 +91,9 @@ export const HouseStandingsGraphs = ({
       );
 
       publishedProgs.forEach((prog) => {
-        const resList = (programResultsMap[prog.id] || []).filter((r) => r.teamId === tm.id);
+        const resList = (programResultsMap[prog.id] || []).filter(
+          (r) => r.teamId === tm.id && (r.finalMark != null || r.score != null)
+        );
         const skillName = fieldsMap[prog.fieldId]?.name || prog.category || 'General';
         resList.forEach((r) => {
           scoredProgIds.add(prog.id);
@@ -246,8 +251,8 @@ export const HouseStandingsGraphs = ({
         )}
       </div>
 
-      {/* 2x2 Bento Comparison Graphs */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* 3-Column Bento Comparison Graphs */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* 1. Total House Points & Point Gap Graph */}
         <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-3.5 shadow-xs">
           <div className="flex items-center justify-between gap-2">
@@ -395,78 +400,6 @@ export const HouseStandingsGraphs = ({
                 </div>
               </div>
             ))}
-          </div>
-        </div>
-
-        {/* 4. Grade & Skill Category Breakdown */}
-        <div className="p-4 sm:p-5 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-3.5 shadow-xs">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
-              <Award className="w-4 h-4" />
-            </div>
-            <div>
-              <h4 className="text-xs font-extrabold text-[#0F2A4A] dark:text-white">
-                Grade &amp; Skill Category Breakdown
-              </h4>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                A / B / C grade distribution &amp; category points
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-3">
-            {analytics.rankedRows.map((row) => {
-              const tot = Math.max(1, row.totalGrades);
-              const aPct = Math.round((row.gradeCounts.A / tot) * 100);
-              const bPct = Math.round((row.gradeCounts.B / tot) * 100);
-              const cPct = Math.round((row.gradeCounts.C / tot) * 100);
-              const skillEntries = Object.entries(row.skillPoints);
-
-              return (
-                <div key={row.id} className="space-y-1.5 pb-2 border-b last:border-b-0 border-slate-100 dark:border-white/[0.06]">
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-[#0F2A4A] dark:text-white">{row.name}</span>
-                    <div className="flex items-center gap-1.5 text-[10px] font-bold">
-                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 dark:text-emerald-300">
-                        A: {row.gradeCounts.A}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300">
-                        B: {row.gradeCounts.B}
-                      </span>
-                      <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300">
-                        C: {row.gradeCounts.C}
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Stacked Grade Bar */}
-                  <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-white/[0.08] overflow-hidden flex">
-                    {row.gradeCounts.A > 0 && (
-                      <div className="h-full bg-emerald-500" style={{ width: `${aPct}%` }} />
-                    )}
-                    {row.gradeCounts.B > 0 && (
-                      <div className="h-full bg-blue-500" style={{ width: `${bPct}%` }} />
-                    )}
-                    {row.gradeCounts.C > 0 && (
-                      <div className="h-full bg-amber-500" style={{ width: `${cPct}%` }} />
-                    )}
-                  </div>
-
-                  {skillEntries.length > 0 && (
-                    <div className="flex flex-wrap gap-1 pt-0.5">
-                      {skillEntries.map(([sk, pts]) => (
-                        <span
-                          key={sk}
-                          className="px-2 py-0.5 rounded-md bg-slate-100 dark:bg-white/[0.06] text-[10px] font-semibold text-slate-600 dark:text-slate-300"
-                        >
-                          {sk}: {Number(pts).toFixed(1)}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
           </div>
         </div>
       </div>

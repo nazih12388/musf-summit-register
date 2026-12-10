@@ -952,7 +952,11 @@ export const AppProvider = ({ children }) => {
 
         const evaluatedList = progEntries.map(entry => {
           const student = entry.studentId ? students.find(s => s.id === entry.studentId) : null;
-          const team = teams.find(t => t.id === entry.teamId);
+          const firstMember = (!student && Array.isArray(entry.memberIds) && entry.memberIds[0])
+            ? students.find(s => s.id === entry.memberIds[0])
+            : null;
+          const resolvedTeamId = entry.teamId || student?.teamId || firstMember?.teamId || '';
+          const team = teams.find(t => t.id === resolvedTeamId);
 
           let participantName = '';
           if (entry.groupName) {
@@ -976,24 +980,26 @@ export const AppProvider = ({ children }) => {
             if (program.allowLeaderMarkEntry) {
               const leaderMark = entryMarks.find(m => m.sourceRole === 'leader');
               if (leaderMark) {
-                finalMark = leaderMark.marks;
+                finalMark = Number(leaderMark.marks ?? leaderMark.score ?? 0);
                 judgeBreakdown.push({
                   judgeId: leaderMark.enteredBy,
                   judgeName: leaderMark.enteredByName || 'Leader',
-                  mark: leaderMark.marks
+                  mark: finalMark
                 });
               } else {
-                finalMark = entryMarks[0].marks;
+                finalMark = Number(entryMarks[0].marks ?? entryMarks[0].score ?? 0);
               }
             } else {
-              const sum = entryMarks.reduce((acc, curr) => acc + curr.marks, 0);
+              const sum = entryMarks.reduce((acc, curr) => acc + Number(curr.marks ?? curr.score ?? 0), 0);
               finalMark = sum / entryMarks.length;
               judgeBreakdown = entryMarks.map(m => ({
                 judgeId: m.enteredBy,
                 judgeName: m.enteredByName || 'Judge',
-                mark: m.marks
+                mark: Number(m.marks ?? m.score ?? 0)
               }));
             }
+          } else if (entry.score != null && entry.score !== '') {
+            finalMark = Number(entry.score);
           }
 
           const maxMarks = program.maxMarks || 10;
@@ -1004,7 +1010,7 @@ export const AppProvider = ({ children }) => {
             entryId: entry.id,
             studentId: entry.studentId,
             memberIds: entry.memberIds || [],
-            teamId: entry.teamId,
+            teamId: resolvedTeamId,
             teamName: team?.name || '-',
             teamColor: team?.color || '#0E7C86',
             participantName,
@@ -1236,21 +1242,36 @@ export const AppProvider = ({ children }) => {
         let secondPlaces = 0;
         let thirdPlaces = 0;
 
-        // Group marks counted once per entry
+        // Group marks counted once per entry (only published programs/summits)
         Object.entries(programResultsMap).forEach(([progId, results]) => {
           const prog = programs.find(p => p.id === progId);
-          if (prog && prog.status === 'published') {
+          const progSummit = summits.find(s => s.id === prog?.summitId);
+          const isProgPublished = prog && (prog.status === 'published' || progSummit?.status === 'published');
+          if (isProgPublished) {
             results.forEach(res => {
-              if (res.teamId === team.id) {
-                totalPoints += res.finalMark;
-                totalMaxPoints += res.maxMarks;
-                if (prog.sectionId === 'thamheediyya') {
-                  thamheediyyaPoints += res.finalMark;
-                } else if (prog.sectionId === 'aliya') {
-                  aliyaPoints += res.finalMark;
+              if (res.teamId === team.id && res.finalMark != null) {
+                const pts = Number(res.finalMark) || 0;
+                const maxM = Number(res.maxMarks) || 10;
+                totalPoints += pts;
+                totalMaxPoints += maxM;
+
+                const normSec = String(prog.sectionId || '').toLowerCase();
+                const refStu = res.studentId
+                  ? students.find(s => s.id === res.studentId)
+                  : (Array.isArray(res.memberIds) && res.memberIds[0] ? students.find(s => s.id === res.memberIds[0]) : null);
+                const effSec = normSec.includes('thamheed')
+                  ? 'thamheediyya'
+                  : normSec.includes('aliya')
+                    ? 'aliya'
+                    : (refStu ? getEffectiveStudentSectionId(refStu, classesMap) : 'both');
+
+                if (effSec === 'thamheediyya') {
+                  thamheediyyaPoints += pts;
+                } else if (effSec === 'aliya') {
+                  aliyaPoints += pts;
                 } else {
-                  thamheediyyaPoints += (res.finalMark / 2);
-                  aliyaPoints += (res.finalMark / 2);
+                  thamheediyyaPoints += (pts / 2);
+                  aliyaPoints += (pts / 2);
                 }
 
                 if (res.rank === 1) firstPlaces++;
