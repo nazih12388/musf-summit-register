@@ -11,12 +11,14 @@ import {
   EmptyState
 } from '@/components/ui';
 import { useLanguage } from '../../../context/LanguageContext';
+import { SummitHistoryScreen } from './SummitHistoryScreen';
 
 export const FineArtsSummitScreen = ({
   summits = [],
   team,
   teamStandings = [],
   myProgramsList = [],
+  mySummitHistory = [],
   embedded = false,
   onBack
 }) => {
@@ -62,11 +64,18 @@ export const FineArtsSummitScreen = ({
         onChange={setActiveTab}
         options={[
           { id: 'standing', label: tr('House standings', 'ഹൗസ് പോയിന്റുകൾ'), count: teamStandings.length },
-          { id: 'events', label: tr('My events', 'എന്റെ മത്സരങ്ങൾ'), count: myProgramsList.length }
+          { id: 'events', label: tr('My events', 'എന്റെ മത്സരങ്ങൾ'), count: myProgramsList.length },
+          { id: 'history', label: tr('Summit History', 'സമ്മിറ്റ് ചരിത്രം'), count: mySummitHistory.length }
         ]}
       />
 
-      {activeTab === 'standing' ? (
+      {activeTab === 'history' ? (
+        <SummitHistoryScreen
+          embedded
+          historyItems={mySummitHistory}
+          summits={summits}
+        />
+      ) : activeTab === 'standing' ? (
         <div className="space-y-2.5">
           <SectionHeader
             title={tr('Championship leaderboard', 'പോയിന്റ് നില')}

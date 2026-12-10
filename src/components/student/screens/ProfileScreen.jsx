@@ -8,7 +8,8 @@ import {
   FileText,
   Medal,
   ArrowRightLeft,
-  Wallet
+  Wallet,
+  History
 } from 'lucide-react';
 import {
   Hero,
@@ -35,9 +36,11 @@ export const ProfileScreen = ({
   myProgramsList = [],
   myUnionWins = [],
   myCertificates = [],
+  summitHistoryCount = 0,
   isDark,
   setIsDark,
   onOpenActivityReport,
+  onOpenSummitHistory,
   onOpenWallet,
   pendingFeeAmount = 0,
   onBack
@@ -178,6 +181,17 @@ export const ProfileScreen = ({
                 onClick={onOpenWallet}
               />
             )}
+            <ListRow
+              icon={History}
+              iconTone="teal"
+              title={tr('Summit History', 'സമ്മിറ്റ് ചരിത്രം')}
+              subtitle={tr(
+                'View all past & attended summit programs across summits',
+                'മുൻ സമ്മിറ്റ് പരിപാടികളും ഫലങ്ങളും കാണുക'
+              )}
+              trailingText={summitHistoryCount > 0 ? `${summitHistoryCount}` : undefined}
+              onClick={onOpenSummitHistory}
+            />
             <ListRow
               icon={FileText}
               iconTone="teal"

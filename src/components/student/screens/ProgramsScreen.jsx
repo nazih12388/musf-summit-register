@@ -33,6 +33,7 @@ export const ProgramsScreen = ({
   studentStandings = [],
   myRegisteredWingPrograms = [],
   myProgramsList = [],
+  mySummitHistory = [],
   activeSegment,
   onSegmentChange,
   initialSegment = 'upcoming',
@@ -345,6 +346,7 @@ export const ProgramsScreen = ({
             teamStandings={teamStandings}
             studentStandings={studentStandings}
             myProgramsList={myProgramsList}
+            mySummitHistory={mySummitHistory}
             onNavigate={onNavigate}
           />
         )}

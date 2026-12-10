@@ -730,6 +730,32 @@ export const AppProvider = ({ children }) => {
   // Lookup Maps
   const classesMap = useMemo(() => Object.fromEntries(effectiveClasses.map(c => [c.id, c])), [effectiveClasses]);
   const sectionsMap = useMemo(() => Object.fromEntries(effectiveSections.map(s => [s.id, s])), [effectiveSections]);
+
+  // Automatic one-time startup migration: normalize stale student sectionId/section in Firestore
+  // so Class 1-2 -> 'thamheediyya' and Class 3-5 -> 'aliya' (unless overridden in classes).
+  const hasNormalizedSectionsRef = useRef(false);
+  useEffect(() => {
+    if (hasNormalizedSectionsRef.current) return;
+    if (!students || students.length === 0 || !effectiveClasses || effectiveClasses.length === 0) return;
+
+    const toFix = [];
+    students.forEach((s) => {
+      if (!s?.id) return;
+      const expectedSecId = getEffectiveStudentSectionId(s, classesMap);
+      if (s.sectionId !== expectedSecId) {
+        toFix.push({ ...s, sectionId: expectedSecId });
+      }
+    });
+
+    hasNormalizedSectionsRef.current = true;
+    if (toFix.length > 0) {
+      const fixMap = new Map(toFix.map((u) => [u.id, u]));
+      setStudents((prev) => prev.map((s) => fixMap.get(s.id) || s));
+      batchSaveDocs(COLLECTIONS.STUDENTS, toFix, 100).catch((err) => {
+        console.warn('[AppContext] Student section normalization batch warning:', err);
+      });
+    }
+  }, [students, effectiveClasses, classesMap]);
   const fieldsMap = useMemo(() => Object.fromEntries(fields.map(f => [f.id, f])), [fields]);
   const teamsMap = useMemo(() => Object.fromEntries(teams.map(t => [t.id, t])), [teams]);
   const summitsMap = useMemo(() => Object.fromEntries(summits.map(s => [s.id, s])), [summits]);

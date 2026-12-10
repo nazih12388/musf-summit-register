@@ -1,0 +1,186 @@
+import React, { useState, useMemo } from 'react';
+import { History, BookOpen, Calendar, MapPin, Award, CheckCircle2, Clock } from 'lucide-react';
+import {
+  Hero,
+  Card,
+  ListRow,
+  Tag,
+  SectionHeader,
+  EmptyState
+} from '@/components/ui';
+import { useLanguage } from '../../../context/LanguageContext';
+
+export const SummitHistoryScreen = ({
+  historyItems = [],
+  summits = [],
+  embedded = false,
+  onBack
+}) => {
+  const { tr } = useLanguage();
+  const [selectedSummitId, setSelectedSummitId] = useState('all');
+
+  const summitOptions = useMemo(() => {
+    const map = new Map();
+    (summits || []).forEach((s) => {
+      if (s?.id) map.set(s.id, s.name || s.id);
+    });
+    (historyItems || []).forEach((item) => {
+      const sid = item.summitId || item.program?.summitId;
+      if (sid && !map.has(sid)) {
+        map.set(sid, item.summitName || 'Summit');
+      }
+    });
+    return Array.from(map.entries()).map(([id, name]) => ({ id, name }));
+  }, [summits, historyItems]);
+
+  const filteredItems = useMemo(() => {
+    if (selectedSummitId === 'all') return historyItems;
+    return (historyItems || []).filter(
+      (item) => (item.summitId || item.program?.summitId) === selectedSummitId
+    );
+  }, [historyItems, selectedSummitId]);
+
+  const content = (
+    <div className="space-y-4">
+      {summitOptions.length > 0 && (
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <button
+            type="button"
+            onClick={() => setSelectedSummitId('all')}
+            className={`min-h-[36px] px-3.5 py-1.5 rounded-[10px] text-xs font-semibold whitespace-nowrap cursor-pointer ${
+              selectedSummitId === 'all'
+                ? 'bg-[#0E7C86] text-white'
+                : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+            }`}
+          >
+            {tr('All Summits', 'എല്ലാ സമ്മിറ്റുകളും')} ({historyItems.length})
+          </button>
+          {summitOptions.map((s) => {
+            const count = (historyItems || []).filter(
+              (item) => (item.summitId || item.program?.summitId) === s.id
+            ).length;
+            return (
+              <button
+                key={s.id}
+                type="button"
+                onClick={() => setSelectedSummitId(s.id)}
+                className={`min-h-[36px] px-3.5 py-1.5 rounded-[10px] text-xs font-semibold whitespace-nowrap cursor-pointer ${
+                  selectedSummitId === s.id
+                    ? 'bg-[#0E7C86] text-white'
+                    : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
+                }`}
+              >
+                {s.name} ({count})
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      <SectionHeader
+        title={tr('Completed & past summit programs', 'പൂർത്തിയാക്കിയ സമ്മിറ്റ് മത്സരങ്ങൾ')}
+        count={filteredItems.length}
+      />
+
+      {filteredItems.length === 0 ? (
+        <EmptyState
+          icon={History}
+          title={tr('No past or attended summit programs yet', 'പൂർത്തിയാക്കിയ സമ്മിറ്റ് പരിപാടികൾ ഇല്ല')}
+          description={tr(
+            'Programs move here automatically once attendance is marked or their scheduled time passes.',
+            'ഹാജർ രേഖപ്പെടുത്തുകയോ സമയം കഴിയുകയോ ചെയ്യുമ്പോൾ പരിപാടികൾ ഇവിടെ കാണാം.'
+          )}
+        />
+      ) : (
+        <div className="space-y-3">
+          {filteredItems.map((item, idx) => {
+            const prog = item.program || {};
+            const statusVariant =
+              item.completionStatus === 'Attended'
+                ? 'success'
+                : item.completionStatus === 'Absent'
+                  ? 'danger'
+                  : 'neutral';
+
+            return (
+              <Card key={`${prog.id || idx}_${item.summitId || idx}`} className="space-y-2.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                      <Tag variant="teal">{item.summitName || 'Summit'}</Tag>
+                      {item.teamName && <Tag variant="neutral">{item.teamName}</Tag>}
+                      <Tag variant={statusVariant}>{item.completionStatus || 'Time Completed'}</Tag>
+                    </div>
+                    <h4 className="font-bold text-sm text-[#0F2A4A] dark:text-white truncate">
+                      {prog.name || prog.title || 'Summit Program'}
+                    </h4>
+                  </div>
+
+                  {item.isPublished && item.obtainedMark != null && (
+                    <div className="text-right shrink-0">
+                      <div className="text-sm font-extrabold text-[#0E7C86] tabular-nums">
+                        {Number(item.obtainedMark).toFixed(1)}/{item.maxMarks || 10}
+                      </div>
+                      <div className="text-[11px] text-slate-500">
+                        {[
+                          item.grade && item.grade !== '-' ? `Grade ${item.grade}` : null,
+                          item.position && item.position !== '-' ? item.position : null
+                        ]
+                          .filter(Boolean)
+                          .join(' • ') || 'Evaluated'}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300">
+                  <span>
+                    <strong>Division:</strong> {item.division || 'All'}
+                  </span>
+                  <span>
+                    <strong>Format:</strong> {item.format || 'Individual'}
+                  </span>
+                  {item.fieldName && (
+                    <span>
+                      <strong>Skill:</strong> {item.fieldName}
+                    </span>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
+                  <span className="inline-flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-[#0E7C86]" />
+                    {[prog.date, prog.time].filter(Boolean).join(' • ') || 'Scheduled'}
+                  </span>
+                  {(prog.stage || prog.venue) && (
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
+                      {prog.stage || prog.venue}
+                    </span>
+                  )}
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+
+  if (embedded) return content;
+
+  return (
+    <div className="space-y-6 pb-8 select-none">
+      <Hero
+        variant="inner"
+        hasOverlap={false}
+        title={tr('Summit History', 'സമ്മിറ്റ് ചരിത്രം')}
+        subtitle={tr('Past & attended competitions across all summits', 'മുൻ സമ്മിറ്റുകളിലെ പങ്കാളിത്തവും ഫലങ്ങളും')}
+        onBack={onBack}
+      />
+      <div className="px-4 sm:px-6">{content}</div>
+    </div>
+  );
+};
+
+export default SummitHistoryScreen;

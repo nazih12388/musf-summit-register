@@ -18,7 +18,8 @@ import { useLanguage } from '../../context/LanguageContext';
 import {
   getDefaultSectionForClass,
   resolveClassSectionId,
-  getSectionDisplayName
+  getSectionDisplayName,
+  getEffectiveStudentSectionId
 } from '../../utils/classSection';
 
 export const AdminPeopleScreen = ({
@@ -407,7 +408,7 @@ export const AdminPeopleScreen = ({
       label: 'Section',
       sortable: true,
       render: (s) => {
-        const secId = s.sectionId || resolveClassSectionId(classesMap[s.classId], 'thamheediyya');
+        const secId = getEffectiveStudentSectionId(s, classesMap);
         return (
           <Tag variant={secId === 'aliya' ? 'teal' : 'neutral'}>
             {getSectionDisplayName(secId, sections)}
@@ -682,7 +683,7 @@ export const AdminPeopleScreen = ({
             <DataTable
               rows={students.filter((s) => {
                 if (sectionFilter === 'all') return true;
-                const sSec = s.sectionId || resolveClassSectionId(classesMap[s.classId], 'thamheediyya');
+                const sSec = getEffectiveStudentSectionId(s, classesMap);
                 return sSec === sectionFilter;
               })}
               columns={studentColumns}
@@ -696,7 +697,7 @@ export const AdminPeopleScreen = ({
               ]}
               filterFn={(row, fId) => fId === 'all' || row.classId === fId}
               renderMobileRow={(s, idx) => {
-                const secId = s.sectionId || resolveClassSectionId(classesMap[s.classId], 'thamheediyya');
+                const secId = getEffectiveStudentSectionId(s, classesMap);
                 return (
                   <ListRow
                     key={s.id || idx}
