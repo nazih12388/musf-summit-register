@@ -16,13 +16,15 @@ import {
   Printer
 } from 'lucide-react';
 import { printLeaderCredentials } from '../../utils/programListPrint';
+import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
 
 export const LeaderManagement = () => {
-  const { teams = [], students = [], classes = [], appointTeamLeader, swapTeamLeaders } = useApp();
+  const { teams = [], students = [], classes = [], sections = [], appointTeamLeader, swapTeamLeaders } = useApp();
   const { currentUser } = useAuth();
 
   const [appointModalData, setAppointModalData] = useState(null); // { team, role: 'leader1' | 'leader2' }
   const [selectedStudentId, setSelectedStudentId] = useState('');
+  const [studentSectionFilter, setStudentSectionFilter] = useState('all');
   const [leaderUsername, setLeaderUsername] = useState('');
   const [leaderPassword, setLeaderPassword] = useState('leader123');
   const [sectionRestriction, setSectionRestriction] = useState('all');
@@ -37,6 +39,7 @@ export const LeaderManagement = () => {
 
     setAppointModalData({ team, role });
     setSelectedStudentId(existingLeader?.id || '');
+    setStudentSectionFilter('all');
     setLeaderUsername(existingLeader?.leaderUsername || (role === 'leader2' ? `leader_${team.id}b` : `leader_${team.id}`));
     setLeaderPassword('leader123');
     setSectionRestriction(existingLeader?.leaderSectionRestriction || 'all');
@@ -258,6 +261,22 @@ export const LeaderManagement = () => {
 
             <div>
               <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                Filter Students by Section:
+              </label>
+              <select
+                value={studentSectionFilter}
+                onChange={(e) => {
+                  setStudentSectionFilter(e.target.value);
+                  setSelectedStudentId('');
+                }}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold mb-3"
+              >
+                <option value="all">All Sections (Thamheediyya &amp; Aliya)</option>
+                <option value="thamheediyya">Thamheediyya (Class 1 &amp; 2)</option>
+                <option value="aliya">Aliya (Class 3, 4 &amp; 5)</option>
+              </select>
+
+              <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
                 Select Student from {appointModalData.team.name}:
               </label>
               <select
@@ -268,13 +287,18 @@ export const LeaderManagement = () => {
               >
                 <option value="">-- Choose Member --</option>
                 {students
-                  .filter(s => s.teamId === appointModalData.team.id)
+                  .filter(s => {
+                    if (s.teamId !== appointModalData.team.id) return false;
+                    if (studentSectionFilter === 'all') return true;
+                    return getEffectiveStudentSectionId(s, classesMap) === studentSectionFilter;
+                  })
                   .map(s => {
                     const sClass = classesMap[s.classId];
+                    const sSec = getSectionDisplayName(getEffectiveStudentSectionId(s, classesMap), sections);
                     const isAlreadyOtherLeader = s.isLeader && s.leaderRole && s.leaderRole !== appointModalData.role;
                     return (
                       <option key={s.id} value={s.id} disabled={isAlreadyOtherLeader}>
-                        {s.name} ({s.chestNo} • {sClass?.name || 'Class'}) {isAlreadyOtherLeader ? `[Already ${s.leaderRole === 'leader1' ? 'Leader 1' : 'Leader 2'}]` : ''}
+                        {s.name} ({s.cicNo || s.chestNo || 'ID'} • {sClass?.name || 'Class'} • {sSec}) {isAlreadyOtherLeader ? `[Already ${s.leaderRole === 'leader1' ? 'Leader 1' : 'Leader 2'}]` : ''}
                       </option>
                     );
                   })}
