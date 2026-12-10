@@ -437,7 +437,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         const isCompletedOrPast = Boolean(completionStatus);
         const progTeam = teamsMap[myEntry.teamId || student?.teamId] || team;
         const divisionLabel = prog.sectionId
-          ? getSectionDisplayName(prog.sectionId, sectionsMap)
+          ? getSectionDisplayName(prog.sectionId, sections)
           : prog.division || 'All';
 
         list.push({
@@ -460,7 +460,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       }
     });
     return list;
-  }, [programs, entries, attendance, programResultsMap, student, fieldsMap, summitsMap, teamsMap, team, sectionsMap]);
+  }, [programs, entries, attendance, programResultsMap, student, fieldsMap, summitsMap, teamsMap, team, sections]);
 
   const myProgramsList = useMemo(
     () => myAllSummitPrograms.filter((item) => !item.isCompletedOrPast),
