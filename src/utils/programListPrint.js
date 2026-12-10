@@ -562,3 +562,161 @@ export function printFineArtsProgramList({
     orientation: 'portrait'
   });
 }
+
+export function printLeaderCredentials({ teams = [], students = [] }) {
+  const printedDate = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+
+  const rows = [];
+  (teams || []).forEach((team) => {
+    const l1 =
+      (students || []).find((s) => s.teamId === team.id && s.isLeader && s.leaderRole === 'leader1') ||
+      (students || []).find((s) => s.id === (team.leader1Id || team.leaderId));
+    const l2 =
+      (students || []).find((s) => s.teamId === team.id && s.isLeader && s.leaderRole === 'leader2') ||
+      (students || []).find((s) => s.id === team.leader2Id);
+
+    [
+      { role: 'Leader 1', st: l1 },
+      { role: 'Leader 2', st: l2 }
+    ].forEach(({ role, st }) => {
+      if (!st) return;
+      rows.push({
+        teamName: team.name || 'Team',
+        role,
+        name: st.name || 'Leader',
+        cicNo: st.cicNo || '—',
+        username: st.leaderUsername || '—',
+        password: st.leaderPassword || 'leader123'
+      });
+    });
+  });
+
+  const rowsHtml = rows
+    .map(
+      (r, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td><strong>${esc(r.teamName)}</strong></td>
+        <td>${esc(r.role)}</td>
+        <td>${esc(r.name)}<br/><span style="color:#64748b;font-size:8.5pt;">CIC: ${esc(r.cicNo)}</span></td>
+        <td style="font-family:monospace;font-weight:700;">${esc(r.username)}</td>
+        <td style="font-family:monospace;font-weight:700;">${esc(r.password)}</td>
+      </tr>
+    `
+    )
+    .join('');
+
+  const contentHtml = `
+    <div class="pl-header">
+      <div>
+        <h1 class="pl-title">MUSF Union &bull; Fine Arts Register</h1>
+        <p class="pl-sub">Assigned Team Leaders — Login Credentials</p>
+      </div>
+      <div class="pl-meta">
+        <div><strong>Date:</strong> ${esc(printedDate)}</div>
+        <div><strong>Total Leaders:</strong> ${rows.length}</div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px;text-align:center;">#</th>
+          <th>Team</th>
+          <th>Role</th>
+          <th>Leader Name</th>
+          <th>Username</th>
+          <th>Password</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml || '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px;">No assigned team leaders found.</td></tr>'}
+      </tbody>
+    </table>
+  `;
+
+  return printHtmlDocument({
+    title: 'MUSF Team Leaders Credentials',
+    contentHtml,
+    styles: COMMON_PRINT_STYLES,
+    orientation: 'portrait'
+  });
+}
+
+export function printJudgeCredentials({ judges = [], programs = [] }) {
+  const printedDate = new Date().toLocaleDateString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric'
+  });
+
+  const rowsHtml = (judges || [])
+    .map((j, idx) => {
+      const assignedIds = Array.from(
+        new Set([
+          ...(Array.isArray(j.assignedPrograms) ? j.assignedPrograms : []),
+          ...(programs || [])
+            .filter(
+              (p) =>
+                p.assignedJudges?.includes(j.id) ||
+                p.assignedJudgeIds?.includes(j.id) ||
+                p.judgeId === j.id
+            )
+            .map((p) => p.id)
+        ])
+      );
+      const assignedNames = (programs || [])
+        .filter((p) => assignedIds.includes(p.id))
+        .map((p) => p.name);
+
+      return `
+        <tr>
+          <td style="text-align:center;">${idx + 1}</td>
+          <td><strong>${esc(j.name || 'Judge')}</strong></td>
+          <td style="font-family:monospace;font-weight:700;">${esc(j.username || '—')}</td>
+          <td style="font-family:monospace;font-weight:700;">${esc(j.password || 'judge123')}</td>
+          <td>${assignedNames.length > 0 ? assignedNames.map(esc).join(', ') : '<span style="color:#64748b;">No events assigned</span>'}</td>
+        </tr>
+      `;
+    })
+    .join('');
+
+  const contentHtml = `
+    <div class="pl-header">
+      <div>
+        <h1 class="pl-title">MUSF Union &bull; Fine Arts Register</h1>
+        <p class="pl-sub">Jury / Judges — Login Credentials &amp; Assigned Events</p>
+      </div>
+      <div class="pl-meta">
+        <div><strong>Date:</strong> ${esc(printedDate)}</div>
+        <div><strong>Total Judges:</strong> ${(judges || []).length}</div>
+      </div>
+    </div>
+
+    <table>
+      <thead>
+        <tr>
+          <th style="width:36px;text-align:center;">#</th>
+          <th>Judge Name</th>
+          <th>Username</th>
+          <th>Password</th>
+          <th>Assigned Events</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No judges found.</td></tr>'}
+      </tbody>
+    </table>
+  `;
+
+  return printHtmlDocument({
+    title: 'MUSF Jury Credentials',
+    contentHtml,
+    styles: COMMON_PRINT_STYLES,
+    orientation: 'portrait'
+  });
+}

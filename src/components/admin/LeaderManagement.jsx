@@ -12,8 +12,10 @@ import {
   AlertCircle,
   CheckCircle2,
   Lock,
-  User
+  User,
+  Printer
 } from 'lucide-react';
+import { printLeaderCredentials } from '../../utils/programListPrint';
 
 export const LeaderManagement = () => {
   const { teams = [], students = [], classes = [], appointTeamLeader, swapTeamLeaders } = useApp();
@@ -88,6 +90,15 @@ export const LeaderManagement = () => {
             Every house team is governed by exactly two leaders (Leader 1 and Leader 2) with independent credentials, equal permissions, and optional section restrictions.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => printLeaderCredentials({ teams, students })}
+          className="min-h-[40px] px-3.5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-semibold text-xs inline-flex items-center gap-1.5 transition self-start sm:self-auto shadow-xs cursor-pointer shrink-0"
+        >
+          <Printer className="w-4 h-4" />
+          <span>Print Leader Credentials</span>
+        </button>
       </div>
 
       {actionSuccess && (

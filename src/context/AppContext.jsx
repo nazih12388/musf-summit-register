@@ -2470,6 +2470,7 @@ export const AppProvider = ({ children }) => {
               isLeader: true,
               leaderRole,
               leaderUsername: leaderUsername || `leader_${s.username}`,
+              leaderPassword: leaderPassword || 'leader123',
               leaderPasswordHash: passwordHash,
               leaderSectionRestriction: sectionRestriction || 'all'
             };
@@ -2482,6 +2483,7 @@ export const AppProvider = ({ children }) => {
               isLeader: false,
               leaderRole: null,
               leaderUsername: null,
+              leaderPassword: null,
               leaderPasswordHash: null,
               leaderSectionRestriction: null
             };
@@ -2626,6 +2628,7 @@ export const AppProvider = ({ children }) => {
         id: newId,
         name: judgeData.name,
         username: judgeData.username,
+        password: judgeData.password || 'judge123',
         passwordHash,
         role: 'judge',
         unrestricted: Boolean(judgeData.unrestricted),
@@ -2677,8 +2680,8 @@ export const AppProvider = ({ children }) => {
     const updateJudge = async (id, updates, actor) => {
       let finalUpdates = { ...updates };
       if (updates.password) {
+        finalUpdates.password = updates.password;
         finalUpdates.passwordHash = await hashPassword(updates.password);
-        delete finalUpdates.password;
       }
       let updatedJudge = null;
       setJudges(prev => prev.map(j => {

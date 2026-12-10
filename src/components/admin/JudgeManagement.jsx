@@ -25,9 +25,11 @@ import {
   Eye,
   EyeOff,
   X,
-  Plus
+  Plus,
+  Printer
 } from 'lucide-react';
 import { getSectionDisplayName } from '../../utils/classSection';
+import { printJudgeCredentials } from '../../utils/programListPrint';
 
 export const JudgeManagement = () => {
   const {
@@ -186,19 +188,30 @@ export const JudgeManagement = () => {
           </p>
         </div>
 
-        <button
-          onClick={() => {
-            setIsAddOpen(true);
-            setUnrestricted(false);
-            setAssignedSummits([]);
-            setAssignedPrograms([]);
-            setAllowMarkEditing(true);
-          }}
-          className="py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 transition self-start sm:self-auto shadow-xs"
-        >
-          <UserPlus className="w-4 h-4" />
-          <span>Add Judge</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <button
+            type="button"
+            onClick={() => printJudgeCredentials({ judges, programs })}
+            className="min-h-[40px] py-2 px-3.5 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-semibold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            <span>Print Jury Credentials</span>
+          </button>
+
+          <button
+            onClick={() => {
+              setIsAddOpen(true);
+              setUnrestricted(false);
+              setAssignedSummits([]);
+              setAssignedPrograms([]);
+              setAllowMarkEditing(true);
+            }}
+            className="min-h-[40px] py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+          >
+            <UserPlus className="w-4 h-4" />
+            <span>Add Judge</span>
+          </button>
+        </div>
       </div>
 
       {/* Global Judge Policy Banners (Restrictions & Mark Editing) */}
