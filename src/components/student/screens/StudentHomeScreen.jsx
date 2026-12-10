@@ -99,6 +99,9 @@ export const StudentHomeScreen = ({
   students = [],
   unreadCount = 0,
   team,
+  studentAttendanceSummary = null,
+  myProgramsList = [],
+  mySummitHistory = [],
   banners = [],
   instagramPosts = [],
   addBanner,
@@ -423,6 +426,73 @@ export const StudentHomeScreen = ({
             onSlideAction={handlePosterAction}
           />
         </div>
+
+        {/* 2.5 SUMMIT ATTENDANCE & MY EVENTS (Visible immediately when attendance is marked or events exist) */}
+        {(studentAttendanceSummary?.firstAttendanceTaken || myProgramsList.length > 0) && (
+          <div className="space-y-2.5">
+            <SectionHeader
+              title={tr('Summit attendance & my events', 'സമ്മിറ്റ് ഹാജറും എന്റെ മത്സരങ്ങളും')}
+              actionLabel={tr('View all', 'എല്ലാം കാണുക')}
+              onAction={() => onNavigate('programs', { segment: 'my_programs' })}
+            />
+            <Card className="space-y-3">
+              {studentAttendanceSummary && (
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div>
+                    <p className="text-xs font-bold text-[#0F2A4A] dark:text-white">
+                      {studentAttendanceSummary.activeSummitName || 'Summit Attendance'}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {studentAttendanceSummary.summitPresent}/{studentAttendanceSummary.summitTotal}{' '}
+                      {tr('Attended', 'ഹാജരായി')} &middot; {studentAttendanceSummary.summitPercentage}%
+                    </p>
+                  </div>
+                  <Tag
+                    variant={studentAttendanceSummary.firstAttendanceTaken ? 'success' : 'grey'}
+                    showDot={studentAttendanceSummary.firstAttendanceTaken}
+                  >
+                    {studentAttendanceSummary.allSessionsCompleted
+                      ? `${studentAttendanceSummary.summitPresent}/${studentAttendanceSummary.summitTotal} Attended`
+                      : studentAttendanceSummary.attendanceStatusLabel || '1st Attendance Taken'}
+                  </Tag>
+                </div>
+              )}
+
+              {myProgramsList.length > 0 && (
+                <div className="divide-y divide-slate-100 dark:divide-white/[0.06] border-t border-slate-100 dark:border-white/[0.06] pt-2">
+                  {myProgramsList.slice(0, 3).map((item, idx) => (
+                    <button
+                      key={item.program?.id || idx}
+                      type="button"
+                      onClick={() => onNavigate('programs', { segment: 'my_programs' })}
+                      className="w-full py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:opacity-85 transition"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-[#0F2A4A] dark:text-white truncate">
+                          {item.programName || item.program?.name || 'Summit Competition'}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {[item.summitName, item.timeVenue].filter(Boolean).join(' • ')}
+                        </p>
+                      </div>
+                      <Tag
+                        variant={
+                          item.completionStatus === 'Attended' || item.timeStatus === 'Live Now'
+                            ? 'success'
+                            : 'teal'
+                        }
+                      >
+                        {item.completionStatus === 'Attended'
+                          ? 'Attended'
+                          : item.timeStatus || 'Upcoming'}
+                      </Tag>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Card>
+          </div>
+        )}
 
         {/* 3. COMING UP (1px-bordered Card with hairline-divided DateBlock rows) */}
         <div className="space-y-2.5">

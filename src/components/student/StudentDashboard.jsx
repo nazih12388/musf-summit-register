@@ -459,7 +459,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           completionStatus = isPublished && res && !res.isAbsent ? 'Attended' : 'Time Completed';
         }
 
-        const isCompletedOrPast = Boolean(completionStatus);
+        const isCompletedOrPast = Boolean(
+          isPublished || timeStatus === 'Completed' || normalizedAtt === 'absent'
+        );
         const progTeam = teamsMap[myEntry.teamId || student?.teamId] || team;
         const divisionLabel = prog.sectionId
           ? getSectionDisplayName(prog.sectionId, sections)
@@ -559,6 +561,13 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     const total = stat?.totalSessions ?? logs.length;
     const present = stat?.presentSessions ?? logs.filter((l) => isPresentLike(l.status)).length;
     const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
+    const allSessionsCompleted = summitTotal > 0 && summitPresent >= summitTotal;
+    const attendanceStatusLabel = allSessionsCompleted
+      ? 'Attended'
+      : summitPresent >= 1 || present >= 1
+        ? '1st Attendance Taken'
+        : 'Awaiting 1st Attendance';
+
     return {
       percentage,
       present,
@@ -566,6 +575,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       summitPresent,
       summitTotal,
       summitPercentage,
+      allSessionsCompleted,
+      attendanceStatusLabel,
       firstAttendanceTaken: summitPresent >= 1 || present >= 1,
       sessionStatusMap,
       activeSummitName: activeSummit?.name || 'Active Summit',
@@ -772,6 +783,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             students={students}
             unreadCount={unreadCount}
             team={team}
+            studentAttendanceSummary={studentAttendanceSummary}
+            myProgramsList={myProgramsList}
+            mySummitHistory={mySummitHistory}
             banners={banners}
             instagramPosts={instagramPosts}
             addBanner={addBanner}

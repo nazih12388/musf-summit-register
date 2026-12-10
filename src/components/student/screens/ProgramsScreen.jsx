@@ -315,9 +315,14 @@ export const ProgramsScreen = ({
                     variant={studentAttendanceSummary.firstAttendanceTaken ? 'success' : 'grey'}
                     showDot={studentAttendanceSummary.firstAttendanceTaken}
                   >
-                    {studentAttendanceSummary.firstAttendanceTaken
-                      ? tr('1st Attendance Taken', 'ഒന്നാം ഹാജർ രേഖപ്പെടുത്തി')
-                      : tr('Awaiting 1st Attendance', 'ഹാജർ രേഖപ്പെടുത്തിയിട്ടില്ല')}
+                    {studentAttendanceSummary.allSessionsCompleted
+                      ? tr(
+                          `${studentAttendanceSummary.summitPresent}/${studentAttendanceSummary.summitTotal} Attended`,
+                          `${studentAttendanceSummary.summitPresent}/${studentAttendanceSummary.summitTotal} ഹാജർ പൂർത്തിയായി`
+                        )
+                      : studentAttendanceSummary.firstAttendanceTaken
+                        ? tr('1st Attendance Taken', 'ഒന്നാം ഹാജർ രേഖപ്പെടുത്തി')
+                        : tr('Awaiting 1st Attendance', 'ഹാജർ രേഖപ്പെടുത്തിയിട്ടില്ല')}
                   </Tag>
                 </div>
 
