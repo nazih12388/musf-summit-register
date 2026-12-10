@@ -2935,28 +2935,40 @@ export const AppProvider = ({ children }) => {
       return assignProgramToSummit(data.summitId || summits[0]?.id, data, actor);
     };
 
-    const updateProgram = (id, updates, actor) => {
-      setPrograms(prev => prev.map(p => {
-        if (p.id === id) {
-          const next = { ...p, ...updates };
-          saveDoc(COLLECTIONS.PROGRAMS, id, next);
-          addAuditLog(actor, 'UPDATE_PROGRAM', `Updated program: ${p.name}`);
-          return next;
-        }
-        return p;
-      }));
+    const updateProgram = async (id, updates, actor) => {
+      const enrichedUpdates = { ...updates };
+      if (updates.assignedJudges !== undefined) {
+        enrichedUpdates.assignedJudgeIds = updates.assignedJudges || [];
+      }
 
-      if (updates.assignedJudges) {
-        setJudges(prev => prev.map(j => {
-          const isAssigned = updates.assignedJudges.includes(j.id);
-          const hasProg = j.assignedPrograms?.includes(id);
+      const existingProg = (programs || []).find(p => p.id === id);
+      const nextProg = existingProg ? { ...existingProg, ...enrichedUpdates } : { id, ...enrichedUpdates };
+      setPrograms(prev => prev.map(p => (p.id === id ? { ...p, ...enrichedUpdates } : p)));
+      await saveDoc(COLLECTIONS.PROGRAMS, id, nextProg);
+      addAuditLog(actor, 'UPDATE_PROGRAM', `Updated program: ${existingProg?.name || id}`);
+
+      if (updates.assignedJudges !== undefined) {
+        const assignedJudgeIds = updates.assignedJudges || [];
+        const changedJudges = [];
+        const nextJudges = (judges || []).map(j => {
+          const isAssigned = assignedJudgeIds.includes(j.id);
+          const curProgs = Array.isArray(j.assignedPrograms) ? j.assignedPrograms : [];
+          const hasProg = curProgs.includes(id);
           if (isAssigned && !hasProg) {
-            return { ...j, assignedPrograms: [...(j.assignedPrograms || []), id] };
+            const updatedJ = { ...j, assignedPrograms: [...curProgs, id] };
+            changedJudges.push(updatedJ);
+            return updatedJ;
           } else if (!isAssigned && hasProg) {
-            return { ...j, assignedPrograms: (j.assignedPrograms || []).filter(pId => pId !== id) };
+            const updatedJ = { ...j, assignedPrograms: curProgs.filter(pId => pId !== id) };
+            changedJudges.push(updatedJ);
+            return updatedJ;
           }
           return j;
-        }));
+        });
+        setJudges(nextJudges);
+        if (changedJudges.length > 0) {
+          await batchSaveDocs(COLLECTIONS.JUDGES, changedJudges);
+        }
       }
     };
 

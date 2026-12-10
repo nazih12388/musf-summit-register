@@ -517,7 +517,7 @@ export const JudgeManagement = () => {
                     <span>
                       {isJudgeUnrestricted
                         ? 'Full Directorate Access'
-                        : `${allocatedSummitsList.length} Summits &bull; ${assignedList.length} Events`}
+                        : `${allocatedSummitsList.length} Summits • ${assignedList.length} Events`}
                     </span>
                   </div>
                 </div>

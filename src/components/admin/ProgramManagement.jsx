@@ -495,6 +495,32 @@ export const ProgramManagement = () => {
     setTimeout(() => setAssignToast(''), 3500);
   };
 
+  const getEffectiveAssignedJudgeIds = (prog) => {
+    if (!prog) return [];
+    const fromProg = [
+      ...(Array.isArray(prog.assignedJudges) ? prog.assignedJudges : []),
+      ...(Array.isArray(prog.assignedJudgeIds) ? prog.assignedJudgeIds : []),
+      ...(Array.isArray(prog.judgeIds) ? prog.judgeIds : []),
+      ...(prog.judgeId ? [prog.judgeId] : [])
+    ];
+    const fromJudges = (judges || [])
+      .filter((j) => {
+        const jProgs = [
+          ...(Array.isArray(j.assignedPrograms) ? j.assignedPrograms : []),
+          ...(Array.isArray(j.assignedEventIds) ? j.assignedEventIds : [])
+        ];
+        if (!jProgs.includes(prog.id)) return false;
+        const jSummits = Array.isArray(j.assignedSummits) ? j.assignedSummits : [];
+        if (jSummits.length > 0 && prog.summitId && !jSummits.includes('all') && !jSummits.includes(prog.summitId)) {
+          return false;
+        }
+        return true;
+      })
+      .map((j) => j.id);
+
+    return Array.from(new Set([...fromProg, ...fromJudges].filter(Boolean)));
+  };
+
   // Open Edit Program Modal
   const handleOpenEditProgram = (prog) => {
     setEditingProgram(prog);
@@ -505,7 +531,7 @@ export const ProgramManagement = () => {
       time: prog.time || '10:00 AM',
       maxMarks: prog.maxMarks || 10,
       defaultAllowedPerTeam: prog.defaultAllowedPerTeam || 1,
-      assignedJudges: prog.assignedJudges || [],
+      assignedJudges: getEffectiveAssignedJudgeIds(prog),
       summitId: prog.summitId || selectedSummitId
     });
   };
@@ -1515,27 +1541,31 @@ export const ProgramManagement = () => {
                               <MapPin className="w-3 h-3 text-[#0E7C86] shrink-0" />
                               <span className="font-medium text-slate-700 dark:text-slate-300">{prog.stage || 'Main Hall'}</span>
                             </div>
-                            <div className="mt-1 flex flex-wrap gap-1">
-                              {(prog.assignedJudges || []).length > 0 ? (
-                                prog.assignedJudges.map(jId => {
-                                  const jObj = judges.find(x => x.id === jId);
-                                  return (
-                                    <span key={jId} className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 font-semibold text-[9px] inline-flex items-center gap-0.5" title={jObj?.name || jId}>
+                            <div className="mt-1 flex flex-wrap items-center gap-1">
+                              {(() => {
+                                const effectiveJudgeIds = getEffectiveAssignedJudgeIds(prog);
+                                return (
+                                  <>
+                                    {effectiveJudgeIds.map(jId => {
+                                      const jObj = judges.find(x => x.id === jId);
+                                      return (
+                                        <span key={jId} className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 font-semibold text-[9px] inline-flex items-center gap-0.5" title={jObj?.name || jId}>
+                                          <Gavel className="w-2.5 h-2.5" />
+                                          <span className="truncate max-w-[110px]">{jObj?.name || jId}</span>
+                                        </span>
+                                      );
+                                    })}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenEditProgram(prog)}
+                                      className="text-[9px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded border border-amber-200 font-semibold hover:bg-amber-100 flex items-center gap-0.5 cursor-pointer"
+                                    >
                                       <Gavel className="w-2.5 h-2.5" />
-                                      <span className="truncate max-w-[85px]">{jObj?.name?.split(' ')[0] || jId}</span>
-                                    </span>
-                                  );
-                                })
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => handleOpenEditProgram(prog)}
-                                  className="text-[9px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded border border-amber-200 font-semibold hover:bg-amber-100 flex items-center gap-0.5"
-                                >
-                                  <Gavel className="w-2.5 h-2.5" />
-                                  <span>+ Assign Judge</span>
-                                </button>
-                              )}
+                                      <span>{effectiveJudgeIds.length > 0 ? '+ Edit Judge' : '+ Assign Judge'}</span>
+                                    </button>
+                                  </>
+                                );
+                              })()}
                             </div>
                           </td>
 
@@ -1670,27 +1700,31 @@ export const ProgramManagement = () => {
                                 </span>
                               </div>
                               {/* Judges pill list */}
-                              <div className="mt-1 flex flex-wrap gap-1">
-                                {(prog.assignedJudges || []).length > 0 ? (
-                                  prog.assignedJudges.map(jId => {
-                                    const jObj = judges.find(x => x.id === jId);
-                                    return (
-                                      <span key={jId} className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 font-semibold text-[9px] inline-flex items-center gap-0.5" title={jObj?.name || jId}>
+                              <div className="mt-1 flex flex-wrap items-center gap-1">
+                                {(() => {
+                                  const effectiveJudgeIds = getEffectiveAssignedJudgeIds(prog);
+                                  return (
+                                    <>
+                                      {effectiveJudgeIds.map(jId => {
+                                        const jObj = judges.find(x => x.id === jId);
+                                        return (
+                                          <span key={jId} className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 font-semibold text-[9px] inline-flex items-center gap-0.5" title={jObj?.name || jId}>
+                                            <Gavel className="w-2.5 h-2.5" />
+                                            <span className="truncate max-w-[110px]">{jObj?.name || jId}</span>
+                                          </span>
+                                        );
+                                      })}
+                                      <button
+                                        type="button"
+                                        onClick={() => handleOpenEditProgram(prog)}
+                                        className="text-[9px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded border border-amber-200 font-semibold hover:bg-amber-100 flex items-center gap-0.5 cursor-pointer"
+                                      >
                                         <Gavel className="w-2.5 h-2.5" />
-                                        <span className="truncate max-w-[85px]">{jObj?.name?.split(' ')[0] || jId}</span>
-                                      </span>
-                                    );
-                                  })
-                                ) : (
-                                  <button
-                                    type="button"
-                                    onClick={() => handleOpenEditProgram(prog)}
-                                    className="text-[9px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 rounded border border-amber-200 font-semibold hover:bg-amber-100 flex items-center gap-0.5"
-                                  >
-                                    <Gavel className="w-2.5 h-2.5" />
-                                    <span>+ Assign Judge</span>
-                                  </button>
-                                )}
+                                        <span>{effectiveJudgeIds.length > 0 ? '+ Edit Judge' : '+ Assign Judge'}</span>
+                                      </button>
+                                    </>
+                                  );
+                                })()}
                               </div>
                             </td>
 
@@ -1844,19 +1878,30 @@ export const ProgramManagement = () => {
                       {/* Evaluator Judges badges */}
                       <div className="flex items-center flex-wrap gap-1 pt-1">
                         <span className="text-[10px] text-slate-400 font-semibold mr-1">Evaluators:</span>
-                        {(prog.assignedJudges || []).length > 0 ? (
-                          prog.assignedJudges.map(jId => {
-                            const jObj = judges.find(x => x.id === jId);
-                            return (
-                              <span key={jId} className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 font-semibold text-[10px] inline-flex items-center gap-0.5">
+                        {(() => {
+                          const effectiveJudgeIds = getEffectiveAssignedJudgeIds(prog);
+                          return (
+                            <>
+                              {effectiveJudgeIds.map(jId => {
+                                const jObj = judges.find(x => x.id === jId);
+                                return (
+                                  <span key={jId} className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 font-semibold text-[10px] inline-flex items-center gap-0.5">
+                                    <Gavel className="w-2.5 h-2.5" />
+                                    <span>{jObj?.name || jId}</span>
+                                  </span>
+                                );
+                              })}
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditProgram(prog)}
+                                className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 font-semibold hover:bg-amber-100 inline-flex items-center gap-0.5 cursor-pointer"
+                              >
                                 <Gavel className="w-2.5 h-2.5" />
-                                <span>{jObj?.name?.split(' ')[0] || jId}</span>
-                              </span>
-                            );
-                          })
-                        ) : (
-                          <span className="text-[10px] text-amber-600 font-semibold italic">No judge assigned</span>
-                        )}
+                                <span>{effectiveJudgeIds.length > 0 ? '+ Edit Judge' : '+ Assign Judge'}</span>
+                              </button>
+                            </>
+                          );
+                        })()}
                       </div>
 
                       {/* Team breakdown */}
