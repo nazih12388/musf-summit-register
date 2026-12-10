@@ -23,14 +23,18 @@ import {
   Clock,
   Check,
   Eye,
-  EyeOff
+  EyeOff,
+  X,
+  Plus
 } from 'lucide-react';
+import { getSectionDisplayName } from '../../utils/classSection';
 
 export const JudgeManagement = () => {
   const {
     judges = [],
     programs = [],
     summits = [],
+    sections = [],
     settings = {},
     updateSettings,
     addJudge,
@@ -43,6 +47,10 @@ export const JudgeManagement = () => {
   const [isAddOpen, setIsAddOpen] = useState(false);
   const [editingJudge, setEditingJudge] = useState(null);
   const [deletingJudgeId, setDeletingJudgeId] = useState(null);
+  const [selectedSummitId, setSelectedSummitId] = useState(() => {
+    const active = (summits || []).find((s) => s.status === 'open' || s.status === 'active' || s.status === 'published');
+    return active?.id || summits?.[0]?.id || 'all';
+  });
 
   // Add form
   const [name, setName] = useState('');
@@ -403,11 +411,51 @@ export const JudgeManagement = () => {
         </div>
       </div>
 
+      {/* Summit Filter Bar for Jury Assignment */}
+      {summits.length > 0 && (
+        <div className="p-3.5 rounded-2xl bg-[#FFFDF9] dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#0F2A4A] dark:text-white">
+            <Calendar className="w-4 h-4 text-[#0E7C86]" />
+            <span>Filter Assigned Events by Summit:</span>
+          </div>
+          <select
+            value={selectedSummitId}
+            onChange={(e) => setSelectedSummitId(e.target.value)}
+            aria-label="Filter Jury Events by Summit"
+            className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#0E7C86]/35 bg-white dark:bg-slate-800 text-xs font-bold text-[#0F2A4A] dark:text-white cursor-pointer"
+          >
+            <option value="all">All Summits</option>
+            {summits.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.name}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Judges Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {judges.map(judge => {
           const isJudgeUnrestricted = Boolean(judge.unrestricted) || !globalRestrictionsEnforced;
-          const assignedList = programs.filter(p => judge.assignedPrograms?.includes(p.id));
+          const allJudgeAssignedIds = Array.from(
+            new Set([
+              ...(Array.isArray(judge.assignedPrograms) ? judge.assignedPrograms : []),
+              ...programs
+                .filter(
+                  (p) =>
+                    p.assignedJudges?.includes(judge.id) ||
+                    p.assignedJudgeIds?.includes(judge.id) ||
+                    p.judgeId === judge.id
+                )
+                .map((p) => p.id)
+            ])
+          );
+          const assignedList = programs.filter((p) => allJudgeAssignedIds.includes(p.id));
+          const summitAssignedEvents =
+            selectedSummitId === 'all'
+              ? assignedList
+              : assignedList.filter((p) => p.summitId === selectedSummitId);
           const allocatedSummitsList = summits.filter(s => judge.assignedSummits?.includes(s.id));
           const isMarkEditingAllowed = globalMarkEditingAllowed && judge.allowMarkEditing !== false;
 
@@ -474,6 +522,69 @@ export const JudgeManagement = () => {
                     <Trash2 className="w-4 h-4" />
                   </button>
                 </div>
+              </div>
+
+              {/* Assigned Events Breakdown (Scoped to Selected Summit) */}
+              <div className="p-3 rounded-xl bg-[#FFFDF9] dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2 text-xs">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                    <Gavel className="w-3 h-3 text-[#0E7C86]" />
+                    <span>Assigned Events</span>
+                    <span className="px-2 py-0.5 rounded-full bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 font-extrabold normal-case">
+                      {summitAssignedEvents.length} {summitAssignedEvents.length === 1 ? 'Event' : 'Events'} Assigned
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => openEditModal(judge)}
+                    className="min-h-[30px] px-2.5 py-1 rounded-lg bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer"
+                  >
+                    <Plus className="w-3 h-3" />
+                    <span>Assign Events</span>
+                  </button>
+                </div>
+
+                {summitAssignedEvents.length === 0 ? (
+                  <p className="text-slate-400 dark:text-slate-500 italic text-[11px]">
+                    No events assigned yet
+                  </p>
+                ) : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {summitAssignedEvents.map((prog) => {
+                      const divLabel = prog.sectionId
+                        ? getSectionDisplayName(prog.sectionId, sections)
+                        : prog.division || 'All';
+                      const fmtLabel = prog.type === 'group' || prog.isGroup ? 'Group' : 'Individual';
+                      return (
+                        <span
+                          key={prog.id}
+                          className="inline-flex items-center gap-1.5 pl-2.5 pr-1.5 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/25 text-[11px] font-bold text-[#0F2A4A] dark:text-teal-100"
+                        >
+                          <span>{prog.name}</span>
+                          <span className="text-[10px] font-medium text-[#0E7C86] dark:text-teal-300">
+                            ({divLabel} &bull; {fmtLabel})
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextIds = allJudgeAssignedIds.filter((pid) => pid !== prog.id);
+                              updateJudge(
+                                judge.id,
+                                { assignedPrograms: nextIds },
+                                currentUser?.username || 'convener'
+                              );
+                            }}
+                            title={`Remove ${prog.name}`}
+                            aria-label={`Remove ${prog.name}`}
+                            className="w-4 h-4 rounded-full hover:bg-rose-500/20 text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 inline-flex items-center justify-center transition cursor-pointer"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               {/* Allocated Summits Breakdown */}

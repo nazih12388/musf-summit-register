@@ -26,10 +26,17 @@ import {
   LogOut,
   Moon,
   Sun,
-  Globe
+  Globe,
+  ChevronDown,
+  ChevronRight,
+  Loader2,
+  X,
+  ArrowLeft
 } from 'lucide-react';
 import { StatusBadge } from '../common/Badge';
+import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AppShell } from '../ui/AppShell';
+import { Sheet } from '@/components/ui';
 import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
 
 export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIsDark }) => {
@@ -89,6 +96,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
           ? 'programs'
           : 'home';
 
+  const [judgeSubView, setJudgeSubView] = useState('list');
+
   const handleShellTabChange = (shellTabId) => {
     if (shellTabId === 'marks') {
       setCurrentTab('history');
@@ -97,8 +106,16 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       setCurrentTab('me');
       if (typeof setActiveTab === 'function') setActiveTab('me');
     } else {
-      setCurrentTab('evaluation');
-      if (typeof setActiveTab === 'function') setActiveTab(shellTabId);
+      const goToList = () => {
+        setCurrentTab('evaluation');
+        setJudgeSubView('list');
+        if (typeof setActiveTab === 'function') setActiveTab(shellTabId);
+      };
+      if (judgeSubView === 'scoring' && hasUnsavedChanges) {
+        requestGuardedAction(goToList);
+      } else {
+        goToList();
+      }
     }
   };
 
@@ -202,7 +219,13 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
   const [selectedProgramId, setSelectedProgramId] = useState('');
   const [toastMsg, setToastMsg] = useState('');
+  const [toastType, setToastType] = useState('success');
   const [savedRowIds, setSavedRowIds] = useState({});
+  const [failedRowIds, setFailedRowIds] = useState({});
+  const [isSavingScores, setIsSavingScores] = useState(false);
+  const [eventSheetOpen, setEventSheetOpen] = useState(false);
+  const [pendingSwitchAction, setPendingSwitchAction] = useState(null);
+  const [activeEntryId, setActiveEntryId] = useState(null);
 
   // Keep selected program valid
   useEffect(() => {
@@ -276,6 +299,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
   // Local state of marks entered by this judge
   const [marksState, setMarksState] = useState({});
+  const [savedMarksBaseline, setSavedMarksBaseline] = useState({});
 
   useEffect(() => {
     const initial = {};
@@ -290,7 +314,49 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       }
     });
     setMarksState(initial);
+    setSavedMarksBaseline(initial);
+    setFailedRowIds({});
+    setActiveEntryId(null);
   }, [selectedProgramId, entries, marks, currentUser]);
+
+  const isMarkValueInvalid = (val) => {
+    if (val === '' || val == null) return false;
+    const num = Number(val);
+    return Number.isNaN(num) || num < 0 || num > 10;
+  };
+
+  const hasInvalidMarks = useMemo(() => {
+    return currentEntries.some((entry) => isMarkValueInvalid(marksState[entry.id]));
+  }, [currentEntries, marksState]);
+
+  const hasUnsavedChanges = useMemo(() => {
+    return currentEntries.some((entry) => {
+      const cur = marksState[entry.id] ?? '';
+      const base = savedMarksBaseline[entry.id] ?? '';
+      return String(cur) !== String(base);
+    });
+  }, [currentEntries, marksState, savedMarksBaseline]);
+
+  const scoredCount = useMemo(() => {
+    return currentEntries.filter((entry) => {
+      const val = marksState[entry.id];
+      return val !== '' && val != null && !isMarkValueInvalid(val);
+    }).length;
+  }, [currentEntries, marksState]);
+
+  const showToast = (msg, type = 'success') => {
+    setToastMsg(msg);
+    setToastType(type);
+    setTimeout(() => setToastMsg(''), 3200);
+  };
+
+  const requestGuardedAction = (actionFn) => {
+    if (hasUnsavedChanges) {
+      setPendingSwitchAction(() => actionFn);
+    } else {
+      actionFn();
+    }
+  };
 
   const handleMarkChange = (entryId, val) => {
     // If mark editing is restricted and mark already exists, prevent changing
@@ -320,7 +386,10 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     const addStudent = (candidate) => {
       if (!candidate) return;
       const sid = typeof candidate === 'string' ? candidate : candidate.id || candidate.studentId;
-      const found = sid ? (students || []).find((s) => s.id === sid) : null;
+      const candCic = typeof candidate === 'object' ? candidate.cicNo : null;
+      const found =
+        (sid ? (students || []).find((s) => s.id === sid) : null) ||
+        (candCic ? (students || []).find((s) => String(s.cicNo).trim() === String(candCic).trim()) : null);
       const obj = found || (typeof candidate === 'object' ? candidate : null);
       if (!obj || isSyntheticPlaceholderName(obj.name)) return;
       const key = obj.id || sid || obj.cicNo;
@@ -434,48 +503,75 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     setTimeout(() => setToastMsg(''), 2500);
   };
 
-  const handleSaveAllMarks = () => {
-    if (isLocked) return;
+  const handleSaveAllMarks = async () => {
+    if (isLocked || isSavingScores) return;
     if (!currentProgram || !isProgramAssignedToJudge(currentProgram)) {
-      setToastMsg('You are not assigned to evaluate this program.');
-      setTimeout(() => setToastMsg(''), 3000);
+      showToast('You are not assigned to evaluate this program.', 'error');
       return;
     }
+    if (hasInvalidMarks) {
+      showToast('Please fix invalid scores (must be between 0 and 10).', 'error');
+      return;
+    }
+
+    setIsSavingScores(true);
+    setFailedRowIds({});
     let savedCount = 0;
     let skippedLocked = 0;
+    const failedIds = {};
 
-    currentEntries.forEach(entry => {
-      const val = marksState[entry.id];
-      if (val != null && val !== '') {
-        const existing = (marks || []).find(
-          m => m.programId === selectedProgramId &&
-            (m.entryId === entry.id || m.studentId === entry.studentId) &&
-            m.enteredBy === currentUser?.id
-        );
-        if (!canEditMarks && existing) {
-          skippedLocked++;
-          return;
+    try {
+      for (const entry of currentEntries) {
+        const val = marksState[entry.id];
+        if (val != null && val !== '') {
+          const existing = (marks || []).find(
+            m => m.programId === selectedProgramId &&
+              (m.entryId === entry.id || m.studentId === entry.studentId) &&
+              m.enteredBy === currentUser?.id
+          );
+          if (!canEditMarks && existing) {
+            skippedLocked++;
+            continue;
+          }
+          try {
+            await Promise.resolve(
+              submitJudgeMark(
+                selectedProgramId,
+                entry.id,
+                entry.studentId,
+                currentUser.id,
+                currentUser.name,
+                val,
+                `judge:${currentUser.name}`
+              )
+            );
+            savedCount++;
+          } catch {
+            failedIds[entry.id] = true;
+          }
         }
-
-        submitJudgeMark(
-          selectedProgramId,
-          entry.id,
-          entry.studentId,
-          currentUser.id,
-          currentUser.name,
-          val,
-          `judge:${currentUser.name}`
-        );
-        savedCount++;
       }
-    });
 
-    if (skippedLocked > 0 && savedCount === 0) {
-      setToastMsg('Mark editing is restricted by Admin. All existing marks are locked.');
-    } else {
-      setToastMsg(`Saved ${savedCount} mark(s)${skippedLocked > 0 ? ` (${skippedLocked} locked skipped)` : ''}!`);
+      const failCount = Object.keys(failedIds).length;
+      if (failCount > 0) {
+        setFailedRowIds(failedIds);
+        showToast(
+          savedCount > 0
+            ? `Saved ${savedCount} score(s); ${failCount} row(s) failed.`
+            : `Failed to save ${failCount} score(s). Please retry.`,
+          'error'
+        );
+      } else if (skippedLocked > 0 && savedCount === 0) {
+        showToast('Mark editing is restricted by Admin. All existing marks are locked.', 'error');
+      } else {
+        setSavedMarksBaseline({ ...marksState });
+        showToast('Scores saved', 'success');
+      }
+    } catch (err) {
+      showToast(err?.message || 'Failed to save scores. Your typed marks are preserved.', 'error');
+    } finally {
+      setIsSavingScores(false);
     }
-    setTimeout(() => setToastMsg(''), 2500);
   };
 
   // 3. EVALUATION HISTORY (All marks submitted by this judge across all past and current summits)
@@ -529,703 +625,586 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       isDark={isDark}
       setIsDark={setIsDark}
     >
-      <div className="max-w-5xl mx-auto px-6 py-8 space-y-6">
-        {/* Radiant Judge Header Hero Banner */}
-      <div className="relative overflow-hidden p-6 sm:p-7 rounded-3xl bg-gradient-to-r from-[#0F2A4A] via-[#1E3A8A] to-[#0E7C86] text-white shadow-xl shadow-teal-900/15 flex flex-col md:flex-row md:items-center justify-between gap-5">
-        {/* Ambient Glow Orbs */}
-        <div className="absolute -top-10 -right-10 w-64 h-64 rounded-full bg-cyan-400/20 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 right-1/3 w-60 h-60 rounded-full bg-amber-400/15 blur-3xl pointer-events-none" />
+      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 pb-28 space-y-5 overflow-x-hidden">
+        {/* Teal Gradient Header Card */}
+        <div className="relative overflow-hidden p-5 sm:p-6 rounded-t-3xl rounded-b-[28px] bg-gradient-to-br from-[#0E7C86] via-[#0B5D66] to-[#0F2A4A] text-white shadow-lg shadow-teal-950/20 space-y-4">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-1">
+              <div className="flex items-center gap-2 text-xs font-semibold">
+                <span className="text-teal-100">Jury panel</span>
+                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold">
+                  <span
+                    className={`w-2 h-2 rounded-full ${
+                      canEditMarks ? 'bg-emerald-400' : 'bg-slate-400'
+                    }`}
+                  />
+                  <span className={canEditMarks ? 'text-emerald-200' : 'text-slate-300'}>
+                    {canEditMarks ? 'Editing on' : 'Editing locked'}
+                  </span>
+                </span>
+              </div>
 
-        <div className="relative z-10 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-white border border-white/20 text-xs font-bold uppercase tracking-wider">
-              <Gavel className="w-3.5 h-3.5 text-amber-300" />
-              <span>Official Jury Panel</span>
+              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">
+                {currentUser?.name || currentUser?.username || 'Judge'}
+              </h2>
+              <p className="text-xs text-teal-100/90 font-medium">
+                {publishedSummits.length} summit &middot; {assignedPrograms.length} events
+              </p>
             </div>
 
-            {/* Status badge */}
-            {!canEditMarks ? (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-400/20 backdrop-blur-md text-amber-200 border border-amber-300/40 text-xs font-bold">
-                <ShieldAlert className="w-3.5 h-3.5 text-amber-300" />
-                <span>Mark Editing Restricted</span>
-              </div>
-            ) : (
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 backdrop-blur-md text-emerald-200 border border-emerald-300/40 text-xs font-bold">
-                <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
-                <span>Mark Editing Enabled</span>
-              </div>
-            )}
+            <button
+              type="button"
+              onClick={() => handleTabChange('history')}
+              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+            >
+              <Clock className="w-4 h-4" />
+              <span>History</span>
+              {myEvaluationHistory.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-white text-[#0F2A4A] text-[10px] font-extrabold tabular-nums">
+                  {myEvaluationHistory.length}
+                </span>
+              )}
+            </button>
           </div>
 
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight">{currentUser?.name}</h2>
-          <p className="text-xs sm:text-sm text-teal-100/90 font-medium">
-            {isUnrestricted
-              ? 'Unrestricted Evaluator &bull; Full access to all college summits and events'
-              : `Allocated to ${publishedSummits.length} published summit(s) and ${assignedPrograms.length} active event(s)`}
-          </p>
+          {/* Full-width Summit Dropdown */}
+          <div className="relative">
+            <div className="min-h-[44px] w-full px-4 py-2.5 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-between gap-2 text-xs sm:text-sm">
+              <span className="font-semibold text-teal-100 shrink-0">Summit</span>
+              <div className="flex items-center gap-1.5 min-w-0 font-bold text-white">
+                <span className="truncate">
+                  {selectedSummitFilter === 'all'
+                    ? 'All summits'
+                    : publishedSummits.find((s) => s.id === selectedSummitFilter)?.name || 'All summits'}
+                </span>
+                <ChevronDown className="w-4 h-4 shrink-0 text-teal-100" />
+              </div>
+            </div>
+            <select
+              value={selectedSummitFilter}
+              onChange={(e) => {
+                const nextVal = e.target.value;
+                requestGuardedAction(() => {
+                  setSelectedSummitFilter(nextVal);
+                  setSelectedProgramId('');
+                  setJudgeSubView('list');
+                });
+              }}
+              aria-label="Filter by Summit"
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            >
+              <option value="all" className="text-slate-900 bg-white">
+                All summits
+              </option>
+              {publishedSummits.map((s) => (
+                <option key={s.id} value={s.id} className="text-slate-900 bg-white">
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        {/* View Switcher Buttons */}
-        <div className="relative z-10 flex items-center gap-1 bg-white/15 backdrop-blur-md p-1.5 rounded-2xl self-start md:self-auto shrink-0 border border-white/20 shadow-md shadow-black/10">
-          <button
-            type="button"
-            onClick={() => handleTabChange('evaluation')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition active:scale-95 cursor-pointer ${
-              currentTab === 'evaluation'
-                ? 'bg-white text-[#0F2A4A] shadow-md'
-                : 'text-white/80 hover:text-white hover:bg-white/10'
+        {toastMsg && (
+          <div
+            role="status"
+            className={`p-3.5 rounded-2xl text-xs font-semibold flex items-center gap-2 shadow-xs border ${
+              toastType === 'error'
+                ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300 border-rose-500/30'
+                : 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 border-emerald-500/30'
             }`}
           >
-            <Gavel className="w-3.5 h-3.5" />
-            <span>Scoring Console</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabChange('history')}
-            className={`min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition active:scale-95 cursor-pointer ${
-              currentTab === 'history'
-                ? 'bg-white text-[#0F2A4A] shadow-md'
-                : 'text-white/80 hover:text-white hover:bg-white/10'
-            }`}
-          >
-            <History className="w-3.5 h-3.5" />
-            <span>History ({myEvaluationHistory.length})</span>
-          </button>
-        </div>
-      </div>
-
-      {toastMsg && (
-        <div className="p-3.5 rounded-xl bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 text-xs font-semibold flex items-center gap-2 shadow-xs border border-emerald-200 dark:border-emerald-800">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-          <span>{toastMsg}</span>
-        </div>
-      )}
+            {toastType === 'error' ? (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            <span>{toastMsg}</span>
+          </div>
+        )}
 
       {/* VIEW 1: SCORING CONSOLE */}
       {currentTab === 'evaluation' && (
         <div className="space-y-4">
-          {/* Allocated Summit Warning if none allocated */}
-          {!isUnrestricted && publishedSummits.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 text-center space-y-3">
-              <AlertCircle className="w-8 h-8 text-amber-600 mx-auto" />
-              <h4 className="font-bold text-base text-amber-900 dark:text-amber-200">
-                No Summits Allocated by Admin
-              </h4>
-              <p className="text-xs text-amber-800 dark:text-amber-300 max-w-lg mx-auto">
-                Only summits that an Administrator has explicitly allocated to your account can be accessed here. 
-                Currently, no active published summits are linked to your profile. Please contact an Admin to allocate summits in <strong>Admin &gt; Judges &amp; Evaluators</strong>.
-              </p>
-              {myEvaluationHistory.length > 0 && (
-                <div className="pt-2">
-                  <button
-                    onClick={() => handleTabChange('history')}
-                    className="px-4 py-2 rounded-xl bg-[#0F2A4A] dark:bg-[#0E7C86] text-white text-xs font-bold inline-flex items-center gap-1.5 shadow-sm"
-                  >
-                    <History className="w-3.5 h-3.5" />
-                    <span>View Your Previous Evaluation History ({myEvaluationHistory.length} Marks)</span>
-                  </button>
+          {judgeSubView === 'list' ? (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  ALLOCATED PROGRAMS ({assignedPrograms.length})
+                </h3>
+              </div>
+
+              {assignedPrograms.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] text-center space-y-2">
+                  <AlertCircle className="w-7 h-7 text-amber-500 mx-auto" />
+                  <p className="text-sm font-bold text-[#0F2A4A] dark:text-white">
+                    No Programs Assigned Yet
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Fine Arts Convenor or Admin has not assigned any events to your judge account for this summit.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {assignedPrograms.map((prog, idx) => {
+                    const numLabel = String(idx + 1).padStart(2, '0');
+                    const progSummit = summits.find((s) => s.id === prog.summitId);
+                    const progLocked = prog.status === 'locked' || prog.status === 'published';
+                    const progEntriesRaw = (entries || []).filter((e) => e.programId === prog.id);
+                    const progEntryCount =
+                      prog.type === 'group' || prog.isGroup
+                        ? new Set(progEntriesRaw.map((e) => e.teamId || e.id)).size
+                        : progEntriesRaw.length;
+                    const progMyMarks = (marks || []).filter(
+                      (m) => m.programId === prog.id && m.enteredBy === currentUser?.id
+                    );
+                    const isScored = progEntryCount > 0 && progMyMarks.length >= progEntryCount;
+                    const divLabel = prog.sectionId
+                      ? getSectionDisplayName(prog.sectionId, sections)
+                      : prog.division || 'All';
+                    const formatLabel = prog.type === 'group' || prog.isGroup ? 'Group' : 'Individual';
+                    const timeVenue = [prog.date, prog.time, prog.venue || prog.stage].filter(Boolean).join(' • ');
+
+                    const badgeText = progLocked ? 'Closed' : isScored ? 'Scored' : 'Open';
+                    const badgeClass = progLocked
+                      ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      : isScored
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                        : 'bg-teal-500/15 text-[#0E7C86] dark:text-teal-300';
+
+                    return (
+                      <button
+                        key={prog.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedProgramId(prog.id);
+                          setJudgeSubView('scoring');
+                        }}
+                        className="w-full min-h-[76px] p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 text-left hover:border-[#0E7C86]/50 active:scale-[0.99] transition cursor-pointer shadow-xs"
+                      >
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-mono text-xs font-extrabold text-[#0E7C86] dark:text-teal-300">
+                              {numLabel} &bull;
+                            </span>
+                            <span className="font-bold text-sm sm:text-base text-[#0F2A4A] dark:text-white truncate">
+                              {prog.name}
+                            </span>
+                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                            {progSummit?.name || 'Summit'} &middot; {timeVenue || 'Schedule TBD'}
+                          </p>
+                          <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-slate-600 dark:text-slate-300 pt-0.5">
+                            <span>{divLabel}</span>
+                            <span>&bull;</span>
+                            <span>{formatLabel}</span>
+                            <span>&bull;</span>
+                            <span>{progEntryCount} {formatLabel === 'Group' ? 'teams' : 'participants'}</span>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${badgeClass}`}>
+                            {badgeText}
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-slate-400" />
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               )}
             </div>
           ) : (
             <>
-              {/* Summit and Program Filter Toolbar */}
-              <div className="p-3.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                    <Filter className="w-3.5 h-3.5 text-[#0E7C86]" />
-                    <span>Allocated Summit:</span>
-                  </span>
-                  <select
-                    value={selectedSummitFilter}
-                    onChange={(e) => setSelectedSummitFilter(e.target.value)}
-                    className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-white"
-                  >
-                    <option value="all">
-                      All Allocated Summits ({publishedSummits.length} Summits • {assignedPrograms.length} Events)
-                    </option>
-                    {publishedSummits.map(s => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.date || 'Scheduled'})
-                      </option>
-                    ))}
-                  </select>
-                </div>
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => requestGuardedAction(() => setJudgeSubView('list'))}
+                  className="min-h-[44px] px-3 py-2 -ml-2 rounded-xl text-xs font-bold text-[#0E7C86] dark:text-teal-300 hover:bg-teal-500/10 inline-flex items-center gap-1.5 transition cursor-pointer"
+                >
+                  <ArrowLeft className="w-4 h-4" />
+                  <span>Back to Programs</span>
+                </button>
+              </div>
 
-                <div className="relative w-full sm:w-64">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
+              {/* Event Card */}
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
+              EVENT
+            </div>
+            <button
+              type="button"
+              onClick={() => setEventSheetOpen(true)}
+              className="w-full min-h-[68px] p-4 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 text-left hover:border-[#0E7C86]/40 transition cursor-pointer"
+            >
+              {currentProgram ? (
+                (() => {
+                  const progSummit = summits.find((s) => s.id === currentProgram.summitId);
+                  const venueTime = [currentProgram.venue || currentProgram.stage, currentProgram.time]
+                    .filter(Boolean)
+                    .join(' • ');
+                  const statusLabel = isLocked ? 'Closed' : !canEditMarks ? 'Locked' : 'Open';
+                  const statusClasses = isLocked
+                    ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                    : !canEditMarks
+                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                      : 'bg-teal-500/15 text-[#0E7C86] dark:text-teal-300';
+                  return (
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-sm sm:text-base text-[#0F2A4A] dark:text-white truncate">
+                          {currentProgram.name}
+                        </span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${statusClasses}`}>
+                          {statusLabel}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {progSummit?.name || 'Summit'} &middot; {venueTime || 'Venue not set'}
+                      </p>
+                    </div>
+                  );
+                })()
+              ) : (
+                <div className="min-w-0 flex-1">
+                  <p className="font-bold text-sm text-[#0F2A4A] dark:text-white">
+                    Select an event
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {assignedPrograms.length === 0
+                      ? 'No assigned events for this summit'
+                      : `${assignedPrograms.length} assigned event(s) available`}
+                  </p>
+                </div>
+              )}
+
+              <span className="min-h-[44px] px-2 inline-flex items-center gap-1 text-xs font-bold text-[#0E7C86] dark:text-teal-300 shrink-0">
+                <span>Change</span>
+                <ChevronRight className="w-4 h-4" />
+              </span>
+            </button>
+          </div>
+
+          {/* Participants Section */}
+          {currentProgram ? (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-1">
+                <h3 className="text-sm font-bold text-[#0F2A4A] dark:text-white">
+                  Participants ({currentEntries.length})
+                </h3>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Marks out of 10
+                </span>
+              </div>
+
+              {currentEntries.length > 8 && (
+                <div className="relative">
+                  <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
                   <input
                     type="text"
-                    placeholder="Search assigned event..."
-                    value={searchFilter}
-                    onChange={(e) => setSearchFilter(e.target.value)}
-                    className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
+                    value={participantSearch}
+                    onChange={(e) => setParticipantSearch(e.target.value)}
+                    placeholder="Filter by name, CIC no, or class..."
+                    className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#111B2B] text-xs text-[#0F2A4A] dark:text-white"
                   />
                 </div>
-              </div>
+              )}
 
-              {/* Programs Selector Pills */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <label className="text-xs font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider block">
-                    Available Events ({assignedPrograms.length}):
-                  </label>
-                  {!canEditMarks && (
-                    <span className="text-[11px] text-amber-600 dark:text-amber-400 font-semibold flex items-center gap-1">
-                      <Lock className="w-3 h-3" />
-                      <span>Marks locked after submission (Admin Restricted)</span>
-                    </span>
-                  )}
+              {currentEntries.length === 0 ? (
+                <div className="p-8 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] text-center text-xs text-slate-500 dark:text-slate-400">
+                  No participants registered for this event yet.
                 </div>
+              ) : (
+                <div className="rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
+                  {currentEntries.map((entry, index) => {
+                    const st = (students || []).find((s) => s.id === entry.studentId);
+                    const entryMembers = resolveEntryMembers(entry);
+                    const tm =
+                      teamsMap?.[entry.teamId || st?.teamId] ||
+                      (teams || []).find((t) => t.id === (entry.teamId || st?.teamId));
+                    const isGroup = Boolean(
+                      currentProgram?.type === 'group' ||
+                      currentProgram?.isGroup ||
+                      entry.groupName ||
+                      entryMembers.length > 1
+                    );
+                    const { classLabel, sectionLabel } = resolveClassAndSection(entryMembers, currentProgram);
 
-                {assignedPrograms.length === 0 ? (
-                  <div className="p-6 rounded-2xl bg-amber-50 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800 text-center space-y-2">
-                    <AlertCircle className="w-6 h-6 text-amber-600 mx-auto" />
-                    <h4 className="font-bold text-sm text-amber-900 dark:text-amber-200">
-                      No Events in Selected Summit
-                    </h4>
-                    <p className="text-xs text-amber-800 dark:text-amber-300 max-w-md mx-auto">
-                      No active events match your current filter. Choose &quot;All Allocated Summits&quot; or contact an Admin.
-                    </p>
-                  </div>
-                ) : (
-                  <div className="flex gap-2 overflow-x-auto pb-2">
-                    {assignedPrograms.map(p => (
-                      <button
-                        key={p.id}
-                        onClick={() => setSelectedProgramId(p.id)}
-                        className={`px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition flex items-center gap-1.5 shrink-0 ${
-                          selectedProgramId === p.id
-                            ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
-                            : 'bg-white dark:bg-[#0F1B2B] text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-teal-500'
+                    const val = marksState[entry.id] ?? '';
+                    const isInvalid = isMarkValueInvalid(val);
+                    const isRowFailed = Boolean(failedRowIds[entry.id]);
+
+                    const existingMark = (marks || []).find(
+                      (m) =>
+                        m.programId === selectedProgramId &&
+                        (m.entryId === entry.id || m.studentId === entry.studentId) &&
+                        m.enteredBy === currentUser?.id
+                    );
+                    const hasSubmitted = Boolean(existingMark);
+                    const isEditingRestricted = hasSubmitted && !canEditMarks;
+                    const isReadOnly = isLocked || isEditingRestricted;
+                    const isActiveRow = activeEntryId === entry.id;
+                    const isSavedClean = hasSubmitted && String(val) === String(savedMarksBaseline[entry.id] ?? '');
+
+                    return (
+                      <div
+                        key={entry.id}
+                        onClick={() => setActiveEntryId(entry.id)}
+                        className={`p-3.5 sm:px-4 space-y-2 transition cursor-pointer ${
+                          isRowFailed
+                            ? 'bg-rose-500/10'
+                            : isActiveRow
+                              ? 'bg-teal-50/60 dark:bg-teal-950/30 ring-1 ring-inset ring-[#0E7C86]/40'
+                              : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.02]'
                         }`}
                       >
-                        {p.status === 'locked' || p.status === 'published' ? (
-                          <Lock className="w-3.5 h-3.5 text-rose-400" />
-                        ) : (
-                          <Unlock className="w-3.5 h-3.5 text-emerald-400" />
-                        )}
-                        <span>{p.name}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-              </div>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                            <span className={`w-7 h-7 rounded-full font-mono font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 ${
+                              isActiveRow
+                                ? 'bg-[#0E7C86] text-white'
+                                : 'bg-slate-100 dark:bg-white/[0.08] text-slate-600 dark:text-slate-300'
+                            }`}>
+                              {index + 1}
+                            </span>
 
-              {/* Selected Program Header Card */}
-              {currentProgram && (
-                <div className="p-4 rounded-xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4 text-xs">
-                  <div className="flex items-center gap-4 flex-wrap">
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Event</span>
-                      <span className="font-bold text-sm text-[#0F2A4A] dark:text-white">{currentProgram.name}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Summit</span>
-                      <span className="font-semibold text-teal-700 dark:text-teal-400">
-                        {(summits || []).find(s => s.id === currentProgram.summitId)?.name || 'Summit Gathering'}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold">Venue & Time</span>
-                      <span className="font-semibold">{currentProgram.stage || 'Auditorium'} • {currentProgram.time || '10:00 AM'}</span>
-                    </div>
-                    <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-bold mb-1">Status</span>
-                      <StatusBadge
-                        status={isLocked ? 'danger' : 'info'}
-                        label={isLocked ? 'Locked / Closed' : 'Open for Scoring'}
-                      />
-                    </div>
-                  </div>
-
-                  {!isLocked && (
-                    <button
-                      onClick={handleSaveAllMarks}
-                      className="px-4 py-2 bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] dark:hover:bg-teal-700 text-white font-semibold rounded-xl flex items-center gap-1.5 shadow-xs transition"
-                    >
-                      <Save className="w-3.5 h-3.5" />
-                      <span>Save All Valid Scores</span>
-                    </button>
-                  )}
-                </div>
-              )}
-
-              {/* Participant Search and Summary Header */}
-              {currentProgram && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-300">
-                    <Users className="w-4 h-4 text-[#0E7C86]" />
-                    <span>Student Participants ({currentEntries.length}):</span>
-                    <span className="text-slate-400 font-normal">
-                      Enter marks out of 10. {!canEditMarks && '(Locked once saved)'}
-                    </span>
-                  </div>
-
-                  <div className="relative w-full sm:w-72">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-                    <input
-                      type="text"
-                      placeholder="Filter student name, CIC No, class..."
-                      value={participantSearch}
-                      onChange={(e) => setParticipantSearch(e.target.value)}
-                      className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-white"
-                    />
-                  </div>
-                </div>
-              )}
-
-              {/* MOBILE VIEW (Screens < 768px): Native Card Feed */}
-              {currentProgram && (
-                <div className="md:hidden space-y-3">
-                  {currentEntries.length === 0 ? (
-                    <div className="p-8 text-center bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 text-slate-400 italic text-xs">
-                      No student participants found matching your selection.
-                    </div>
-                  ) : (
-                    currentEntries.map((entry, index) => {
-                      const st = (students || []).find(s => s.id === entry.studentId);
-                      const entryMembers = resolveEntryMembers(entry);
-                      const tm = teamsMap?.[entry.teamId || st?.teamId] || (teams || []).find(t => t.id === (entry.teamId || st?.teamId));
-                      const isGroup = Boolean(
-                        currentProgram?.type === 'group' ||
-                        currentProgram?.isGroup ||
-                        entry.groupName ||
-                        entryMembers.length > 1
-                      );
-                      const { classLabel, sectionLabel } = resolveClassAndSection(entryMembers, currentProgram);
-
-                      const val = marksState[entry.id] || '';
-                      const gradeInfo = getGradeInfo(val);
-
-                      const existingMark = (marks || []).find(
-                        m => m.programId === selectedProgramId &&
-                          (m.entryId === entry.id || m.studentId === entry.studentId) &&
-                          m.enteredBy === currentUser?.id
-                      );
-                      const hasSubmitted = Boolean(existingMark);
-                      const isEditingRestricted = hasSubmitted && !canEditMarks;
-                      const isRowDisabled = isLocked || isEditingRestricted;
-                      const isRowSaved = Boolean(savedRowIds[entry.id]);
-
-                      return (
-                        <div
-                          key={entry.id}
-                          className="p-3.5 bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 transition"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono font-bold text-xs flex items-center justify-center shrink-0">
-                                {index + 1}
-                              </span>
-                              <div
-                                className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-xs"
-                                style={{ backgroundColor: tm?.color || '#0E7C86' }}
-                              >
-                                {st?.name ? st.name.charAt(0).toUpperCase() : 'S'}
-                              </div>
-                              <div className="min-w-0 flex-1">
-                                <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                                  {isGroup ? (tm?.name || 'Team Entry') : (st?.name || 'Student Name')}
-                                </h4>
-                                <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
-                                  {!isGroup && (
-                                    <>
-                                      <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">
-                                        {st?.cicNo || 'WAFY-ID'}
-                                      </span>
-                                      <span>•</span>
-                                    </>
-                                  )}
-                                  <span>{isGroup ? `${entryMembers.length} Nominated Members • ${sectionLabel}` : `${classLabel} • ${sectionLabel}`}</span>
-                                </div>
-                              </div>
-                            </div>
-
-                            <div className="flex flex-col items-end gap-1 shrink-0">
-                              <span
-                                className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-xs"
-                                style={{ backgroundColor: tm?.color || '#0E7C86' }}
-                              >
-                                {tm?.name || 'House'}
-                              </span>
-                              <span className={`px-1.5 py-0.2 rounded text-[9px] font-bold ${
-                                hasSubmitted
-                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                  : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                              }`}>
-                                {hasSubmitted ? (isEditingRestricted ? 'Locked' : 'Saved') : 'Pending'}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Group Members */}
-                          {isGroup && entryMembers.length > 0 && (
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-900/60 p-2 rounded-xl space-y-1">
-                              <span className="text-[10px] font-bold uppercase text-slate-400 block">
-                                Nominated Members ({entryMembers.length}):
-                              </span>
-                              {entryMembers.map((mem, mIdx) => {
-                                const memClass = classesMap?.[mem?.classId]?.name || mem?.className || mem?.classId || '—';
-                                const memSec = getSectionDisplayName(getEffectiveStudentSectionId(mem, classesMap), sections);
-                                return (
-                                  <div key={mem.id || mIdx} className="flex flex-wrap items-center gap-1.5 font-medium">
-                                    <span className="text-slate-400 font-mono text-[10px]">{mIdx + 1}.</span>
-                                    <span className="text-slate-800 dark:text-slate-200 font-semibold">{mem.name || 'Student'}</span>
-                                    {mem.cicNo && (
-                                      <span className="text-emerald-600 dark:text-emerald-400 font-mono text-[10px]">
-                                        ({mem.cicNo})
+                            <div className="min-w-0 flex-1">
+                              {isGroup && entryMembers.length > 0 ? (
+                                <div className="space-y-1">
+                                  {entryMembers.map((mem, mIdx) => {
+                                    const memClass = classesMap?.[mem?.classId]?.name || mem?.className || mem?.classId || '—';
+                                    const memSec = getSectionDisplayName(getEffectiveStudentSectionId(mem, classesMap), sections);
+                                    return (
+                                      <div key={mem.id || mIdx} className="text-xs leading-snug">
+                                        <span className="text-slate-400 font-mono mr-1">{mIdx + 1}.</span>
+                                        <span className="font-bold text-[#0F2A4A] dark:text-white">{mem.name || 'Student'}</span>
+                                        {mem.cicNo && (
+                                          <span className="font-mono text-[11px] text-emerald-600 dark:text-emerald-400 ml-1">
+                                            ({mem.cicNo})
+                                          </span>
+                                        )}
+                                        <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-1">
+                                          &bull; {memClass} &bull; {memSec}
+                                        </span>
+                                      </div>
+                                    );
+                                  })}
+                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 flex items-center gap-2 flex-wrap">
+                                    <span>{tm?.name || 'House Team'} &middot; {entryMembers.length} {entryMembers.length === 1 ? 'member' : 'members'}</span>
+                                    {isSavedClean && (
+                                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                                        <Check className="w-3 h-3" /> Saved
                                       </span>
                                     )}
-                                    <span className="text-[10px] text-slate-400">• {memClass} • {memSec}</span>
+                                  </p>
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-center gap-2">
+                                    <p className="font-bold text-sm text-[#0F2A4A] dark:text-white truncate">
+                                      {st?.name || entryMembers[0]?.name || 'Student'}
+                                    </p>
+                                    {isSavedClean && (
+                                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                        <Check className="w-3 h-3" /> Saved
+                                      </span>
+                                    )}
                                   </div>
-                                );
-                              })}
-                            </div>
-                          )}
-
-                          {/* Controls */}
-                          <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800/80">
-                            <div className="flex items-center gap-2">
-                              <div className="flex items-center gap-1.5">
-                                <input
-                                  type="number"
-                                  step="0.1"
-                                  min="0"
-                                  max="10"
-                                  inputMode="decimal"
-                                  disabled={isRowDisabled}
-                                  value={val}
-                                  onChange={(e) => handleMarkChange(entry.id, e.target.value)}
-                                  placeholder="0.0"
-                                  title={isEditingRestricted ? "Mark editing restricted by Admin" : "Score (0.0 to 10.0)"}
-                                  className={`w-20 h-11 text-center font-mono font-bold text-base rounded-xl border-2 ${
-                                    isEditingRestricted
-                                      ? 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                                      : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white focus:border-[#0E7C86] focus:bg-white'
-                                  } transition`}
-                                />
-                                <span className="font-bold text-xs text-slate-400">/ 10</span>
-                              </div>
-
-                              {gradeInfo && (
-                                <span className={`px-2 py-1 rounded-xl text-xs font-bold ${gradeInfo.color}`}>
-                                  {gradeInfo.grade}
-                                </span>
+                                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                                    {tm?.name || 'House Team'} &middot; {st?.cicNo || entryMembers[0]?.cicNo || 'CIC'} &middot; {classLabel} &middot; {sectionLabel}
+                                  </p>
+                                </>
                               )}
                             </div>
-
-                            {isEditingRestricted ? (
-                              <div className="flex items-center gap-1 px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-500 text-[11px] font-semibold border border-slate-200 dark:border-slate-700">
-                                <Lock className="w-3.5 h-3.5 text-amber-500" />
-                                <span>Locked</span>
-                              </div>
-                            ) : !isLocked && (
-                              <button
-                                type="button"
-                                onClick={() => handleSaveIndividualMark(entry)}
-                                disabled={val === '' || val == null}
-                                className={`h-11 px-4 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-sm transition active:scale-95 ${
-                                  isRowSaved
-                                    ? 'bg-emerald-600 text-white'
-                                    : val === '' || val == null
-                                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                                      : 'bg-[#0E7C86] hover:bg-teal-700 text-white'
-                                }`}
-                              >
-                                {isRowSaved ? (
-                                  <>
-                                    <Check className="w-4 h-4" />
-                                    <span>Saved</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Save className="w-4 h-4" />
-                                    <span>{hasSubmitted ? 'Update' : 'Save'}</span>
-                                  </>
-                                )}
-                              </button>
-                            )}
                           </div>
 
-                          {/* Quick Fast Tap Chips */}
-                          {!isRowDisabled && (
-                            <div className="flex items-center gap-1.5 overflow-x-auto pt-1 pb-0.5">
-                              <span className="text-[10px] text-slate-400 font-semibold shrink-0 pr-1">Fast:</span>
-                              {['7.0', '7.5', '8.0', '8.5', '9.0', '9.5', '10.0'].map(preset => (
-                                <button
-                                  key={preset}
-                                  type="button"
-                                  onClick={() => handleMarkChange(entry.id, preset)}
-                                  className={`h-7 px-2.5 rounded-lg text-xs font-mono font-bold transition shrink-0 active:scale-95 ${
-                                    val === preset
-                                      ? 'bg-[#0E7C86] text-white shadow-xs'
-                                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-                                  }`}
-                                >
-                                  {preset}
-                                </button>
-                              ))}
-                            </div>
-                          )}
+                          <input
+                            type="number"
+                            step="0.1"
+                            min="0"
+                            max="10"
+                            inputMode="decimal"
+                            readOnly={isReadOnly}
+                            disabled={isReadOnly}
+                            value={val}
+                            onFocus={() => setActiveEntryId(entry.id)}
+                            onClick={(e) => e.stopPropagation()}
+                            onChange={(e) => handleMarkChange(entry.id, e.target.value)}
+                            placeholder="0–10"
+                            aria-label={`Score for ${st?.name || tm?.name || 'participant'}`}
+                            className={`w-[56px] min-h-[44px] text-center font-mono font-bold text-sm rounded-xl border-2 shrink-0 transition ${
+                              isInvalid || isRowFailed
+                                ? 'border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-300'
+                                : isReadOnly
+                                  ? 'border-slate-200 dark:border-white/[0.08] bg-slate-100 dark:bg-white/[0.04] text-slate-400 cursor-not-allowed'
+                                  : 'border-slate-200 dark:border-white/[0.12] bg-slate-50 dark:bg-[#0B1320] text-[#0F2A4A] dark:text-white focus:border-[#0E7C86] focus:outline-none'
+                            }`}
+                          />
                         </div>
-                      );
-                    })
-                  )}
-                </div>
-              )}
 
-              {/* DESKTOP VIEW (Screens >= 768px): Full Table */}
-              {currentProgram && (
-                <div className="hidden md:block bg-white dark:bg-[#0F1B2B] rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-slate-50 dark:bg-slate-900 font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800 text-[11px]">
-                        <tr>
-                          <th className="py-2.5 px-3 w-10 text-center">#</th>
-                          <th className="py-2.5 px-3 sm:px-4 sticky left-0 bg-slate-50 dark:bg-slate-900 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">Student Participant (Name &amp; CIC No)</th>
-                          <th className="hidden sm:table-cell py-2.5 px-3">Class &amp; Section</th>
-                          <th className="hidden md:table-cell py-2.5 px-3">House Team &amp; Field</th>
-                          <th className="py-2.5 px-3 text-center min-w-[130px] sm:min-w-[190px]">Score (0.0 to 10.0)</th>
-                          <th className="py-2.5 px-3 text-center">Grade &amp; Status</th>
-                          {!isLocked && <th className="py-2.5 px-3 text-right">Action</th>}
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {currentEntries.length === 0 ? (
-                          <tr>
-                            <td colSpan={7} className="py-10 text-center text-slate-400 italic">
-                              No student participants found matching your selection.
-                            </td>
-                          </tr>
-                        ) : (
-                          currentEntries.map((entry, index) => {
-                            const st = (students || []).find(s => s.id === entry.studentId);
-                            const entryMembers = resolveEntryMembers(entry);
-                            const tm = teamsMap?.[entry.teamId || st?.teamId] || (teams || []).find(t => t.id === (entry.teamId || st?.teamId));
-                            const fld = fieldsMap?.[st?.fieldId] || (fields || []).find(f => f.id === st?.fieldId);
-                            const isGroup = Boolean(
-                              currentProgram?.type === 'group' ||
-                              currentProgram?.isGroup ||
-                              entry.groupName ||
-                              entryMembers.length > 1
-                            );
-                            const { classLabel, sectionLabel } = resolveClassAndSection(entryMembers, currentProgram);
-
-                            const val = marksState[entry.id] || '';
-                            const gradeInfo = getGradeInfo(val);
-
-                            const existingMark = (marks || []).find(
-                              m => m.programId === selectedProgramId &&
-                                (m.entryId === entry.id || m.studentId === entry.studentId) &&
-                                m.enteredBy === currentUser?.id
-                            );
-                            const hasSubmitted = Boolean(existingMark);
-                            const isEditingRestricted = hasSubmitted && !canEditMarks;
-                            const isRowDisabled = isLocked || isEditingRestricted;
-                            const isRowSaved = Boolean(savedRowIds[entry.id]);
-
-                            return (
-                              <tr key={entry.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
-                                <td className="py-3 px-4 text-center font-mono font-bold text-slate-400">
-                                  {index + 1}
-                                </td>
-
-                                <td className="py-2.5 px-3 sm:px-4 sticky left-0 bg-white dark:bg-[#0F1B2B] z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
-                                  {isGroup ? (
-                                    <div className="space-y-1.5">
-                                      {entryMembers.length > 0 ? (
-                                        <div className="text-xs text-slate-600 dark:text-slate-300 space-y-1">
-                                          {entryMembers.map((mem, mIdx) => {
-                                            const memClass = classesMap?.[mem?.classId]?.name || mem?.className || mem?.classId || '—';
-                                            const memSec = getSectionDisplayName(getEffectiveStudentSectionId(mem, classesMap), sections);
-                                            return (
-                                              <div key={mem.id || mIdx} className="flex flex-wrap items-center gap-1.5">
-                                                <span className="font-mono text-[11px] text-slate-400">{mIdx + 1}.</span>
-                                                <span className="font-bold text-slate-900 dark:text-white">{mem.name || 'Student'}</span>
-                                                {mem.cicNo && (
-                                                  <span className="font-mono text-[11px] text-emerald-700 dark:text-emerald-400">({mem.cicNo})</span>
-                                                )}
-                                                <span className="text-[11px] text-slate-500">• {memClass} • {memSec}</span>
-                                              </div>
-                                            );
-                                          })}
-                                        </div>
-                                      ) : (
-                                        <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5 text-xs sm:text-sm">
-                                          <Users className="w-4 h-4 text-[#0E7C86]" />
-                                          <span>{tm?.name || 'Team Entry'}</span>
-                                        </div>
-                                      )}
-                                    </div>
-                                  ) : (
-                                    <div className="flex items-center gap-2.5 sm:gap-3">
-                                      <div
-                                        className="w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-xs"
-                                        style={{ backgroundColor: tm?.color || '#0E7C86' }}
-                                      >
-                                        {st?.name ? st.name.charAt(0).toUpperCase() : 'S'}
-                                      </div>
-                                      <div>
-                                        <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
-                                          {st?.name || 'Student Name'}
-                                        </div>
-                                        <div className="text-[10px] sm:text-[11px] text-emerald-700 dark:text-emerald-400 font-mono font-semibold flex items-center gap-1.5 mt-0.5 flex-wrap">
-                                          <span className="flex items-center gap-1">
-                                            <GraduationCap className="w-3.5 h-3.5" />
-                                            <span>CIC: {st?.cicNo || 'WAFY-ID'}</span>
-                                          </span>
-                                          <span
-                                            className="sm:hidden font-sans font-bold text-white px-2 py-0.2 rounded-full text-[9px]"
-                                            style={{ backgroundColor: tm?.color || '#0E7C86' }}
-                                          >
-                                            {tm?.name || 'House'}
-                                          </span>
-                                          <span className="sm:hidden text-slate-400 font-sans text-[10px]">
-                                            • {classLabel}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    </div>
-                                  )}
-                                </td>
-
-                                <td className="hidden sm:table-cell py-2.5 px-3">
-                                  <div className="font-semibold text-slate-800 dark:text-slate-200">
-                                    {classLabel}
-                                  </div>
-                                  <div className="text-[11px] text-slate-500 uppercase tracking-wide">
-                                    {sectionLabel}
-                                  </div>
-                                </td>
-
-                                <td className="hidden md:table-cell py-2.5 px-3">
-                                  <div className="space-y-1">
-                                    <span
-                                      className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold text-white shadow-xs"
-                                      style={{ backgroundColor: tm?.color || '#0ca6b4ff' }}
-                                    >
-                                      <span>{tm?.name || 'House Team'}</span>
-                                    </span>
-                                    {fld?.name && (
-                                      <div className="text-[11px] text-slate-500 font-medium">
-                                        Field: {fld.name}
-                                      </div>
-                                    )}
-                                  </div>
-                                </td>
-
-                                <td className="py-3 px-4">
-                                  <div className="flex flex-col items-center gap-1.5">
-                                    <div className="flex items-center gap-1">
-                                      <input
-                                        type="number"
-                                        step="0.1"
-                                        min="0"
-                                        max="10"
-                                        inputMode="decimal"
-                                        disabled={isRowDisabled}
-                                        value={val}
-                                        onChange={(e) => handleMarkChange(entry.id, e.target.value)}
-                                        placeholder="0.0 - 10.0"
-                                        title={isEditingRestricted ? "Mark editing restricted by Admin" : "Score (0.0 to 10.0)"}
-                                        className={`w-28 p-2 font-mono font-bold text-center text-base sm:text-sm min-h-[44px] rounded-xl border ${
-                                          isEditingRestricted
-                                            ? 'border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                                            : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-white focus:ring-2 focus:ring-[#0E7C86] focus:border-[#0E7C86]'
-                                        } shadow-xs transition`}
-                                      />
-                                      <span className="font-bold text-xs text-slate-400">/ 10</span>
-                                    </div>
-
-                                    {!isRowDisabled && (
-                                      <div className="flex items-center gap-1.5 flex-wrap justify-center pt-0.5">
-                                        {['7.0', '8.0', '8.5', '9.0', '9.5', '10.0'].map(preset => (
-                                          <button
-                                            key={preset}
-                                            type="button"
-                                            onClick={() => handleMarkChange(entry.id, preset)}
-                                            className={`min-h-[34px] min-w-[34px] px-2 py-1 rounded-lg text-xs font-mono font-bold transition active:scale-95 ${
-                                              val === preset
-                                                ? 'bg-[#0E7C86] text-white shadow-xs'
-                                                : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300'
-                                            }`}
-                                          >
-                                            {preset}
-                                          </button>
-                                        ))}
-                                      </div>
-                                    )}
-                                  </div>
-                                </td>
-
-                                <td className="py-3 px-4 text-center">
-                                  <div className="space-y-1 inline-flex flex-col items-center">
-                                    {gradeInfo ? (
-                                      <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${gradeInfo.color}`}>
-                                        {gradeInfo.text}
-                                      </span>
-                                    ) : (
-                                      <span className="text-[11px] text-slate-400 italic">No score</span>
-                                    )}
-
-                                    <div>
-                                      <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${
-                                        hasSubmitted
-                                          ? (isEditingRestricted
-                                              ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
-                                              : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300')
-                                          : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                                      }`}>
-                                        {hasSubmitted ? (isEditingRestricted ? `Locked (${val}/10)` : `Evaluated (${val}/10)`) : 'Pending'}
-                                      </span>
-                                    </div>
-                                  </div>
-                                </td>
-
-                                {!isLocked && (
-                                  <td className="py-3 px-4 text-right">
-                                    {isEditingRestricted ? (
-                                      <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-400 text-xs font-semibold border border-slate-200 dark:border-slate-700">
-                                        <Lock className="w-3 h-3 text-amber-500" />
-                                        <span>Locked</span>
-                                      </div>
-                                    ) : (
-                                      <button
-                                        onClick={() => handleSaveIndividualMark(entry)}
-                                        disabled={val === '' || val == null}
-                                        className={`px-3 py-1.5 font-semibold rounded-xl text-xs transition flex items-center gap-1 ml-auto shadow-xs ${
-                                          isRowSaved
-                                            ? 'bg-emerald-600 text-white'
-                                            : val === '' || val == null
-                                              ? 'bg-slate-200 dark:bg-slate-800 text-slate-400 cursor-not-allowed'
-                                              : 'bg-[#0E7C86] hover:bg-teal-700 text-white'
-                                        }`}
-                                      >
-                                        {isRowSaved ? (
-                                          <>
-                                            <Check className="w-3.5 h-3.5" />
-                                            <span>Saved</span>
-                                          </>
-                                        ) : (
-                                          <>
-                                            <Save className="w-3.5 h-3.5" />
-                                            <span>{hasSubmitted ? 'Update' : 'Save'}</span>
-                                          </>
-                                        )}
-                                      </button>
-                                    )}
-                                  </td>
-                                )}
-                              </tr>
-                            );
-                          })
+                        {/* Quick Preset Score Chips */}
+                        {!isReadOnly && (isActiveRow || currentEntries.length <= 6) && (
+                          <div
+                            className="flex items-center gap-1.5 pl-10 flex-wrap"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            {['7.0', '8.0', '8.5', '9.0', '9.5', '10.0'].map((preset) => (
+                              <button
+                                key={preset}
+                                type="button"
+                                onClick={() => {
+                                  setActiveEntryId(entry.id);
+                                  handleMarkChange(entry.id, preset);
+                                }}
+                                className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer ${
+                                  String(val) === preset
+                                    ? 'bg-[#0E7C86] text-white shadow-xs'
+                                    : 'bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 hover:bg-teal-500/15 hover:text-[#0E7C86]'
+                                }`}
+                              >
+                                {preset}
+                              </button>
+                            ))}
+                          </div>
                         )}
-                      </tbody>
-                    </table>
-                  </div>
+
+                        {isInvalid && (
+                          <p className="text-[11px] font-semibold text-rose-500 pl-10">
+                            Enter a valid mark between 0 and 10.
+                          </p>
+                        )}
+                        {isRowFailed && !isInvalid && (
+                          <p className="text-[11px] font-semibold text-rose-500 pl-10">
+                            Failed to save this score. Please retry.
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
               )}
+            </div>
+          ) : (
+            <div className="p-8 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] text-center space-y-2">
+              <AlertCircle className="w-7 h-7 text-amber-500 mx-auto" />
+              <p className="text-sm font-bold text-[#0F2A4A] dark:text-white">
+                {assignedPrograms.length === 0 ? 'No Programs Assigned Yet' : 'Select an Event to Score'}
+              </p>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {assignedPrograms.length === 0
+                  ? 'Fine Arts Convenor or Admin has not assigned any events to your judge account yet.'
+                  : 'Tap the Event card above to choose an assigned event.'}
+              </p>
+            </div>
+          )}
+
+          {/* Sticky Save Bar above Bottom Nav */}
+          {judgeSubView === 'scoring' && currentProgram && currentEntries.length > 0 && (
+            <div className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px))] left-0 right-0 z-40 bg-white/95 dark:bg-[#111B2B]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/[0.08] px-4 py-2.5">
+              <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
+                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+                  {scoredCount} of {currentEntries.length} scored
+                </span>
+                <button
+                  type="button"
+                  disabled={isSavingScores || !hasUnsavedChanges || isLocked || hasInvalidMarks || (!canEditMarks && currentEntries.every((e) => (marks || []).some((m) => m.programId === selectedProgramId && (m.entryId === e.id || m.studentId === e.studentId) && m.enteredBy === currentUser?.id)))}
+                  onClick={handleSaveAllMarks}
+                  className="flex-1 max-w-[220px] min-h-[44px] px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  {isSavingScores ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Saving...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save className="w-4 h-4" />
+                      <span>Save scores</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Event Picker Bottom Sheet */}
+          <Sheet
+            isOpen={eventSheetOpen}
+            onClose={() => setEventSheetOpen(false)}
+            title="Select Assigned Event"
+          >
+            <div className="space-y-3">
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
+                <input
+                  type="text"
+                  value={searchFilter}
+                  onChange={(e) => setSearchFilter(e.target.value)}
+                  placeholder="Search assigned events..."
+                  className="w-full min-h-[44px] pl-10 pr-4 py-2 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B1320] text-xs text-[#0F2A4A] dark:text-white"
+                />
+              </div>
+
+              {assignedPrograms.length === 0 ? (
+                <p className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  No assigned events match your filter.
+                </p>
+              ) : (
+                <div className="divide-y divide-slate-100 dark:divide-white/[0.06] max-h-[55vh] overflow-y-auto">
+                  {assignedPrograms.map((prog) => {
+                    const sm = summits.find((s) => s.id === prog.summitId);
+                    const isSelected = prog.id === selectedProgramId;
+                    const progLocked = prog.status === 'locked' || prog.status === 'published';
+                    return (
+                      <button
+                        key={prog.id}
+                        type="button"
+                        onClick={() => {
+                          setEventSheetOpen(false);
+                          if (prog.id !== selectedProgramId) {
+                            requestGuardedAction(() => setSelectedProgramId(prog.id));
+                          }
+                        }}
+                        className={`w-full min-h-[56px] py-3 px-2 flex items-center justify-between gap-3 text-left transition cursor-pointer ${
+                          isSelected ? 'text-[#0E7C86] dark:text-teal-300' : 'text-[#0F2A4A] dark:text-white'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <p className="font-bold text-sm truncate">{prog.name}</p>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {sm?.name || 'Summit'} &middot; {[prog.venue || prog.stage, prog.time].filter(Boolean).join(' • ') || 'Venue not set'}
+                          </p>
+                        </div>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                          progLocked
+                            ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                            : 'bg-teal-500/15 text-[#0E7C86] dark:text-teal-300'
+                        }`}>
+                          {progLocked ? 'Closed' : 'Open'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </Sheet>
+
+          {/* Unsaved Marks Guard */}
+          <ConfirmDialog
+            isOpen={Boolean(pendingSwitchAction)}
+            onClose={() => setPendingSwitchAction(null)}
+            onConfirm={() => {
+              const fn = pendingSwitchAction;
+              setPendingSwitchAction(null);
+              if (typeof fn === 'function') fn();
+            }}
+            title="Discard unsaved marks?"
+            message="You have typed marks that have not been saved yet. Discard unsaved marks and switch?"
+            confirmLabel="Discard"
+            isDestructive
+          />
             </>
           )}
         </div>
