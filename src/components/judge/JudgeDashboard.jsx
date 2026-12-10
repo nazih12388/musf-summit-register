@@ -301,23 +301,46 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
   const [marksState, setMarksState] = useState({});
   const [savedMarksBaseline, setSavedMarksBaseline] = useState({});
 
+  const getEntryKey = (entry) => {
+    if (!entry) return '';
+    if (entry.id) return entry.id;
+    const normTeam = String(entry.teamId || 'noteam').trim().toLowerCase();
+    return `${currentProgram?.summitId || 's'}_${selectedProgramId}_${normTeam}_${entry.studentId || 'row'}`;
+  };
+
+  const findExistingJudgeMark = (entry, progId = selectedProgramId) => {
+    if (!entry) return null;
+    const eKey = getEntryKey(entry);
+    return (
+      (marks || []).find(
+        (m) =>
+          m.programId === progId &&
+          m.enteredBy === currentUser?.id &&
+          ((entry.id && m.entryId === entry.id) ||
+            (eKey && m.entryId === eKey) ||
+            (entry.studentId && m.studentId === entry.studentId))
+      ) || null
+    );
+  };
+
   useEffect(() => {
     const initial = {};
-    (entries || []).filter(e => e.programId === selectedProgramId).forEach(e => {
-      const existing = (marks || []).find(
-        m => m.programId === selectedProgramId &&
-          (m.entryId === e.id || m.studentId === e.studentId) &&
-          m.enteredBy === currentUser?.id
-      );
-      if (existing) {
-        initial[e.id] = String(existing.marks);
+    currentEntries.forEach((e) => {
+      const eKey = getEntryKey(e);
+      const existing = findExistingJudgeMark(e, selectedProgramId);
+      const savedVal =
+        existing?.score ??
+        existing?.marks ??
+        (e.status === 'scored' && e.score != null ? e.score : null);
+      if (savedVal != null && savedVal !== '') {
+        initial[eKey] = String(savedVal);
       }
     });
     setMarksState(initial);
     setSavedMarksBaseline(initial);
     setFailedRowIds({});
     setActiveEntryId(null);
-  }, [selectedProgramId, entries, marks, currentUser]);
+  }, [selectedProgramId, currentEntries.length, marks, currentUser?.id]);
 
   const isMarkValueInvalid = (val) => {
     if (val === '' || val == null) return false;
@@ -326,20 +349,22 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
   };
 
   const hasInvalidMarks = useMemo(() => {
-    return currentEntries.some((entry) => isMarkValueInvalid(marksState[entry.id]));
+    return currentEntries.some((entry) => isMarkValueInvalid(marksState[getEntryKey(entry)]));
   }, [currentEntries, marksState]);
 
   const hasUnsavedChanges = useMemo(() => {
     return currentEntries.some((entry) => {
-      const cur = marksState[entry.id] ?? '';
-      const base = savedMarksBaseline[entry.id] ?? '';
+      const eKey = getEntryKey(entry);
+      const cur = marksState[eKey] ?? '';
+      const base = savedMarksBaseline[eKey] ?? '';
       return String(cur) !== String(base);
     });
   }, [currentEntries, marksState, savedMarksBaseline]);
 
   const scoredCount = useMemo(() => {
     return currentEntries.filter((entry) => {
-      const val = marksState[entry.id];
+      const eKey = getEntryKey(entry);
+      const val = marksState[eKey];
       return val !== '' && val != null && !isMarkValueInvalid(val);
     }).length;
   }, [currentEntries, marksState]);
@@ -358,19 +383,16 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     }
   };
 
-  const handleMarkChange = (entryId, val) => {
+  const handleMarkChange = (entryKey, val) => {
     // If mark editing is restricted and mark already exists, prevent changing
-    const existing = (marks || []).find(
-      m => m.programId === selectedProgramId &&
-        (m.entryId === entryId || (entries || []).find(e => e.id === entryId)?.studentId === m.studentId) &&
-        m.enteredBy === currentUser?.id
-    );
+    const targetEntry = currentEntries.find((e) => getEntryKey(e) === entryKey);
+    const existing = findExistingJudgeMark(targetEntry, selectedProgramId);
     if (!canEditMarks && existing) {
       setToastMsg('Mark editing is restricted by Admin. Submitted scores cannot be changed.');
       setTimeout(() => setToastMsg(''), 3000);
       return;
     }
-    setMarksState(prev => ({ ...prev, [entryId]: val }));
+    setMarksState(prev => ({ ...prev, [entryKey]: val }));
   };
 
   const isSyntheticPlaceholderName = (name) => {
@@ -522,13 +544,10 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
     try {
       for (const entry of currentEntries) {
-        const val = marksState[entry.id];
+        const eKey = getEntryKey(entry);
+        const val = marksState[eKey];
         if (val != null && val !== '') {
-          const existing = (marks || []).find(
-            m => m.programId === selectedProgramId &&
-              (m.entryId === entry.id || m.studentId === entry.studentId) &&
-              m.enteredBy === currentUser?.id
-          );
+          const existing = findExistingJudgeMark(entry, selectedProgramId);
           if (!canEditMarks && existing) {
             skippedLocked++;
             continue;
@@ -537,8 +556,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
             await Promise.resolve(
               submitJudgeMark(
                 selectedProgramId,
-                entry.id,
-                entry.studentId,
+                eKey,
+                entry.studentId || null,
                 currentUser.id,
                 currentUser.name,
                 val,
@@ -547,7 +566,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
             );
             savedCount++;
           } catch {
-            failedIds[entry.id] = true;
+            failedIds[eKey] = true;
           }
         }
       }
@@ -758,7 +777,13 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                     const progMyMarks = (marks || []).filter(
                       (m) => m.programId === prog.id && m.enteredBy === currentUser?.id
                     );
-                    const isScored = progEntryCount > 0 && progMyMarks.length >= progEntryCount;
+                    const scoredEntryIds = new Set(progMyMarks.map((m) => m.entryId).filter(Boolean));
+                    progEntriesRaw.forEach((e) => {
+                      if (e.status === 'scored' && e.score != null) {
+                        scoredEntryIds.add(e.id);
+                      }
+                    });
+                    const isScored = progEntryCount > 0 && scoredEntryIds.size >= progEntryCount;
                     const divLabel = prog.sectionId
                       ? getSectionDisplayName(prog.sectionId, sections)
                       : prog.division || 'All';
@@ -931,26 +956,22 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                     );
                     const { classLabel, sectionLabel } = resolveClassAndSection(entryMembers, currentProgram);
 
-                    const val = marksState[entry.id] ?? '';
+                    const eKey = getEntryKey(entry);
+                    const val = marksState[eKey] ?? '';
                     const isInvalid = isMarkValueInvalid(val);
-                    const isRowFailed = Boolean(failedRowIds[entry.id]);
+                    const isRowFailed = Boolean(failedRowIds[eKey]);
 
-                    const existingMark = (marks || []).find(
-                      (m) =>
-                        m.programId === selectedProgramId &&
-                        (m.entryId === entry.id || m.studentId === entry.studentId) &&
-                        m.enteredBy === currentUser?.id
-                    );
-                    const hasSubmitted = Boolean(existingMark);
+                    const existingMark = findExistingJudgeMark(entry, selectedProgramId);
+                    const hasSubmitted = Boolean(existingMark) || (entry.status === 'scored' && entry.score != null);
                     const isEditingRestricted = hasSubmitted && !canEditMarks;
                     const isReadOnly = isLocked || isEditingRestricted;
-                    const isActiveRow = activeEntryId === entry.id;
-                    const isSavedClean = hasSubmitted && String(val) === String(savedMarksBaseline[entry.id] ?? '');
+                    const isActiveRow = activeEntryId === eKey;
+                    const isSavedClean = hasSubmitted && val !== '' && String(val) === String(savedMarksBaseline[eKey] ?? val);
 
                     return (
                       <div
-                        key={entry.id}
-                        onClick={() => setActiveEntryId(entry.id)}
+                        key={eKey}
+                        onClick={() => setActiveEntryId(eKey)}
                         className={`p-3.5 sm:px-4 space-y-2 transition cursor-pointer ${
                           isRowFailed
                             ? 'bg-rose-500/10'
@@ -993,8 +1014,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                   <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 flex items-center gap-2 flex-wrap">
                                     <span>{tm?.name || 'House Team'} &middot; {entryMembers.length} {entryMembers.length === 1 ? 'member' : 'members'}</span>
                                     {isSavedClean && (
-                                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
-                                        <Check className="w-3 h-3" /> Saved
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                                        <Check className="w-3 h-3" /> Scored {Number(val).toFixed(1)}/10
                                       </span>
                                     )}
                                   </p>
@@ -1006,8 +1027,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                       {st?.name || entryMembers[0]?.name || 'Student'}
                                     </p>
                                     {isSavedClean && (
-                                      <span className="inline-flex items-center gap-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
-                                        <Check className="w-3 h-3" /> Saved
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
+                                        <Check className="w-3 h-3" /> Scored {Number(val).toFixed(1)}/10
                                       </span>
                                     )}
                                   </div>
@@ -1028,9 +1049,9 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                             readOnly={isReadOnly}
                             disabled={isReadOnly}
                             value={val}
-                            onFocus={() => setActiveEntryId(entry.id)}
+                            onFocus={() => setActiveEntryId(eKey)}
                             onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => handleMarkChange(entry.id, e.target.value)}
+                            onChange={(e) => handleMarkChange(eKey, e.target.value)}
                             placeholder="0–10"
                             aria-label={`Score for ${st?.name || tm?.name || 'participant'}`}
                             className={`w-[56px] min-h-[44px] text-center font-mono font-bold text-sm rounded-xl border-2 shrink-0 transition ${
@@ -1054,8 +1075,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                 key={preset}
                                 type="button"
                                 onClick={() => {
-                                  setActiveEntryId(entry.id);
-                                  handleMarkChange(entry.id, preset);
+                                  setActiveEntryId(eKey);
+                                  handleMarkChange(eKey, preset);
                                 }}
                                 className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-mono font-bold transition cursor-pointer ${
                                   String(val) === preset
@@ -1108,7 +1129,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                 </span>
                 <button
                   type="button"
-                  disabled={isSavingScores || !hasUnsavedChanges || isLocked || hasInvalidMarks || (!canEditMarks && currentEntries.every((e) => (marks || []).some((m) => m.programId === selectedProgramId && (m.entryId === e.id || m.studentId === e.studentId) && m.enteredBy === currentUser?.id)))}
+                  disabled={isSavingScores || !hasUnsavedChanges || isLocked || hasInvalidMarks || (!canEditMarks && currentEntries.every((e) => Boolean(findExistingJudgeMark(e, selectedProgramId))))}
                   onClick={handleSaveAllMarks}
                   className="flex-1 max-w-[220px] min-h-[44px] px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                 >

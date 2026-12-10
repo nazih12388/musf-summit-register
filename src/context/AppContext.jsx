@@ -3035,37 +3035,74 @@ export const AppProvider = ({ children }) => {
     };
 
     // MARKS
-    const submitJudgeMark = (programId, entryId, studentId, judgeId, judgeName, markVal, actor) => {
+    const submitJudgeMark = async (programId, entryId, studentId, judgeId, judgeName, markVal, actor) => {
       const num = Math.min(10, Math.max(0, parseFloat(markVal) || 0));
-      const existingIndex = marks.findIndex(m => m.programId === programId && (m.entryId === entryId || m.studentId === studentId) && m.enteredBy === judgeId);
+      const nowIso = new Date().toISOString();
+      const deterministicId = `m_${programId}_${entryId}_${judgeId}`;
 
-      if (existingIndex >= 0) {
-        const existing = marks[existingIndex];
-        const updated = {
-          ...existing,
-          marks: num,
-          timestamp: new Date().toISOString()
+      const markRecord = {
+        id: deterministicId,
+        programId,
+        entryId,
+        ...(studentId ? { studentId } : {}),
+        enteredBy: judgeId,
+        enteredByName: judgeName,
+        judgeId,
+        sourceRole: 'judge',
+        marks: num,
+        score: num,
+        status: 'scored',
+        judgedAt: nowIso,
+        timestamp: nowIso
+      };
+
+      setMarks(prev => {
+        const idx = prev.findIndex(
+          m =>
+            m.id === deterministicId ||
+            (m.programId === programId &&
+              m.enteredBy === judgeId &&
+              ((entryId && m.entryId === entryId) || (studentId && m.studentId === studentId)))
+        );
+        if (idx >= 0) {
+          const updated = { ...prev[idx], ...markRecord, id: prev[idx].id };
+          saveDoc(COLLECTIONS.MARKS, updated.id, updated);
+          return prev.map((m, i) => (i === idx ? updated : m));
+        }
+        saveDoc(COLLECTIONS.MARKS, markRecord.id, markRecord);
+        return [...prev, markRecord];
+      });
+
+      // Also sync unified score metadata onto the matching entry record(s) in Firestore
+      const targetEntry = (entries || []).find(e => e.id === entryId);
+      if (targetEntry) {
+        const entryUpdates = {
+          score: num,
+          judgeId,
+          judgedAt: nowIso,
+          status: 'scored'
         };
-        saveDoc(COLLECTIONS.MARKS, existing.id, updated);
-        setMarks(prev => prev.map((m, idx) => idx === existingIndex ? updated : m));
-        addAuditLog(actor, 'JUDGE_EDIT_MARK', `Judge ${judgeName} edited score to ${num} for entry ${entryId}`);
-      } else {
-        const newMark = {
-          id: 'm_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
-          programId,
-          entryId,
-          studentId,
-          enteredBy: judgeId,
-          enteredByName: judgeName,
-          sourceRole: 'judge',
-          marks: num,
-          status: 'approved',
-          timestamp: new Date().toISOString()
-        };
-        saveDoc(COLLECTIONS.MARKS, newMark.id, newMark);
-        setMarks(prev => [...prev, newMark]);
-        addAuditLog(actor, 'JUDGE_ENTER_MARK', `Judge ${judgeName} entered score ${num} for entry ${entryId}`);
+        const prog = (programs || []).find(p => p.id === programId);
+        const isGroupProg = prog?.type === 'group' || prog?.isGroup;
+        const matchingEntries = isGroupProg && targetEntry.teamId
+          ? (entries || []).filter(e => e.programId === programId && e.teamId === targetEntry.teamId)
+          : [targetEntry];
+
+        const updatedEntries = matchingEntries.map(e => ({ ...e, ...entryUpdates }));
+        setEntries(prev =>
+          prev.map(e => {
+            const upd = updatedEntries.find(u => u.id === e.id);
+            return upd || e;
+          })
+        );
+        if (updatedEntries.length === 1) {
+          await saveDoc(COLLECTIONS.ENTRIES, updatedEntries[0].id, updatedEntries[0]);
+        } else if (updatedEntries.length > 1) {
+          await batchSaveDocs(COLLECTIONS.ENTRIES, updatedEntries);
+        }
       }
+
+      addAuditLog(actor, 'JUDGE_ENTER_MARK', `Judge ${judgeName} saved score ${num} for entry ${entryId}`);
     };
 
     const submitLeaderMarksBatch = (programId, leaderId, leaderName, marksPayload, actor) => {
