@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { generateCertificatePDF } from '../../utils/certificate';
-import { printHtmlDocument } from '../../utils/printHelper';
+import { printSingleStudentReport } from '../../utils/studentReportPrint';
 import { ACADEMIC_MONTHS } from '../reports/OfficialMalayalamReportModal';
 import {
   FileText,
@@ -30,7 +30,13 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
     certificates = [],
     programs = [],
     entries = [],
-    programResultsMap = {}
+    programResultsMap = {},
+    summits = [],
+    attendance = [],
+    teams = [],
+    classesMap = {},
+    sections = [],
+    fields = []
   } = useApp();
 
   const [selectedMonth, setSelectedMonth] = useState('all');
@@ -184,146 +190,19 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
 
   // Standalone Print / PDF Generation
   const handlePrint = () => {
-    const contentHtml = `
-      <div style="font-family: 'Times New Roman', serif; color: #0f172a; padding: 20px 25px;">
-        <!-- Letterhead Header -->
-        <div style="text-align: center; border-bottom: 2px solid #002B7F; padding-bottom: 12px; margin-bottom: 18px;">
-          <div style="font-size: 18pt; font-family: 'Traditional Arabic', 'Amiri', serif; font-weight: bold; color: #002B7F; margin-bottom: 4px;">
-            بِسْمِ اللَّهِ الرَّحْمَٰنِ الرَّحِيم
-          </div>
-          <div style="font-size: 15pt; font-weight: 900; letter-spacing: 1.5px; color: #002B7F; text-transform: uppercase;">
-            MAJLIS UMARIYYA STUDENTS' FEDERATION (MUSF)
-          </div>
-          <div style="font-size: 11pt; font-weight: bold; color: #1e3a8a; margin-top: 2px;">
-            മജ്‌ലിസ് ഉമരിയ്യ സ്റ്റുഡന്റ്സ് ഫെഡറേഷൻ
-          </div>
-          <div style="font-size: 9pt; color: #475569; margin-top: 4px;">
-            Majlis Nagar, Puramannur - Valanchery, Malappuram Dt., Kerala - 676552 | Phone: 9526343334
-          </div>
-        </div>
-
-        <!-- Document Title Banner -->
-        <div style="text-align: center; margin-bottom: 18px;">
-          <h2 style="font-size: 13.5pt; font-weight: bold; color: #002B7F; margin: 0; text-transform: uppercase; letter-spacing: 0.5px;">
-            Individual Student Activity, Attendance &amp; Achievements Report
-          </h2>
-          <div style="font-size: 10pt; color: #334155; margin-top: 4px; font-weight: bold;">
-            Reporting Period: <span style="color: #002B7F;">${periodLabel}</span>
-          </div>
-        </div>
-
-        <!-- Student Profile Information Card -->
-        <table style="width: 100%; border-collapse: collapse; margin-bottom: 18px; font-size: 9pt;">
-          <tr style="background: #f8fafc;">
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; width: 25%; font-weight: bold;">Student Name:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; width: 25%; font-weight: 900; color: #002B7F;">${student?.name}</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; width: 25%; font-weight: bold;">CIC Number:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; width: 25%; font-weight: 900; font-family: monospace;">${student?.cicNo || '-'}</td>
-          </tr>
-          <tr>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">Class / Division:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px;">${currentClass?.name || student?.className || 'Class'}</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">House Team:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px;">${currentTeam?.name || student?.teamName || 'House'}</td>
-          </tr>
-          <tr style="background: #f1f5f9;">
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">Enrolled Programs:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold; color: #002B7F;">${totalPrograms} (${competitionsCount} Competitions)</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">Attendance Status:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold; color: ${attendanceRate >= 75 ? '#16a34a' : '#d97706'};">
-              ${attendedCount} / ${totalPrograms} Attended (${attendanceRate}%)
-            </td>
-          </tr>
-          <tr>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">Prizes &amp; 1st Places:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: 900; color: #d97706;">${prizesWon} (${firstPlacesWon} First Place)</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">Certificates Awarded:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: 900; color: #4f46e5;">${totalCertificates} Certificates</td>
-          </tr>
-        </table>
-
-        <!-- Detailed Activity Ledger Table -->
-        <h3 style="font-size: 11pt; font-weight: bold; color: #002B7F; border-bottom: 1.5px solid #cbd5e1; padding-bottom: 4px; margin-bottom: 8px; text-transform: uppercase;">
-          Program-Wise Participation, Attendance &amp; Winners Breakdown
-        </h3>
-        <table style="width: 100%; border-collapse: collapse; font-size: 8.5pt;">
-          <thead>
-            <tr style="background: #002B7F; color: #ffffff;">
-              <th style="border: 1px solid #002B7F; padding: 6px 4px; text-align: center; width: 28px;">#</th>
-              <th style="border: 1px solid #002B7F; padding: 6px 8px; text-align: left;">Program Title &amp; Organizer</th>
-              <th style="border: 1px solid #002B7F; padding: 6px 6px; text-align: center;">Type</th>
-              <th style="border: 1px solid #002B7F; padding: 6px 6px; text-align: center;">Date &amp; Venue</th>
-              <th style="border: 1px solid #002B7F; padding: 6px 6px; text-align: center;">Attendance</th>
-              <th style="border: 1px solid #002B7F; padding: 6px 8px; text-align: left;">1st Place Winner</th>
-              <th style="border: 1px solid #002B7F; padding: 6px 6px; text-align: center;">Student Result</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${studentActivityItems.length === 0 ? `
-              <tr>
-                <td colspan="7" style="border: 1px solid #cbd5e1; padding: 16px; text-align: center; color: #64748b;">
-                  No programs found for this student in the selected period (${periodLabel}).
-                </td>
-              </tr>
-            ` : studentActivityItems.map((item, idx) => `
-              <tr style="background: ${idx % 2 === 0 ? '#ffffff' : '#f8fafc'};">
-                <td style="border: 1px solid #cbd5e1; padding: 6px 4px; text-align: center;">${idx + 1}</td>
-                <td style="border: 1px solid #cbd5e1; padding: 6px 8px;">
-                  <strong>${item.title}</strong><br/>
-                  <span style="font-size: 7.5pt; color: #64748b;">${item.organizer}</span>
-                </td>
-                <td style="border: 1px solid #cbd5e1; padding: 6px 6px; text-align: center;">
-                  <span style="font-size: 7.5pt; font-weight: bold; color: ${item.isCompetition ? '#b45309' : '#0f766e'};">
-                    ${item.isCompetition ? 'Competition' : 'Program'}
-                  </span>
-                </td>
-                <td style="border: 1px solid #cbd5e1; padding: 6px 6px; text-align: center; font-size: 7.5pt;">
-                  ${item.date || '-'}<br/>
-                  <span style="color: #64748b;">${item.venue}</span>
-                </td>
-                <td style="border: 1px solid #cbd5e1; padding: 6px 6px; text-align: center;">
-                  <span style="color: ${item.attended ? '#16a34a' : '#d97706'}; font-weight: bold; font-size: 8pt;">
-                    ${item.attended ? 'Attended ✓' : 'Registered'}
-                  </span>
-                </td>
-                <td style="border: 1px solid #cbd5e1; padding: 6px 8px;">
-                  <strong>${item.firstPlaceWinner}</strong>
-                  ${item.secondPlaceWinner ? `<div style="font-size: 7pt; color: #64748b;">2nd: ${item.secondPlaceWinner}</div>` : ''}
-                </td>
-                <td style="border: 1px solid #cbd5e1; padding: 6px 6px; text-align: center;">
-                  ${item.studentPlace ? `
-                    <span style="font-weight: 900; color: ${item.studentPlace.includes('1st') ? '#d97706' : '#2563eb'}; font-size: 8.5pt;">
-                      ${item.studentPlace}
-                    </span>
-                  ` : '<span style="color: #94a3b8; font-size: 7.5pt;">Participant</span>'}
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-
-        <!-- Footer Signatures -->
-        <div style="margin-top: 40px; display: flex; justify-content: space-between; padding-top: 20px; border-top: 1px solid #cbd5e1;">
-          <div style="text-align: center; width: 180px;">
-            <div style="font-size: 9pt; font-weight: bold;">Student Signature</div>
-            <div style="font-size: 8pt; color: #64748b;">${student?.name}</div>
-          </div>
-          <div style="text-align: center; width: 180px;">
-            <div style="font-size: 9pt; font-weight: bold;">General Secretary</div>
-            <div style="font-size: 8pt; color: #64748b;">Students Federation</div>
-          </div>
-          <div style="text-align: center; width: 180px;">
-            <div style="font-size: 9pt; font-weight: bold;">Union Chairman</div>
-            <div style="font-size: 8pt; color: #64748b;">MUSF Executive</div>
-          </div>
-        </div>
-      </div>
-    `;
-
-    printHtmlDocument({
-      title: `MUSF_Activity_Report_${student?.name?.replace(/\s+/g, '_')}_${selectedMonth}`,
-      contentHtml,
-      orientation: 'portrait'
+    printSingleStudentReport({
+      student,
+      classesMap,
+      sections,
+      teams,
+      summits,
+      programs,
+      entries,
+      attendance,
+      wingPrograms,
+      wings,
+      fields,
+      programResultsMap
     });
   };
 

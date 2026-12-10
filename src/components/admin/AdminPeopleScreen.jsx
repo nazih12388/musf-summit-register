@@ -14,6 +14,8 @@ import { DEFAULT_POSITIONS } from '../../config/permissions';
 import { BulkClassChangeModal } from './BulkClassChangeModal';
 import { BulkImportStudentsModal } from './BulkImportStudentsModal';
 import { printHtmlDocument } from '../../utils/printHelper';
+import { printSingleStudentReport } from '../../utils/studentReportPrint';
+import { useApp } from '../../context/AppContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   getDefaultSectionForClass,
@@ -49,6 +51,15 @@ export const AdminPeopleScreen = ({
   onRemoveOfficial
 }) => {
   const { tr } = useLanguage();
+  const {
+    summits = [],
+    programs = [],
+    entries = [],
+    attendance = [],
+    wingPrograms = [],
+    fields = [],
+    programResultsMap = {}
+  } = useApp();
   const [segment, setSegment] = useState(initialSegment); // 'students' | 'classes' | 'officials'
   const [sectionFilter, setSectionFilter] = useState('all');
   const [bulkClassModalOpen, setBulkClassModalOpen] = useState(false);
@@ -426,6 +437,31 @@ export const AdminPeopleScreen = ({
             type="button"
             onClick={(e) => {
               e.stopPropagation();
+              printSingleStudentReport({
+                student: s,
+                classesMap,
+                sections,
+                teams,
+                summits,
+                programs,
+                entries,
+                attendance,
+                wingPrograms,
+                wings,
+                fields,
+                programResultsMap
+              });
+            }}
+            className="px-2 py-1.5 rounded-[8px] border border-slate-200 dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-200 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.06]"
+            title="Print Student Report"
+          >
+            <Printer className="w-3 h-3 text-[#0E7C86]" />
+            <span>Print</span>
+          </button>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
               openChangeSection('student', s);
             }}
             className="px-2 py-1.5 rounded-[8px] border border-[#0E7C86]/30 text-[#0E7C86] text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer hover:bg-teal-50 dark:hover:bg-teal-950/30"
@@ -713,16 +749,42 @@ export const AdminPeopleScreen = ({
                       .join(' • ')}
                     onClick={() => openEditStudent(s)}
                     action={
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          openChangeSection('student', s);
-                        }}
-                        className="px-2.5 py-1 rounded-[8px] border border-[#0E7C86]/30 text-[#0E7C86] text-[11px] font-semibold cursor-pointer"
-                      >
-                        Section
-                      </button>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            printSingleStudentReport({
+                              student: s,
+                              classesMap,
+                              sections,
+                              teams,
+                              summits,
+                              programs,
+                              entries,
+                              attendance,
+                              wingPrograms,
+                              wings,
+                              fields,
+                              programResultsMap
+                            });
+                          }}
+                          className="p-1.5 rounded-[8px] border border-slate-200 dark:border-white/[0.1] text-[#0E7C86] cursor-pointer"
+                          title="Print Student Report"
+                        >
+                          <Printer className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openChangeSection('student', s);
+                          }}
+                          className="px-2.5 py-1 rounded-[8px] border border-[#0E7C86]/30 text-[#0E7C86] text-[11px] font-semibold cursor-pointer"
+                        >
+                          Section
+                        </button>
+                      </div>
                     }
                   />
                 );

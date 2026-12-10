@@ -16,6 +16,7 @@ import { AppShell } from '../ui/AppShell';
 import { HouseStandingsGraphs } from '../common/HouseStandingsGraphs';
 import { isNotificationForUser } from '../../utils/notifications';
 import { printTeamLeaderProgramList } from '../../utils/programListPrint';
+import { printSingleStudentReport } from '../../utils/studentReportPrint';
 import {
   doesStudentMatchProgramSection,
   getEffectiveStudentSectionId,
@@ -62,6 +63,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
     entries = [],
     marks = [],
     attendance = [],
+    wingPrograms = [],
+    wings = [],
     notifications = [],
     markNotificationRead,
     summits = [],
@@ -69,7 +72,6 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
     teamStandings = [],
     studentAttendanceMap = {},
     sportsGroups = [],
-    wingPrograms = [],
     addWingProgram,
     updateWingProgram,
     deleteWingProgram,
@@ -2025,6 +2027,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                       <th className="py-2.5 px-3 text-center">Sessions</th>
                       <th className="py-2.5 px-3 text-center">Attendance %</th>
                       <th className="py-2.5 px-4 text-right">Grade &amp; Points</th>
+                      <th className="py-2.5 px-3 text-right">Report</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
@@ -2045,6 +2048,34 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                         </td>
                         <td className="py-2.5 px-4 text-right font-mono font-bold text-[#0F2A4A] dark:text-white">
                           {mb.eventsCount > 0 ? `Grade ${mb.memberGrade} • ${mb.memberPoints.toFixed(1)} pts` : '—'}
+                        </td>
+                        <td className="py-2.5 px-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const stObj = (students || []).find((s) => s.id === mb.id);
+                              if (!stObj) return;
+                              printSingleStudentReport({
+                                student: stObj,
+                                classesMap,
+                                sections,
+                                teams,
+                                summits,
+                                programs,
+                                entries,
+                                attendance,
+                                wingPrograms,
+                                wings,
+                                fields,
+                                programResultsMap
+                              });
+                            }}
+                            title={`Print report for ${mb.name}`}
+                            className="px-2 py-1 rounded-lg border border-slate-200 dark:border-white/[0.1] text-[#0E7C86] hover:bg-teal-50 dark:hover:bg-teal-950/30 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Printer className="w-3 h-3" />
+                            <span>Print</span>
+                          </button>
                         </td>
                       </tr>
                     ))}
