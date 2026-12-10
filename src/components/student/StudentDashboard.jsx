@@ -114,6 +114,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     if (key === 'notices') {
       return { tab: 'notices' };
     }
+    if (key === 'summit_history') {
+      return { tab: 'summit_history' };
+    }
     return { tab: 'home' };
   }
 
@@ -206,6 +209,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   );
   const fieldsMap = useMemo(() => Object.fromEntries((fields || []).map((f) => [f?.id, f])), [fields]);
   const summitsMap = useMemo(() => Object.fromEntries((summits || []).map((s) => [s?.id, s])), [summits]);
+  const teamsMap = useMemo(() => Object.fromEntries((teams || []).map((t) => [t?.id, t])), [teams]);
+  const sectionsMap = useMemo(() => Object.fromEntries((sections || []).map((s) => [s?.id, s])), [sections]);
 
   const myRegisteredWingPrograms = useMemo(() => {
     if (!student) return [];

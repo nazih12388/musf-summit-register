@@ -118,7 +118,8 @@ export function AppContent() {
       ) : currentUser.role === 'student' ||
           currentUser.role === 'convener' ||
           currentUser.role === 'executive' ||
-          currentUser.role === 'admin' ? (
+          currentUser.role === 'admin' ||
+          currentUser.role === 'leader' ? (
         <>
           <QuotaBanner />
           <ErrorBoundary onReset={() => setActiveTab('home')}>
@@ -148,6 +149,14 @@ export function AppContent() {
             )}
             {currentUser.role === 'admin' && (
               <AdminDashboard
+                activeTab={activeTab}
+                setActiveTab={setActiveTab}
+                isDark={isDark}
+                setIsDark={setIsDark}
+              />
+            )}
+            {currentUser.role === 'leader' && (
+              <TeamLeaderDashboard
                 activeTab={activeTab}
                 setActiveTab={setActiveTab}
                 isDark={isDark}

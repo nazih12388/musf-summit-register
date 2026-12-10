@@ -288,11 +288,11 @@ export const ROLE_NAV_CONFIG = {
         features: ['leader_greeting', 'team_next_up', 'team_standing_preview']
       },
       {
-        id: 'team',
-        label: 'Team',
-        labelMl: 'ടീം',
-        icon: Users,
-        features: ['team_members', 'team_nominations']
+        id: 'schedule',
+        label: 'Schedule',
+        labelMl: 'ഷെഡ്യൂൾ',
+        icon: Calendar,
+        features: ['team_schedule']
       },
       {
         id: 'attendance',
@@ -302,26 +302,18 @@ export const ROLE_NAV_CONFIG = {
         features: ['summit_attendance']
       },
       {
-        id: 'marks',
-        label: 'Marks',
-        labelMl: 'മാർക്കുകൾ',
-        icon: Award,
-        features: ['summit_marks']
+        id: 'team',
+        label: 'Team',
+        labelMl: 'ടീം',
+        icon: Users,
+        features: ['team_members', 'team_nominations']
       },
       {
-        id: 'me',
-        label: 'Me',
-        labelMl: 'ഞാൻ',
-        icon: User,
-        features: [
-          'profile',
-          'role_switcher',
-          'settings_language',
-          'settings_dark_mode',
-          'settings_reduce_motion',
-          'settings_change_password',
-          'logout'
-        ]
+        id: 'results',
+        label: 'Results',
+        labelMl: 'ഫലങ്ങൾ',
+        icon: Trophy,
+        features: ['summit_results', 'summit_marks', 'team_standings']
       }
     ]
   },

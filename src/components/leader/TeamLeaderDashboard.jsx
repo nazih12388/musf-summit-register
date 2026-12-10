@@ -12,6 +12,8 @@ import { InstagramPosterGallery } from '../instagram/InstagramPosterGallery';
 import { SportsWingManager } from '../sports/SportsWingManager';
 import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 import { NomineePickerList } from '../common/NomineePickerList';
+import { AppShell } from '../ui/AppShell';
+import { isNotificationForUser } from '../../utils/notifications';
 import { printTeamLeaderProgramList } from '../../utils/programListPrint';
 import { doesStudentMatchProgramSection } from '../../utils/classSection';
 import {
@@ -37,10 +39,14 @@ import {
   Edit2,
   Trash2,
   MapPin,
-  Printer
+  Printer,
+  Bell,
+  ChevronDown,
+  ChevronRight,
+  Loader2
 } from 'lucide-react';
 
-export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
+export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark }) => {
   const {
     teams = [],
     students = [],
@@ -50,6 +56,9 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
     programs = [],
     entries = [],
     marks = [],
+    attendance = [],
+    notifications = [],
+    markNotificationRead,
     summits = [],
     programResultsMap = {},
     teamStandings = [],
@@ -258,6 +267,51 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
   const [groupNomineeFilter, setGroupNomineeFilter] = useState('all');
   const [isLeaderPrintModalOpen, setIsLeaderPrintModalOpen] = useState(false);
   const [leaderPrintSkillFilter, setLeaderPrintSkillFilter] = useState('all');
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [actionLoading, setActionLoading] = useState(null);
+  const [actionToast, setActionToast] = useState(null);
+
+  const showToast = (message, type = 'error') => {
+    setActionToast({ message, type });
+    setTimeout(() => setActionToast(null), 4000);
+  };
+
+  const effectiveTab =
+    !activeTab || activeTab === 'overview' || activeTab === 'dashboard' || activeTab === 'home'
+      ? 'home'
+      : activeTab;
+
+  const activeShellTab =
+    effectiveTab === 'members' || effectiveTab === 'nominations' || effectiveTab === 'team'
+      ? 'team'
+      : effectiveTab === 'results' || effectiveTab === 'mark_upload' || effectiveTab === 'leaderboard'
+        ? 'results'
+        : effectiveTab;
+
+  const handleShellTabChange = (shellTabId) => {
+    if (shellTabId === 'team') {
+      setActiveTab('members');
+    } else if (shellTabId === 'results') {
+      setActiveTab('results');
+    } else {
+      setActiveTab(shellTabId);
+    }
+  };
+
+  const myNotifications = useMemo(() => {
+    return (notifications || []).filter((n) => isNotificationForUser(n, currentUser));
+  }, [notifications, currentUser]);
+
+  const unreadCount = useMemo(() => {
+    return myNotifications.filter((n) => {
+      const readBy = Array.isArray(n.readBy) ? n.readBy : [];
+      const hasRead =
+        readBy.includes(currentUser?.id) ||
+        readBy.includes(currentUser?.studentId) ||
+        readBy.includes(currentUser?.username);
+      return !n.read && !hasRead;
+    }).length;
+  }, [myNotifications, currentUser]);
 
   // Calculates whether each house member already has programs allotted in this summit or overall
   const memberProgramStats = useMemo(() => {
@@ -467,6 +521,122 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
     });
   };
 
+  // Standing rank scoped to the currently selected summit ("—" if no published results yet)
+  const selectedSummitStandingRank = useMemo(() => {
+    if (!nominationSummitId) return null;
+    const summitProgs = (programs || []).filter(
+      (p) => (p.summitId || defaultSummitId) === nominationSummitId && p.status === 'published'
+    );
+    if (summitProgs.length === 0) return null;
+
+    const pointsByTeam = {};
+    (teams || []).forEach((t) => {
+      if (t?.id) pointsByTeam[t.id] = 0;
+    });
+    let hasAnyResult = false;
+    summitProgs.forEach((prog) => {
+      const resList = programResultsMap[prog.id] || [];
+      resList.forEach((r) => {
+        if (r?.teamId && pointsByTeam[r.teamId] !== undefined) {
+          pointsByTeam[r.teamId] += Number(r.points || r.finalMark || 0);
+          hasAnyResult = true;
+        }
+      });
+    });
+    if (!hasAnyResult) return null;
+    const sorted = Object.entries(pointsByTeam).sort((a, b) => b[1] - a[1]);
+    const idx = sorted.findIndex(([tid]) => tid === myTeam?.id);
+    return idx >= 0 ? idx + 1 : null;
+  }, [nominationSummitId, programs, defaultSummitId, teams, programResultsMap, myTeam?.id]);
+
+  // Next 3 upcoming programs for the team (team schedules + selected summit programs)
+  const upcomingHomePrograms = useMemo(() => {
+    const todayStr = new Date().toISOString().split('T')[0];
+    const items = [];
+
+    (teamSchedules || []).forEach((sched) => {
+      if (!sched?.date || sched.date >= todayStr) {
+        items.push({
+          id: `sched_${sched.id}`,
+          name: sched.title || 'Team Session',
+          date: sched.date || '',
+          time: sched.time || '',
+          source: 'schedule'
+        });
+      }
+    });
+
+    (myAssignedSummitPrograms || []).forEach((prog) => {
+      if (!prog?.date || prog.date >= todayStr) {
+        items.push({
+          id: `prog_${prog.id}`,
+          name: prog.name || 'Summit Program',
+          date: prog.date || '',
+          time: prog.time || '',
+          source: 'summit'
+        });
+      }
+    });
+
+    return items
+      .sort((a, b) => String(a.date || '9999-99-99').localeCompare(String(b.date || '9999-99-99')))
+      .slice(0, 3);
+  }, [teamSchedules, myAssignedSummitPrograms]);
+
+  const isAuthorizedLeader = Boolean(myTeam?.id && currentUser?.role === 'leader');
+
+  const runQuickAction = async (key, fn) => {
+    if (actionLoading) return;
+    if (!isAuthorizedLeader) {
+      showToast('Only the team leader of this house can perform this action.');
+      return;
+    }
+    setActionLoading(key);
+    try {
+      await Promise.resolve(fn());
+    } catch (err) {
+      showToast(err?.message || 'Action failed. Please try again.');
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const handlePrintQuickAction = () =>
+    runQuickAction('print', () => {
+      if (!activeNominationSummit) {
+        throw new Error('No active summit selected.');
+      }
+      if (myAssignedSummitPrograms.length === 0 && teamSchedules.length === 0) {
+        throw new Error(`No programs found for ${activeNominationSummit.name}.`);
+      }
+      setLeaderPrintSkillFilter('all');
+      setIsLeaderPrintModalOpen(true);
+    });
+
+  const handleMonthlyPdfQuickAction = () =>
+    runQuickAction('pdf', () => {
+      if (!activeNominationSummit && publishedSummits.length === 0) {
+        throw new Error('No published summit data available for PDF.');
+      }
+      handleDownloadTeamMonthlyReport();
+    });
+
+  const handleNominationsQuickAction = () =>
+    runQuickAction('nominations', () => {
+      if (!activeNominationSummit) {
+        throw new Error('Please select a summit first.');
+      }
+      setActiveTab('nominations');
+    });
+
+  const handleExportRosterQuickAction = () =>
+    runQuickAction('export', () => {
+      if (myMembers.length === 0) {
+        throw new Error('No team members found to export.');
+      }
+      handleExportTeamReport();
+    });
+
   // If currentUser is a Sports Leader or Team Manager, render the strictly scoped Sports Wing Leader Dashboard
   if (isSportsLeader && sportsGroup) {
     const isManager = sportsGroup.managerId === currentUser?.id || 
@@ -487,232 +657,350 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
     );
   }
 
+  const leaderNumber = currentUser?.leaderRole === 'leader2' ? '2' : '1';
+  const teamInitial = (myTeam?.name || currentUser?.name || 'T').charAt(0).toUpperCase();
+
   return (
-    <div className="space-y-6">
-      <div className="flex justify-end">
-        <RoleSwitcherBar />
-      </div>
-
-      {/* Radiant Team Header Hero Banner */}
-      <div className="relative overflow-hidden p-6 sm:p-7 rounded-3xl bg-gradient-to-r from-[#0F2A4A] via-[#1E3A8A] to-[#0E7C86] text-white shadow-xl shadow-teal-900/15 flex flex-col sm:flex-row sm:items-center justify-between gap-5">
-        {/* Ambient Glow Orbs */}
-        <div className="absolute -top-10 -right-10 w-64 h-64 rounded-full bg-cyan-400/20 blur-3xl pointer-events-none" />
-        <div className="absolute -bottom-10 right-1/3 w-60 h-60 rounded-full bg-amber-400/15 blur-3xl pointer-events-none" />
-
-        <div className="relative z-10 space-y-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-white text-xs font-bold uppercase tracking-wider border border-white/20">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: myTeam?.color || '#0E7C86' }} />
-              <Shield className="w-3.5 h-3.5 text-amber-300" />
-              <span>House Captain Console</span>
-            </span>
-            <span className="px-2.5 py-0.5 rounded-full bg-white/20 text-teal-100 text-[10px] font-bold uppercase tracking-wider">
-              {currentUser.leaderRole === 'leader2' ? 'Leader 2' : 'Leader 1'}
-            </span>
-          </div>
-          <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight flex items-center gap-2">
-            <span>{myTeam?.name || 'House Team'}</span>
-          </h2>
-          <p className="text-xs sm:text-sm text-teal-100/90 font-medium">
-            Leader: <strong className="text-white">{currentUser.name}</strong> &bull;
-            Members: <strong className="text-white">{myMembers.length} Students</strong>
-          </p>
-        </div>
-
-        <div className="relative z-10 grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
-          <button
-            type="button"
-            onClick={() => {
-              setLeaderPrintSkillFilter('all');
-              setIsLeaderPrintModalOpen(true);
-            }}
-            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white text-[#0F2A4A] hover:bg-teal-50 font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-black/10 transition active:scale-95 cursor-pointer"
-          >
-            <Printer className="w-4 h-4 text-[#0E7C86]" />
-            <span>Print Program List</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleDownloadTeamMonthlyReport}
-            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-black/10 transition active:scale-95 cursor-pointer"
-          >
-            <Download className="w-4 h-4 text-emerald-300" />
-            <span>Monthly Team PDF</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('nominations')}
-            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 text-white font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer"
-          >
-            <UserPlus className="w-4 h-4 text-cyan-200" />
-            <span>Summit Nominations</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleExportTeamReport}
-            className="min-h-[42px] px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white hover:text-white text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer"
-          >
-            <Download className="w-3.5 h-3.5 text-amber-300" />
-            <span>Export Roster</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Quick Navigation Pills + Summit Switcher for Team Leader Views */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 p-2 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            { id: 'overview', label: 'Overview' },
-            { id: 'schedule', label: `Schedule (${teamSchedules.length})` },
-            { id: 'attendance', label: 'Attendance' },
-            { id: 'nominations', label: 'Nominations' },
-            { id: 'members', label: 'Members' },
-            { id: 'mark_upload', label: 'Marks' },
-            { id: 'results', label: 'Results' },
-            { id: 'leaderboard', label: 'Standings' }
-          ].map((tabItem) => (
-            <button
-              key={tabItem.id}
-              type="button"
-              onClick={() => setActiveTab(tabItem.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-semibold transition cursor-pointer ${
-                activeTab === tabItem.id
-                  ? 'bg-[#0E7C86] text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              {tabItem.label}
-            </button>
-          ))}
-        </div>
-        {publishedSummits.length > 0 && (
-          <div className="flex items-center gap-2 shrink-0 px-1">
-            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Summit:</span>
-            <select
-              value={nominationSummitId}
-              onChange={(e) => setNominationSummitId(e.target.value)}
-              className="px-2.5 py-1.5 rounded-xl border border-[#0E7C86]/35 bg-teal-50/70 dark:bg-teal-950/30 text-xs font-bold text-[#0F2A4A] dark:text-white cursor-pointer"
-              aria-label="Select Active Summit"
-            >
-              {publishedSummits.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
+    <AppShell
+      role="leader"
+      activeTab={activeShellTab}
+      onTabChange={handleShellTabChange}
+      appTitle="MUSF Union"
+      userName={currentUser?.name || currentUser?.username}
+      userRoleLabel={`House Captain · Leader ${leaderNumber}`}
+      isDark={isDark}
+      setIsDark={setIsDark}
+    >
+      <div className="max-w-5xl mx-auto w-full px-3 sm:px-6 pb-8 space-y-5 overflow-x-hidden">
+        {/* Top segmented role toggle (Student | Team Leader) */}
+        {Array.isArray(currentUser?.availableRoles) && currentUser.availableRoles.length > 1 && (
+          <div className="pt-3 flex justify-center sm:justify-end">
+            <RoleSwitcherBar />
           </div>
         )}
-      </div>
 
-      {/* VIEW 1: Overview & Roster */}
-      {activeTab === 'overview' && (
-        <div className="space-y-6">
-          {/* 4 Summary Metric Cards with Vivid Themes */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
-            <StatCard
-              icon={Trophy}
-              colorTheme="amber"
-              label="House Standings"
-              value={myTeamStanding.rank}
-              prefix="Rank #"
-              deltaLabel={`Total: ${myTeamStanding.totalPoints.toFixed(1)} pts`}
-            />
-            <StatCard
-              icon={Users}
-              colorTheme="indigo"
-              label="Thamheediyya Points"
-              value={myTeamStanding.thamheediyyaPoints || 0}
-              decimals={1}
-              deltaLabel="Class 1 & 2 Division"
-            />
-            <StatCard
-              icon={Award}
-              colorTheme="purple"
-              label="Aliya Points"
-              value={myTeamStanding.aliyaPoints || 0}
-              decimals={1}
-              deltaLabel="Class 3 to 5 Division"
-            />
-            <StatCard
-              icon={Clock}
-              colorTheme="emerald"
-              label="Average Attendance"
-              value={myTeamStanding.avgAttendancePct || 0}
-              suffix="%"
-              decimals={0}
-              deltaLabel="Mandatory Sessions"
-            />
+        {actionToast && (
+          <div
+            role="alert"
+            className={`px-4 py-3 rounded-2xl text-xs font-semibold flex items-center justify-between gap-2 shadow-sm ${
+              actionToast.type === 'error'
+                ? 'bg-rose-500/15 border border-rose-500/30 text-rose-700 dark:text-rose-300'
+                : 'bg-teal-500/15 border border-teal-500/30 text-teal-800 dark:text-teal-200'
+            }`}
+          >
+            <span className="flex items-center gap-2 min-w-0">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span className="truncate">{actionToast.message}</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setActionToast(null)}
+              className="text-xs font-bold px-2 py-1 rounded-lg hover:bg-black/5 dark:hover:bg-white/10 cursor-pointer"
+            >
+              Dismiss
+            </button>
           </div>
+        )}
 
-          {/* Members Table */}
-          <div className="bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
-            <div className="p-4 border-b border-slate-100 dark:border-slate-800 flex justify-between items-center">
-              <h4 className="font-bold text-sm text-[#0F2A4A] dark:text-white flex items-center gap-2">
-                <Users className="w-4 h-4 text-[#0E7C86]" />
-                <span>House Members Roster ({myMembers.length})</span>
-              </h4>
+        {/* Sub-view switcher for Team (Members | Nominations) */}
+        {activeShellTab === 'team' && (
+          <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] w-fit">
+            {[
+              { id: 'members', label: `Members (${myMembers.length})` },
+              { id: 'nominations', label: 'Nominations' }
+            ].map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setActiveTab(sub.id)}
+                className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold transition cursor-pointer ${
+                  effectiveTab === sub.id
+                    ? 'bg-[#0E7C86] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* Sub-view switcher for Results (Results | Standings | Marks) */}
+        {activeShellTab === 'results' && (
+          <div className="flex items-center gap-1.5 p-1 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] w-fit max-w-full overflow-x-auto">
+            {[
+              { id: 'results', label: 'Results' },
+              { id: 'leaderboard', label: 'Standings' },
+              { id: 'mark_upload', label: 'Marks' }
+            ].map((sub) => (
+              <button
+                key={sub.id}
+                type="button"
+                onClick={() => setActiveTab(sub.id)}
+                className={`min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
+                  effectiveTab === sub.id
+                    ? 'bg-[#0E7C86] text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/[0.06]'
+                }`}
+              >
+                {sub.label}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* VIEW 1: HOME (House Captain Console) */}
+        {effectiveTab === 'home' && (
+          <div className="space-y-5">
+            {/* Teal Gradient Header Card */}
+            <div className="relative overflow-hidden p-5 sm:p-6 rounded-t-3xl rounded-b-[28px] bg-gradient-to-br from-[#0E7C86] via-[#0B5D66] to-[#0F2A4A] text-white shadow-lg shadow-teal-950/20 space-y-5">
+              {/* Top row: MUSF Union + Bell */}
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-sm font-bold tracking-tight text-white/95">MUSF Union</span>
+                <button
+                  type="button"
+                  onClick={() => setNotificationsOpen(true)}
+                  aria-label="Open notifications"
+                  className="relative min-w-[44px] min-h-[44px] rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition cursor-pointer"
+                >
+                  <Bell className="w-5 h-5 text-white" />
+                  {unreadCount > 0 && (
+                    <span className="absolute top-2.5 right-2.5 w-2.5 h-2.5 rounded-full bg-rose-500 ring-2 ring-[#0B5D66]" />
+                  )}
+                </button>
+              </div>
+
+              {/* Captain Identity + Avatar */}
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0 space-y-1">
+                  <p className="text-xs font-semibold text-teal-100/90">
+                    House Captain &middot; Leader {leaderNumber}
+                  </p>
+                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">
+                    {myTeam?.name || 'House Team'}
+                  </h2>
+                  <p className="text-xs sm:text-sm text-teal-100/85 truncate">
+                    {currentUser?.name || currentUser?.username} &middot; {myMembers.length} members
+                  </p>
+                </div>
+                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/20 border border-white/30 flex items-center justify-center text-lg sm:text-xl font-extrabold text-white shrink-0">
+                  {teamInitial}
+                </div>
+              </div>
+
+              {/* Full-width Summit Dropdown */}
+              <div className="relative">
+                <div className="min-h-[44px] w-full px-4 py-2.5 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-between gap-2 text-xs sm:text-sm">
+                  <span className="font-semibold text-teal-100 shrink-0">Summit</span>
+                  <div className="flex items-center gap-1.5 min-w-0 font-bold text-white">
+                    <span className="truncate">
+                      {activeNominationSummit?.name || 'No published summit'}
+                    </span>
+                    <ChevronDown className="w-4 h-4 shrink-0 text-teal-100" />
+                  </div>
+                </div>
+                {publishedSummits.length > 0 && (
+                  <select
+                    value={nominationSummitId}
+                    onChange={(e) => setNominationSummitId(e.target.value)}
+                    aria-label="Select Active Summit"
+                    className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                  >
+                    {publishedSummits.map((s) => (
+                      <option key={s.id} value={s.id} className="text-slate-900 bg-white">
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
             </div>
 
-            <div className="overflow-x-auto max-w-full">
-              <table className="w-full text-left text-xs min-w-[580px] sm:min-w-full">
-                <thead className="bg-slate-50 dark:bg-slate-800/60 font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b">
-                  <tr>
-                    <th className="py-2.5 px-4 sticky left-0 bg-slate-50 dark:bg-slate-800 z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">Member Name</th>
-                    <th className="py-2.5 px-4">CIC Number</th>
-                    <th className="py-2.5 px-4">Section &amp; Class</th>
-                    <th className="py-2.5 px-4 text-center">Marks (Obt / Max)</th>
-                    <th className="py-2.5 px-4 text-center">Marks %</th>
-                    <th className="py-2.5 px-4 text-center">Attendance %</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-slate-700 dark:text-slate-300">
-                  {myMembers.map(member => {
-                    const att = studentAttendanceMap[member.id];
-                    let myObtained = 0;
-                    let myMax = 0;
+            {/* 3-Column Stats Row */}
+            <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-white/[0.08] rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] shadow-xs overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setActiveTab('members')}
+                className="min-h-[72px] py-3.5 px-2 flex flex-col items-center justify-center gap-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition cursor-pointer"
+              >
+                <span className="text-xl font-extrabold text-[#0F2A4A] dark:text-white tabular-nums">
+                  {myMembers.length}
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Members
+                </span>
+              </button>
 
-                    Object.entries(programResultsMap).forEach(([progId, list]) => {
-                      const prog = programs.find(p => p.id === progId);
-                      if (prog && prog.status === 'published') {
-                        const r = list.find(x => x.studentId === member.id || (x.memberIds && x.memberIds.includes(member.id)));
-                        if (r) {
-                          myObtained += r.finalMark;
-                          myMax += r.maxMarks;
-                        }
-                      }
-                    });
+              <button
+                type="button"
+                onClick={() => setActiveTab('schedule')}
+                className="min-h-[72px] py-3.5 px-2 flex flex-col items-center justify-center gap-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition cursor-pointer"
+              >
+                <span className="text-xl font-extrabold text-[#0F2A4A] dark:text-white tabular-nums">
+                  {myAssignedSummitPrograms.length}
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Programs
+                </span>
+              </button>
 
-                    const pct = myMax > 0 ? (myObtained / myMax) * 100 : 0;
-                    const sec = sections.find(s => s.id === member.sectionId);
+              <button
+                type="button"
+                onClick={() => setActiveTab('leaderboard')}
+                className="min-h-[72px] py-3.5 px-2 flex flex-col items-center justify-center gap-0.5 hover:bg-slate-50 dark:hover:bg-white/[0.03] transition cursor-pointer"
+              >
+                <span className="text-xl font-extrabold text-[#0F2A4A] dark:text-white tabular-nums">
+                  {selectedSummitStandingRank ? `#${selectedSummitStandingRank}` : '—'}
+                </span>
+                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Standing
+                </span>
+              </button>
+            </div>
 
-                    return (
-                      <tr key={member.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
-                        <td className="py-2.5 px-4 font-semibold text-slate-900 dark:text-white sticky left-0 bg-white dark:bg-[#0F1B2B] z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
-                          {member.name} {member.id === currentUser.id && '(You)'}
-                        </td>
-                        <td className="py-2.5 px-4 font-mono text-[11px] text-slate-400">{member.cicNo}</td>
-                        <td className="py-2.5 px-4">
-                          <span className="font-bold text-[#0E7C86]">{sec?.name?.split(' ')[0] || member.sectionId}</span>
-                          <span className="text-slate-400 text-[11px] block">{classesMap[member.classId]?.name || member.classId}</span>
-                        </td>
-                        <td className="py-2.5 px-4 text-center font-mono font-bold">{myObtained.toFixed(1)} / {myMax}</td>
-                        <td className="py-2.5 px-4 text-center font-mono font-bold text-[#0E7C86]">{pct.toFixed(0)}%</td>
-                        <td className="py-2.5 px-4 text-center font-mono">{att?.percentage != null ? `${Number(att.percentage).toFixed(0)}%` : '-'}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+            {/* Quick Actions 2x2 Grid */}
+            <div className="space-y-2.5">
+              <h3 className="text-sm font-bold text-[#0F2A4A] dark:text-white px-0.5">
+                Quick actions
+              </h3>
+              <div className="grid grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  disabled={Boolean(actionLoading)}
+                  onClick={handlePrintQuickAction}
+                  className="min-h-[84px] p-3.5 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex flex-col items-start justify-between gap-2.5 text-left hover:border-[#0E7C86]/40 active:scale-[0.98] transition cursor-pointer disabled:opacity-60"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 flex items-center justify-center">
+                    {actionLoading === 'print' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Printer className="w-4 h-4" />
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-[#0F2A4A] dark:text-slate-100 leading-tight">
+                    Print program list
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(actionLoading)}
+                  onClick={handleMonthlyPdfQuickAction}
+                  className="min-h-[84px] p-3.5 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex flex-col items-start justify-between gap-2.5 text-left hover:border-blue-500/40 active:scale-[0.98] transition cursor-pointer disabled:opacity-60"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center">
+                    {actionLoading === 'pdf' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <Download className="w-4 h-4" />
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-[#0F2A4A] dark:text-slate-100 leading-tight">
+                    Monthly team PDF
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(actionLoading)}
+                  onClick={handleNominationsQuickAction}
+                  className="min-h-[84px] p-3.5 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex flex-col items-start justify-between gap-2.5 text-left hover:border-amber-500/40 active:scale-[0.98] transition cursor-pointer disabled:opacity-60"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                    {actionLoading === 'nominations' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <UserPlus className="w-4 h-4" />
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-[#0F2A4A] dark:text-slate-100 leading-tight">
+                    Summit nominations
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={Boolean(actionLoading)}
+                  onClick={handleExportRosterQuickAction}
+                  className="min-h-[84px] p-3.5 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex flex-col items-start justify-between gap-2.5 text-left hover:border-purple-500/40 active:scale-[0.98] transition cursor-pointer disabled:opacity-60"
+                >
+                  <div className="w-9 h-9 rounded-xl bg-purple-500/15 text-purple-600 dark:text-purple-400 flex items-center justify-center">
+                    {actionLoading === 'export' ? (
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="w-4 h-4" />
+                    )}
+                  </div>
+                  <span className="text-xs font-bold text-[#0F2A4A] dark:text-slate-100 leading-tight">
+                    Export roster
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Coming Up Section */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between px-0.5">
+                <h3 className="text-sm font-bold text-[#0F2A4A] dark:text-white">
+                  Coming up
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('schedule')}
+                  className="min-h-[44px] px-2 text-xs font-semibold text-[#0E7C86] dark:text-teal-300 inline-flex items-center gap-0.5 cursor-pointer"
+                >
+                  <span>View all</span>
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              {upcomingHomePrograms.length === 0 ? (
+                <div className="p-5 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
+                      <Calendar className="w-5 h-5" />
+                    </div>
+                    <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 truncate">
+                      No programs scheduled
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openNewScheduleModal}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Add</span>
+                  </button>
+                </div>
+              ) : (
+                <div className="rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] divide-y divide-slate-100 dark:divide-white/[0.06] overflow-hidden">
+                  {upcomingHomePrograms.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab('schedule')}
+                      className="w-full min-h-[56px] px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 dark:hover:bg-white/[0.03] transition cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs sm:text-sm font-bold text-[#0F2A4A] dark:text-white truncate">
+                          {item.name}
+                        </p>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {[item.date, item.time].filter(Boolean).join(' • ') || 'Scheduled'}
+                        </p>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
-        </div>
-      )}
+        )}
 
       {/* VIEW 2: SUMMIT PROGRAM NOMINATIONS (Requirement E & F) */}
-      {activeTab === 'nominations' && (
+      {effectiveTab === 'nominations' && (
         <div className="space-y-5">
           {/* Summit Selector Bar */}
           <div className="p-4 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
@@ -881,7 +1169,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
       )}
 
       {/* VIEW 3: Members Only List */}
-      {activeTab === 'members' && (
+      {effectiveTab === 'members' && (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -994,7 +1282,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
       )}
 
       {/* VIEW 3.5: Team Schedule & Session Management */}
-      {activeTab === 'schedule' && (
+      {effectiveTab === 'schedule' && (
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
@@ -1113,7 +1401,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
       )}
 
       {/* VIEW 4: Attendance Taking (Team Schedule Attendance + Summit Attendance) */}
-      {activeTab === 'attendance' && (
+      {effectiveTab === 'attendance' && (
         <div className="space-y-6">
           <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1259,7 +1547,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
       )}
 
       {/* VIEW 5: Mark Upload Console */}
-      {activeTab === 'mark_upload' && (
+      {effectiveTab === 'mark_upload' && (
         <div className="space-y-4">
           <div className="p-4 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-900 text-amber-900 dark:text-amber-200 text-xs space-y-1">
             <div className="font-bold flex items-center gap-1.5">
@@ -1354,7 +1642,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
       )}
 
       {/* VIEW 6: Published Marks & Results */}
-      {activeTab === 'results' && (
+      {effectiveTab === 'results' && (
         <div className="space-y-4">
           <h3 className="text-base font-bold text-[#0F2A4A] dark:text-white">
             Official Published Results for House {myTeam.name}
@@ -1395,7 +1683,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
       )}
 
       {/* VIEW 7: House Standings */}
-      {activeTab === 'leaderboard' && (
+      {effectiveTab === 'leaderboard' && (
         <div className="space-y-4">
           <h3 className="text-base font-bold text-[#0F2A4A] dark:text-white">
             Overall House Standings (View Only)
@@ -1767,6 +2055,50 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
           </div>
         </Modal>
       )}
-    </div>
+      {/* Notifications Modal */}
+      {notificationsOpen && (
+        <Modal
+          isOpen={notificationsOpen}
+          onClose={() => setNotificationsOpen(false)}
+          title="Notifications"
+        >
+          <div className="space-y-2.5 max-h-[60vh] overflow-y-auto text-xs">
+            {myNotifications.length === 0 ? (
+              <div className="py-8 text-center text-slate-500 dark:text-slate-400">
+                No notifications yet.
+              </div>
+            ) : (
+              myNotifications.map((n) => {
+                const readBy = Array.isArray(n.readBy) ? n.readBy : [];
+                const isRead =
+                  n.read ||
+                  readBy.includes(currentUser?.id) ||
+                  readBy.includes(currentUser?.studentId) ||
+                  readBy.includes(currentUser?.username);
+                return (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => markNotificationRead?.(n.id, currentUser?.id || currentUser?.username)}
+                    className={`w-full text-left p-3 rounded-xl border transition cursor-pointer ${
+                      isRead
+                        ? 'bg-slate-50 dark:bg-slate-900/50 border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300'
+                        : 'bg-teal-50/70 dark:bg-teal-950/30 border-[#0E7C86]/30 text-[#0F2A4A] dark:text-white'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="font-bold">{n.title || 'Notice'}</span>
+                      {!isRead && <span className="w-2 h-2 rounded-full bg-rose-500 mt-1 shrink-0" />}
+                    </div>
+                    {n.message && <p className="mt-1 text-[11px] opacity-85">{n.message}</p>}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </Modal>
+      )}
+      </div>
+    </AppShell>
   );
 };
