@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import {
   UserPlus,
   QrCode,
@@ -10,7 +10,8 @@ import {
   RotateCcw,
   Award,
   Users,
-  Trash2
+  Trash2,
+  AlertTriangle
 } from 'lucide-react';
 import {
   Hero,
@@ -34,7 +35,9 @@ import {
 } from '../../utils/certificate';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
+import { useApp } from '../../context/AppContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { findCrossWingDateClashes, formatDateClashMessage } from '../../utils/dateClash';
 
 export const ProgramDetailScreen = ({
   program,
@@ -73,6 +76,9 @@ export const ProgramDetailScreen = ({
   onAddCertificate
 }) => {
   const { tr } = useLanguage();
+  const { wingPrograms = [], wings: allWings = [] } = useApp();
+  const [editClashConfirmOpen, setEditClashConfirmOpen] = useState(false);
+  const editDateInputRef = useRef(null);
   const [tab, setTab] = useState(initialTab || 'entries');
   const [attendanceFilter, setAttendanceFilter] = useState('all'); // 'all' | 'present' | 'absent' | 'unmarked'
   const [attendanceSearch, setAttendanceSearch] = useState('');
@@ -102,6 +108,18 @@ export const ProgramDetailScreen = ({
     spotRegistrationOpen: Boolean(program?.spotRegistrationOpen),
     description: program?.description || ''
   }));
+
+  const editDateClashes = useMemo(
+    () =>
+      findCrossWingDateClashes({
+        date: editForm.date,
+        wingId: program?.wingId,
+        excludeProgramId: program?.id,
+        wingPrograms,
+        wings: allWings.length > 0 ? allWings : wings
+      }),
+    [editForm.date, program?.wingId, program?.id, wingPrograms, allWings, wings]
+  );
 
   // Results state (with ties support)
   const srcResults = program?.winnersDraft || program?.winners || {};
@@ -277,8 +295,7 @@ export const ProgramDetailScreen = ({
     (wings || []).find((w) => w.id === program.wingId)?.shortName ||
     'Union Wing';
 
-  const handleSaveEdit = (e) => {
-    e.preventDefault();
+  const commitSaveEdit = () => {
     onUpdateProgram?.(
       program.id,
       {
@@ -289,7 +306,17 @@ export const ProgramDetailScreen = ({
       },
       actorName
     );
+    setEditClashConfirmOpen(false);
     setIsEditOpen(false);
+  };
+
+  const handleSaveEdit = (e) => {
+    e.preventDefault();
+    if (editDateClashes.length > 0) {
+      setEditClashConfirmOpen(true);
+      return;
+    }
+    commitSaveEdit();
   };
 
   const buildWinnerEntries = (ids, pts, prize) =>
@@ -1028,6 +1055,7 @@ export const ProgramDetailScreen = ({
           />
           <div className="grid grid-cols-2 gap-2.5">
             <input
+              ref={editDateInputRef}
               type="date"
               value={editForm.date}
               onChange={(e) => setEditForm({ ...editForm, date: e.target.value })}
@@ -1040,6 +1068,12 @@ export const ProgramDetailScreen = ({
               className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
             />
           </div>
+          {editDateClashes.length > 0 && (
+            <div className="p-3 rounded-[10px] bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>{formatDateClashMessage(editDateClashes, editForm.date)}</span>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2.5">
             <input
               type="text"
@@ -1246,6 +1280,19 @@ export const ProgramDetailScreen = ({
         )}
         confirmLabel={isDeleting ? tr('Deleting...', 'നീക്കം ചെയ്യുന്നു...') : tr('Delete Program', 'നീക്കം ചെയ്യുക')}
         isDestructive
+      />
+
+      <ConfirmDialog
+        isOpen={editClashConfirmOpen}
+        onClose={() => {
+          setEditClashConfirmOpen(false);
+          setTimeout(() => editDateInputRef.current?.focus(), 60);
+        }}
+        onConfirm={commitSaveEdit}
+        title="Date Clash Warning"
+        message={formatDateClashMessage(editDateClashes, editForm.date)}
+        confirmLabel="Proceed Anyway"
+        cancelLabel="Change Date"
       />
     </div>
   );

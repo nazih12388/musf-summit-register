@@ -9,6 +9,31 @@ function esc(val) {
     .replace(/"/g, '&quot;');
 }
 
+function getProgramSkillLabel(prog, fieldsMap = {}) {
+  return (
+    prog?.skill ||
+    prog?.category ||
+    fieldsMap?.[prog?.fieldId]?.name ||
+    prog?.fieldName ||
+    ''
+  );
+}
+
+function matchesSkillFilter(prog, skillFilter, fieldsMap = {}) {
+  if (!skillFilter || skillFilter === 'all') return true;
+  const target = String(skillFilter).trim().toLowerCase();
+  const candidates = [
+    prog?.skill,
+    prog?.category,
+    prog?.fieldId,
+    prog?.fieldName,
+    fieldsMap?.[prog?.fieldId]?.name
+  ]
+    .filter(Boolean)
+    .map((v) => String(v).trim().toLowerCase());
+  return candidates.includes(target);
+}
+
 function deriveClassAndSection(student, fallbackClassName, classesMap, sections) {
   const clsObj = student?.classId ? classesMap?.[student.classId] : null;
   const clsName = clsObj?.name || student?.className || fallbackClassName || 'Class';
@@ -156,12 +181,16 @@ export function printTeamLeaderProgramList({
   students = [],
   classesMap = {},
   sections = [],
-  summits = []
+  summits = [],
+  fields = [],
+  skillFilter = 'all'
 }) {
   const teamId = team?.id;
   const defaultSummitId = summits?.[0]?.id || summit?.id || 'summit1';
+  const fieldsMap = Object.fromEntries((fields || []).map((f) => [f.id, f]));
   const assignedPrograms = (programs || []).filter((p) => {
     if (summit?.id && (p.summitId || defaultSummitId) !== summit.id) return false;
+    if (!matchesSkillFilter(p, skillFilter, fieldsMap)) return false;
     const alloc = p.teamAllocations?.[teamId];
     return alloc ? alloc.assigned !== false : true;
   });
@@ -240,6 +269,10 @@ export function printTeamLeaderProgramList({
       `
       : '';
 
+  const activeSkillLabel =
+    skillFilter && skillFilter !== 'all'
+      ? fieldsMap?.[skillFilter]?.name || skillFilter
+      : '';
   const summitTitlePrefix = summit?.name ? `${esc(summit.name)} — ` : '';
   const contentHtml = `
     <div class="pl-header">
@@ -250,12 +283,14 @@ export function printTeamLeaderProgramList({
       <div class="pl-meta">
         <div><strong>Printed:</strong> ${esc(printedDate)}</div>
         ${summit?.name ? `<div><strong>Summit:</strong> ${esc(summit.name)}</div>` : ''}
+        ${activeSkillLabel ? `<div><strong>Skill:</strong> ${esc(activeSkillLabel)}</div>` : ''}
         <div><strong>Team:</strong> ${esc(team?.name || 'House Team')}</div>
       </div>
     </div>
 
     <div class="pl-summary">
       ${summit?.name ? `<div><strong>Summit:</strong> ${esc(summit.name)}</div>` : ''}
+      ${activeSkillLabel ? `<div><strong>Skill:</strong> ${esc(activeSkillLabel)}</div>` : ''}
       <div><strong>Team Name:</strong> ${esc(team?.name || 'House Team')}</div>
       <div><strong>Team Leader:</strong> ${esc(leaderName || 'Team Leader')}</div>
       <div><strong>Assigned Programs:</strong> ${assignedPrograms.length}</div>
@@ -301,13 +336,18 @@ export function printFineArtsProgramList({
   classesMap = {},
   sections = [],
   summits = [],
+  fields = [],
   filterMode = 'all',
-  filterValue = 'all'
+  filterValue = 'all',
+  skillFilter = 'all'
 }) {
   const defaultSummitId = summits?.[0]?.id || summit?.id || 'summit1';
-  const scopedPrograms = summit?.id
-    ? (programs || []).filter((p) => (p.summitId || defaultSummitId) === summit.id)
-    : (programs || []);
+  const fieldsMap = Object.fromEntries((fields || []).map((f) => [f.id, f]));
+  const scopedPrograms = (programs || []).filter((p) => {
+    if (summit?.id && (p.summitId || defaultSummitId) !== summit.id) return false;
+    if (!matchesSkillFilter(p, skillFilter, fieldsMap)) return false;
+    return true;
+  });
   const summitsMap = Object.fromEntries((summits || []).map((s) => [s.id, s]));
   const printedDate = new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
@@ -463,12 +503,17 @@ export function printFineArtsProgramList({
     `;
   }
 
-  const filterDesc =
+  const baseFilterDesc =
     filterMode === 'team'
       ? `By Team${filterValue !== 'all' ? `: ${(teams || []).find((t) => t.id === filterValue)?.name || filterValue}` : ' (All Teams)'}`
       : filterMode === 'section'
         ? `By Section${filterValue !== 'all' ? `: ${getSectionDisplayName(filterValue, sections)}` : ' (All Sections)'}`
         : 'All Programs';
+  const activeSkillLabel =
+    skillFilter && skillFilter !== 'all'
+      ? fieldsMap?.[skillFilter]?.name || skillFilter
+      : '';
+  const filterDesc = activeSkillLabel ? `${baseFilterDesc} • Skill: ${activeSkillLabel}` : baseFilterDesc;
 
   const contentHtml = `
     <div class="pl-header">

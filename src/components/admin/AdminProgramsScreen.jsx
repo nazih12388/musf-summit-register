@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Calendar, Plus, Search } from 'lucide-react';
+import React, { useState, useMemo, useRef } from 'react';
+import { Calendar, Plus, Search, AlertTriangle } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -14,6 +14,7 @@ import { ProgramDetailScreen } from '../wing/ProgramDetailScreen';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { findCrossWingDateClashes, formatDateClashMessage } from '../../utils/dateClash';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -53,6 +54,8 @@ export const AdminProgramsScreen = ({
   const { tr } = useLanguage();
   const { sendNotification } = useApp();
   const [pendingNotifyProgram, setPendingNotifyProgram] = useState(null);
+  const [clashConfirmOpen, setClashConfirmOpen] = useState(false);
+  const dateInputRef = useRef(null);
   const [segment, setSegment] = useState('union'); // 'union' | 'summit'
   const [selectedProgramId, setSelectedProgramId] = useState(initialProgramId);
   const [detailTab, setDetailTab] = useState(initialProgramTab);
@@ -135,9 +138,18 @@ export const AdminProgramsScreen = ({
     );
   }
 
-  const handleCreate = (e) => {
-    e.preventDefault();
-    if (!formData.title.trim()) return;
+  const dateClashes = useMemo(
+    () =>
+      findCrossWingDateClashes({
+        date: formData.date,
+        wingId: formData.wingId || wings[0]?.id || 'fine_arts',
+        wingPrograms,
+        wings
+      }),
+    [formData.date, formData.wingId, wings, wingPrograms]
+  );
+
+  const commitCreateProgram = () => {
     const created = onAddProgram?.(
       {
         ...formData,
@@ -151,6 +163,7 @@ export const AdminProgramsScreen = ({
       { notifyAll: false }
     );
     setAddOpen(false);
+    setClashConfirmOpen(false);
     if (created) {
       if (created.type !== 'meeting') {
         setPendingNotifyProgram(created);
@@ -159,6 +172,16 @@ export const AdminProgramsScreen = ({
         setSelectedProgramId(created.id);
       }
     }
+  };
+
+  const handleCreate = (e) => {
+    e.preventDefault();
+    if (!formData.title.trim()) return;
+    if (dateClashes.length > 0) {
+      setClashConfirmOpen(true);
+      return;
+    }
+    commitCreateProgram();
   };
 
   return (
@@ -276,6 +299,7 @@ export const AdminProgramsScreen = ({
           />
           <div className="grid grid-cols-2 gap-2">
             <input
+              ref={dateInputRef}
               type="date"
               required
               value={formData.date}
@@ -290,6 +314,12 @@ export const AdminProgramsScreen = ({
               className="px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
             />
           </div>
+          {dateClashes.length > 0 && (
+            <div className="p-3 rounded-[10px] bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>{formatDateClashMessage(dateClashes, formData.date)}</span>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-2">
             <input
               type="text"
@@ -392,6 +422,19 @@ export const AdminProgramsScreen = ({
         message={`"${pendingNotifyProgram?.title || 'This program'}" has been saved. Would you like to broadcast a general notification to all students?`}
         confirmLabel="OK / Send"
         cancelLabel="No / Skip"
+      />
+
+      <ConfirmDialog
+        isOpen={clashConfirmOpen}
+        onClose={() => {
+          setClashConfirmOpen(false);
+          setTimeout(() => dateInputRef.current?.focus(), 60);
+        }}
+        onConfirm={commitCreateProgram}
+        title="Date Clash Warning"
+        message={formatDateClashMessage(dateClashes, formData.date)}
+        confirmLabel="Proceed Anyway"
+        cancelLabel="Change Date"
       />
     </div>
   );

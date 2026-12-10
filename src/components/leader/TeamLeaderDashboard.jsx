@@ -256,6 +256,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
   const [nominationSuccess, setNominationSuccess] = useState('');
   const [memberFilterStatus, setMemberFilterStatus] = useState('all');
   const [groupNomineeFilter, setGroupNomineeFilter] = useState('all');
+  const [isLeaderPrintModalOpen, setIsLeaderPrintModalOpen] = useState(false);
+  const [leaderPrintSkillFilter, setLeaderPrintSkillFilter] = useState('all');
 
   // Calculates whether each house member already has programs allotted in this summit or overall
   const memberProgramStats = useMemo(() => {
@@ -520,20 +522,10 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
         <div className="relative z-10 grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2.5 w-full sm:w-auto">
           <button
             type="button"
-            onClick={() =>
-              printTeamLeaderProgramList({
-                team: myTeam,
-                leaderName: currentUser?.name || currentUser?.username || 'Team Leader',
-                summit: activeNominationSummit,
-                programs: myAssignedSummitPrograms,
-                teamSchedules,
-                entries,
-                students,
-                classesMap,
-                sections,
-                summits: publishedSummits
-              })
-            }
+            onClick={() => {
+              setLeaderPrintSkillFilter('all');
+              setIsLeaderPrintModalOpen(true);
+            }}
             className="min-h-[42px] px-3.5 py-2 rounded-xl bg-white text-[#0F2A4A] hover:bg-teal-50 font-bold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-black/10 transition active:scale-95 cursor-pointer"
           >
             <Printer className="w-4 h-4 text-[#0E7C86]" />
@@ -1017,20 +1009,10 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() =>
-                  printTeamLeaderProgramList({
-                    team: myTeam,
-                    leaderName: currentUser?.name || currentUser?.username || 'Team Leader',
-                    summit: activeNominationSummit,
-                    programs: myAssignedSummitPrograms,
-                    teamSchedules,
-                    entries,
-                    students,
-                    classesMap,
-                    sections,
-                    summits: publishedSummits
-                  })
-                }
+                onClick={() => {
+                  setLeaderPrintSkillFilter('all');
+                  setIsLeaderPrintModalOpen(true);
+                }}
                 className="min-h-[42px] px-3.5 py-2 rounded-xl border border-[#0E7C86]/40 text-[#0E7C86] dark:text-teal-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
@@ -1705,6 +1687,84 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab }) => {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Team Leader Print Program List Modal with Optional Skill Filter */}
+      {isLeaderPrintModalOpen && (
+        <Modal
+          isOpen={isLeaderPrintModalOpen}
+          onClose={() => setIsLeaderPrintModalOpen(false)}
+          title="Print Team Program List"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 space-y-1">
+              <div><strong>Team:</strong> {myTeam?.name}</div>
+              <div><strong>Summit:</strong> {activeNominationSummit?.name || 'Active Summit'}</div>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Skill / Category Filter (Optional)
+              </label>
+              <select
+                value={leaderPrintSkillFilter}
+                onChange={(e) => setLeaderPrintSkillFilter(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+              >
+                <option value="all">All Skills</option>
+                {(() => {
+                  const map = new Map();
+                  myAssignedSummitPrograms.forEach((p) => {
+                    const label = p.skill || p.category || fieldsMap[p.fieldId]?.name || p.fieldName || '';
+                    const val = p.skill || p.category || p.fieldId || '';
+                    if (val && label && !map.has(String(val))) {
+                      map.set(String(val), String(label));
+                    }
+                  });
+                  return Array.from(map.entries()).map(([id, label]) => (
+                    <option key={id} value={id}>
+                      {label}
+                    </option>
+                  ));
+                })()}
+              </select>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setIsLeaderPrintModalOpen(false)}
+                className="px-4 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 font-semibold cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  printTeamLeaderProgramList({
+                    team: myTeam,
+                    leaderName: currentUser?.name || currentUser?.username || 'Team Leader',
+                    summit: activeNominationSummit,
+                    programs: myAssignedSummitPrograms,
+                    teamSchedules,
+                    entries,
+                    students,
+                    classesMap,
+                    sections,
+                    summits: publishedSummits,
+                    fields,
+                    skillFilter: leaderPrintSkillFilter
+                  });
+                  setIsLeaderPrintModalOpen(false);
+                }}
+                className="px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-4 h-4" />
+                <span>Print A4 Program List</span>
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

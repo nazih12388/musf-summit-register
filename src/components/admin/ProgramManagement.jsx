@@ -151,6 +151,7 @@ export const ProgramManagement = () => {
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
   const [printFilterMode, setPrintFilterMode] = useState('all'); // 'all' | 'team' | 'section'
   const [printFilterValue, setPrintFilterValue] = useState('all');
+  const [printSkillFilter, setPrintSkillFilter] = useState('all');
 
   // Quick "+ New Summit" Modal State
   const [isNewSummitModalOpen, setIsNewSummitModalOpen] = useState(false);
@@ -185,6 +186,19 @@ export const ProgramManagement = () => {
   const currentSummitPrograms = useMemo(() => {
     return programs.filter(p => (p.summitId || defaultSummitId) === selectedSummitId);
   }, [programs, selectedSummitId, defaultSummitId]);
+
+  const availablePrintSkills = useMemo(() => {
+    const fMap = Object.fromEntries((fields || []).map((f) => [f.id, f.name]));
+    const map = new Map();
+    currentSummitPrograms.forEach((p) => {
+      const label = p.skill || p.category || fMap[p.fieldId] || p.fieldName || '';
+      const val = p.skill || p.category || p.fieldId || '';
+      if (val && label && !map.has(String(val))) {
+        map.set(String(val), String(label));
+      }
+    });
+    return Array.from(map.entries()).map(([id, label]) => ({ id, label }));
+  }, [currentSummitPrograms, fields]);
 
   const sectionPrograms = useMemo(() => {
     return currentSummitPrograms.filter(p => p.sectionId === activeSection || p.sectionId === 'both');
@@ -1317,6 +1331,7 @@ export const ProgramManagement = () => {
             onClick={() => {
               setPrintFilterMode('all');
               setPrintFilterValue('all');
+              setPrintSkillFilter('all');
               setIsPrintModalOpen(true);
             }}
             className="min-h-[44px] py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95 cursor-pointer"
@@ -2346,6 +2361,24 @@ export const ProgramManagement = () => {
               </div>
             )}
 
+            <div>
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Skill / Category Filter (Optional)
+              </label>
+              <select
+                value={printSkillFilter}
+                onChange={(e) => setPrintSkillFilter(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+              >
+                <option value="all">All Skills</option>
+                {availablePrintSkills.map((sk) => (
+                  <option key={sk.id} value={sk.id}>
+                    {sk.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
@@ -2368,8 +2401,10 @@ export const ProgramManagement = () => {
                     classesMap: Object.keys(classesMap).length > 0 ? classesMap : Object.fromEntries((classes || []).map((c) => [c.id, c])),
                     sections,
                     summits,
+                    fields,
                     filterMode: printFilterMode,
-                    filterValue: printFilterValue
+                    filterValue: printFilterValue,
+                    skillFilter: printSkillFilter
                   });
                   setIsPrintModalOpen(false);
                 }}

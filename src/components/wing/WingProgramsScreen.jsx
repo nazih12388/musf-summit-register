@@ -1,5 +1,5 @@
-import React, { useState, useMemo } from 'react';
-import { Calendar, Plus, Search, Printer } from 'lucide-react';
+import React, { useState, useMemo, useRef } from 'react';
+import { Calendar, Plus, Search, Printer, AlertTriangle } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -15,6 +15,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { printFineArtsProgramList } from '../../utils/programListPrint';
+import { findCrossWingDateClashes, formatDateClashMessage } from '../../utils/dateClash';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -41,8 +42,10 @@ export const WingProgramsScreen = ({
   onAddProgram
 }) => {
   const { tr } = useLanguage();
-  const { sendNotification, students = [], teams = [], classesMap = {}, entries = [], summits = [] } = useApp();
+  const { sendNotification, students = [], teams = [], classesMap = {}, entries = [], summits = [], wingPrograms: allWingPrograms = [], wings: allWings = [] } = useApp();
   const [pendingNotifyProgram, setPendingNotifyProgram] = useState(null);
+  const [clashConfirmOpen, setClashConfirmOpen] = useState(false);
+  const dateInputRef = useRef(null);
   const [programMode, setProgramMode] = useState(initialMode); // 'wing' | 'summit'
   const [filter, setFilter] = useState('all'); // 'all' | 'upcoming' | 'today' | 'completed'
   const [search, setSearch] = useState('');
@@ -119,9 +122,18 @@ export const WingProgramsScreen = ({
     });
   };
 
-  const handleCreate = (e) => {
-    e.preventDefault();
-    if (!formData.title.trim()) return;
+  const dateClashes = useMemo(
+    () =>
+      findCrossWingDateClashes({
+        date: formData.date,
+        wingId: formData.wingId || wings[0]?.id || 'fine_arts',
+        wingPrograms: allWingPrograms.length > 0 ? allWingPrograms : wingPrograms,
+        wings: allWings.length > 0 ? allWings : wings
+      }),
+    [formData.date, formData.wingId, wings, allWings, allWingPrograms, wingPrograms]
+  );
+
+  const commitCreateProgram = () => {
     const created = onAddProgram?.(
       {
         ...formData,
@@ -135,6 +147,7 @@ export const WingProgramsScreen = ({
       { notifyAll: false }
     );
     setIsFormOpen(false);
+    setClashConfirmOpen(false);
     if (created) {
       if (created.type !== 'meeting') {
         setPendingNotifyProgram(created);
@@ -142,6 +155,16 @@ export const WingProgramsScreen = ({
         onSelectProgram?.(created, 'entries');
       }
     }
+  };
+
+  const handleCreate = (e) => {
+    e.preventDefault();
+    if (!formData.title.trim()) return;
+    if (dateClashes.length > 0) {
+      setClashConfirmOpen(true);
+      return;
+    }
+    commitCreateProgram();
   };
 
   const hasSummitAccess =
@@ -344,6 +367,7 @@ export const WingProgramsScreen = ({
                 {tr('Date', 'തീയതി')}
               </label>
               <input
+                ref={dateInputRef}
                 type="date"
                 required
                 value={formData.date}
@@ -364,6 +388,13 @@ export const WingProgramsScreen = ({
               />
             </div>
           </div>
+
+          {dateClashes.length > 0 && (
+            <div className="p-3 rounded-[10px] bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs flex items-start gap-2">
+              <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>{formatDateClashMessage(dateClashes, formData.date)}</span>
+            </div>
+          )}
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
@@ -524,6 +555,19 @@ export const WingProgramsScreen = ({
         message={`"${pendingNotifyProgram?.title || 'This program'}" has been saved. Would you like to broadcast a general notification to all students?`}
         confirmLabel="OK / Send"
         cancelLabel="No / Skip"
+      />
+
+      <ConfirmDialog
+        isOpen={clashConfirmOpen}
+        onClose={() => {
+          setClashConfirmOpen(false);
+          setTimeout(() => dateInputRef.current?.focus(), 60);
+        }}
+        onConfirm={commitCreateProgram}
+        title="Date Clash Warning"
+        message={formatDateClashMessage(dateClashes, formData.date)}
+        confirmLabel="Proceed Anyway"
+        cancelLabel="Change Date"
       />
     </div>
   );
