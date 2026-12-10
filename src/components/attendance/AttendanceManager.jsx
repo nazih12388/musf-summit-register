@@ -17,8 +17,10 @@ import {
   Save,
   CheckCheck,
   Calendar,
-  Sparkles
+  Sparkles,
+  Trash2
 } from 'lucide-react';
+import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
 
 export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null }) => {
   const {
@@ -26,17 +28,32 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     students = [],
     classes = [],
     teams = [],
+    wings = [],
+    unionOfficials = [],
     attendance = [],
     settings = {},
     studentAttendanceMap = {},
     recordAttendance,
     bulkRecordAttendance,
     toggleAttendanceSessionLock,
+    deleteAttendanceRecord,
+    deleteAttendanceSession,
     sendNotification,
     isConsideredPresent
   } = useApp();
   const { currentUser } = useAuth();
   const { t } = useLanguage();
+
+  const canManageFineArtsAttendance = useMemo(() => {
+    if (isLeaderView) return false;
+    if (currentUser?.role === 'admin') return true;
+    if (isFineArtsWingConvener(currentUser, wings, unionOfficials)) return true;
+    if ((wings || []).some((w) => isFineArtsWing(w) && (w.memberIds || []).includes(currentUser?.id))) return true;
+    return (currentUser?.wingIds || []).some((wId) => {
+      const w = (wings || []).find((x) => x.id === wId);
+      return isFineArtsWing(w) || String(wId).toLowerCase().includes('fine');
+    });
+  }, [isLeaderView, currentUser, wings, unionOfficials]);
 
   // Summit selection: EMPTY BY DEFAULT so user must explicitly select a summit
   const [selectedSummitId, setSelectedSummitId] = useState('');
@@ -101,7 +118,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
   // Real-time status toggle (Present, Absent, Late, Excused)
   const handleStatusChange = (studentId, status) => {
     if (!selectedSummitId) return;
-    if (isLeaderView && isSessionLocked && currentUser?.role !== 'admin') return;
+    if (isLeaderView && isSessionLocked && !canManageFineArtsAttendance) return;
 
     setStatusMap(prev => ({ ...prev, [studentId]: status }));
     recordAttendance(
@@ -113,9 +130,47 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     );
   };
 
+  const handleDeleteStudentAttendance = async (student) => {
+    if (!selectedSummitId || !canManageFineArtsAttendance || !deleteAttendanceRecord) return;
+    const confirmed = window.confirm(
+      `Remove marked attendance for ${student.name} in ${selectedSession} session?`
+    );
+    if (!confirmed) return;
+
+    setStatusMap(prev => ({ ...prev, [student.id]: null }));
+    await deleteAttendanceRecord(
+      selectedSummitId,
+      selectedSession,
+      student.id,
+      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
+    );
+    setToastMsg(`Removed ${selectedSession} attendance for ${student.name}.`);
+    setTimeout(() => setToastMsg(''), 2500);
+  };
+
+  const handleDeleteSessionAttendance = async () => {
+    if (!selectedSummitId || !canManageFineArtsAttendance || !deleteAttendanceSession) return;
+    if (sessionRecords.length === 0) return;
+
+    const summitName = currentSummit?.name || 'this summit';
+    const confirmed = window.confirm(
+      `Delete ALL ${sessionRecords.length} marked attendance records for ${summitName} — ${selectedSession} session? This cannot be undone.`
+    );
+    if (!confirmed) return;
+
+    const deletedCount = await deleteAttendanceSession(
+      selectedSummitId,
+      selectedSession,
+      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
+    );
+    setStatusMap({});
+    setToastMsg(`Deleted ${deletedCount} attendance records from ${selectedSession} session.`);
+    setTimeout(() => setToastMsg(''), 3000);
+  };
+
   const handleMarkAllPresent = () => {
     if (!selectedSummitId) return;
-    if (isLeaderView && isSessionLocked && currentUser?.role !== 'admin') return;
+    if (isLeaderView && isSessionLocked && !canManageFineArtsAttendance) return;
 
     const updated = {};
     targetStudents.forEach(st => {
@@ -134,7 +189,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
   const handleMarkAllAbsent = () => {
     if (!selectedSummitId) return;
-    if (isLeaderView && isSessionLocked && currentUser?.role !== 'admin') return;
+    if (isLeaderView && isSessionLocked && !canManageFineArtsAttendance) return;
 
     const updated = {};
     targetStudents.forEach(st => {
@@ -153,7 +208,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
   const handleSaveAttendance = () => {
     if (!selectedSummitId) return;
-    if (isLeaderView && isSessionLocked && currentUser?.role !== 'admin') return;
+    if (isLeaderView && isSessionLocked && !canManageFineArtsAttendance) return;
 
     // Filter out null entries
     const toSave = {};
@@ -217,7 +272,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
         {/* Action Controls - Only shown when a summit is selected */}
         {selectedSummitId && (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
-            {currentUser?.role === 'admin' && (
+            {canManageFineArtsAttendance && (
               <button
                 onClick={handleToggleLock}
                 className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-98 ${isSessionLocked
@@ -230,7 +285,19 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
               </button>
             )}
 
-            {(!isSessionLocked || currentUser?.role === 'admin') && (
+            {canManageFineArtsAttendance && sessionRecords.length > 0 && (
+              <button
+                type="button"
+                onClick={handleDeleteSessionAttendance}
+                className="min-h-[44px] px-3.5 py-2 rounded-xl bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-xs font-bold hover:bg-rose-100 transition flex items-center justify-center gap-1.5 shadow-xs active:scale-98"
+                title={`Delete all marked records for ${selectedSession} session`}
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>Delete Session ({sessionRecords.length})</span>
+              </button>
+            )}
+
+            {(!isSessionLocked || canManageFineArtsAttendance) && (
               <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
@@ -481,6 +548,16 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                           {currentStatus || 'Not Marked'}
                         </span>
                       </div>
+                      {canManageFineArtsAttendance && currentStatus && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStudentAttendance(student)}
+                          className="mt-2 w-full py-1.5 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remove {selectedSession} Attendance</span>
+                        </button>
+                      )}
                     </div>
 
                     {/* Status Toggles Bar */}
@@ -488,7 +565,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center justify-between">
                         <span>Mark for {selectedSession} Session:</span>
                         <span className="font-mono text-[#0E7C86]">
-                          Summit: {hasRecordedInSummit ? `${summitAttPct.toFixed(0)}%` : '—'}
+                          Summit: {hasRecordedInSummit ? `${summitAttPct.toFixed(0)}%` : '0% (Not Marked)'}
                         </span>
                       </div>
 
@@ -541,6 +618,16 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                           <span className="text-[9px] font-medium leading-tight">Excused</span>
                         </button>
                       </div>
+                      {canManageFineArtsAttendance && currentStatus && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteStudentAttendance(student)}
+                          className="mt-2 w-full py-1.5 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          <span>Remove {selectedSession} Attendance</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 );
@@ -663,6 +750,16 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                               >
                                 E
                               </button>
+                              {canManageFineArtsAttendance && currentStatus && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteStudentAttendance(student)}
+                                  className="w-8 h-9 min-w-[32px] min-h-[36px] rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 flex items-center justify-center transition cursor-pointer active:scale-95"
+                                  title={`Remove ${selectedSession} attendance`}
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
+                                </button>
+                              )}
                             </div>
                             {!currentStatus && (
                               <div className="text-[10px] text-slate-400 italic mt-0.5">Not Marked</div>
@@ -670,13 +767,13 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                           </td>
 
                           <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-800 dark:text-slate-200">
-                            {hasRecordedInSummit ? `${summitAttPct.toFixed(0)}%` : '—'}
+                            {hasRecordedInSummit ? `${summitAttPct.toFixed(0)}%` : '0%'}
                           </td>
 
                           <td className="py-2.5 px-4 text-center">
                             <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${isLow ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : 'text-slate-800 dark:text-slate-200'
                               }`}>
-                              {(attData?.totalSessions || 0) > 0 ? `${overallAttPct.toFixed(0)}%` : '—'}
+                              {(attData?.totalSessions || 0) > 0 ? `${overallAttPct.toFixed(0)}%` : '0%'}
                             </span>
                           </td>
 

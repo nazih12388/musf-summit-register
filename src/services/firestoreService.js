@@ -379,6 +379,42 @@ export const batchSaveDocs = async (collectionName, items, chunkSize = 400) => {
   return totalWritten;
 };
 
+/**
+ * Batch delete multiple documents in chunks of 400 or less
+ */
+export const batchRemoveDocs = async (collectionName, ids, chunkSize = 400) => {
+  if (!db || !collectionName || !Array.isArray(ids) || ids.length === 0) return 0;
+
+  let totalDeleted = 0;
+  const effectiveChunkSize = Math.min(chunkSize, 400);
+
+  for (let i = 0; i < ids.length; i += effectiveChunkSize) {
+    const chunk = ids.slice(i, i + effectiveChunkSize);
+    const batch = writeBatch(db);
+
+    for (const id of chunk) {
+      if (id === undefined || id === null || id === '') continue;
+      const docRef = doc(db, collectionName, String(id));
+      batch.delete(docRef);
+    }
+
+    try {
+      await batch.commit();
+      totalDeleted += chunk.length;
+      trackWrites(chunk.length);
+      isQuotaExhausted = false;
+      notifyUsage();
+      notifySyncStatus();
+    } catch (err) {
+      handleWriteFailure(err, { type: 'batch_delete', collectionName, count: chunk.length });
+      throw err;
+    }
+  }
+
+  touchSyncModule(collectionName).catch(() => {});
+  return totalDeleted;
+};
+
 // =========================================================================
 // SHARED SINGLETON LISTENER REGISTRY (Fewer than 10 active listeners total)
 // =========================================================================

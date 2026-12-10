@@ -555,7 +555,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     const sessionMarkedPresent = sessionKeys.filter((k) => isPresentLike(sessionStatusMap[k])).length;
     const fallbackPresent = activeSummitAtt.filter((a) => isPresentLike(a.status)).length;
     const summitPresent = sessionMarkedPresent > 0 ? sessionMarkedPresent : fallbackPresent;
-    const summitTotal = Math.max(3, activeSummitAtt.length);
+    const summitTotal = activeSummitAtt.length > 0 ? Math.max(3, activeSummitAtt.length) : 0;
     const summitPercentage = summitTotal > 0 ? Math.round((summitPresent / summitTotal) * 100) : 0;
 
     const total = stat?.totalSessions ?? logs.length;
@@ -566,7 +566,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       ? 'Attended'
       : summitPresent >= 1 || present >= 1
         ? '1st Attendance Taken'
-        : 'Awaiting 1st Attendance';
+        : total > 0
+          ? 'Awaiting 1st Attendance'
+          : 'Not Marked';
 
     return {
       percentage,

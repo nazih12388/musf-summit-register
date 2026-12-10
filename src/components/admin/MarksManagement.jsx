@@ -85,8 +85,8 @@ export const MarksManagement = () => {
         targetProgId,
         editMarkModal.entry.id,
         editMarkModal.entry.studentId || null,
-        currentUser.id,
-        `Admin: ${currentUser.name}`,
+        currentUser?.id || currentUser?.username || 'admin',
+        `Admin: ${currentUser?.name || 'Admin'}`,
         newMarkValue,
         currentUser?.username
       );
@@ -494,7 +494,7 @@ export const MarksManagement = () => {
         <Modal isOpen={Boolean(editMarkModal)} onClose={() => setEditMarkModal(null)} title="Admin Mark Review & Override" maxWidth="max-w-md">
           <form onSubmit={handleSaveMarkEdit} className="space-y-4 text-xs">
             <div className="p-3 bg-slate-50 dark:bg-slate-900 rounded-lg space-y-1">
-              <div><strong>Event:</strong> {currentProgram.name}</div>
+              <div><strong>Event:</strong> {(currentProgram || programs.find(p => p.id === editMarkModal.entry?.programId))?.name || 'Program'}</div>
               <div><strong>Participant:</strong> {editMarkModal.participantName}</div>
               {editMarkModal.mark && (
                 <div><strong>Current Source:</strong> {editMarkModal.mark.enteredByName} ({editMarkModal.mark.sourceRole})</div>

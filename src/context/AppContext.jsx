@@ -54,6 +54,7 @@ import {
   saveDoc,
   removeDoc,
   batchSaveDocs,
+  batchRemoveDocs,
   setCurrentScreen,
   subscribeSyncStatus,
   getSyncStatus,
@@ -1289,8 +1290,9 @@ export const AppProvider = ({ children }) => {
         const avgMarksPerStudent = memberCount > 0 ? totalPoints / memberCount : 0;
         const marksPercentage = totalMaxPoints > 0 ? (totalPoints / totalMaxPoints) * 100 : 0;
 
-        const avgAttendancePct = memberCount > 0
-          ? memberStudents.reduce((sum, s) => sum + s.attendancePercentage, 0) / memberCount
+        const markedMembers = memberStudents.filter(s => (studentAttendanceMap[s.id]?.totalSessions || 0) > 0);
+        const avgAttendancePct = markedMembers.length > 0
+          ? markedMembers.reduce((sum, s) => sum + s.attendancePercentage, 0) / markedMembers.length
           : 0;
 
         return {
@@ -1359,14 +1361,18 @@ export const AppProvider = ({ children }) => {
 
         let totalMarks = 0;
         let totalAttendancePct = 0;
+        let markedAttendanceCount = 0;
 
         classStudents.forEach(s => {
           totalMarks += s.totalMarks;
-          totalAttendancePct += s.attendancePercentage;
+          if ((studentAttendanceMap[s.id]?.totalSessions || 0) > 0) {
+            totalAttendancePct += s.attendancePercentage;
+            markedAttendanceCount++;
+          }
         });
 
         const avgMarks = studentCount > 0 ? totalMarks / studentCount : 0;
-        const avgAttendance = studentCount > 0 ? totalAttendancePct / studentCount : 0;
+        const avgAttendance = markedAttendanceCount > 0 ? totalAttendancePct / markedAttendanceCount : 0;
         const section = sections.find(sec => sec.id === c.sectionId);
 
         return {
@@ -3250,6 +3256,46 @@ export const AppProvider = ({ children }) => {
         return a;
       }));
       addAuditLog(actor, lockStatus ? 'LOCK_SESSION' : 'UNLOCK_SESSION', `Set lock=${lockStatus} for Summit ${summitId} session ${session}`);
+    };
+
+    const deleteAttendanceRecord = async (summitId, session, studentId, actor) => {
+      if (!summitId || !session || !studentId) return;
+      const matches = attendance.filter(
+        a => a.summitId === summitId && a.session === session && a.studentId === studentId
+      );
+      const idsToDelete = matches.length > 0
+        ? matches.map(m => m.id)
+        : [`att_${summitId}_${session}_${studentId}`];
+
+      setAttendance(prev => prev.filter(
+        a => !(a.summitId === summitId && a.session === session && a.studentId === studentId)
+      ));
+
+      if (idsToDelete.length === 1) {
+        await removeDoc(COLLECTIONS.ATTENDANCE, idsToDelete[0]);
+      } else if (idsToDelete.length > 1) {
+        await batchRemoveDocs(COLLECTIONS.ATTENDANCE, idsToDelete);
+      }
+      addAuditLog(actor, 'DELETE_ATTENDANCE', `Removed attendance for student ${studentId} in summit ${summitId} session ${session}`);
+    };
+
+    const deleteAttendanceSession = async (summitId, session, actor, studentIds = null) => {
+      if (!summitId || !session) return 0;
+      const targetIdSet = Array.isArray(studentIds) ? new Set(studentIds) : null;
+      const matches = attendance.filter(a => {
+        if (a.summitId !== summitId || a.session !== session) return false;
+        if (targetIdSet && !targetIdSet.has(a.studentId)) return false;
+        return true;
+      });
+      if (matches.length === 0) return 0;
+
+      const matchIds = matches.map(m => m.id);
+      const matchIdSet = new Set(matchIds);
+      setAttendance(prev => prev.filter(a => !matchIdSet.has(a.id)));
+
+      await batchRemoveDocs(COLLECTIONS.ATTENDANCE, matchIds);
+      addAuditLog(actor, 'DELETE_ATTENDANCE_SESSION', `Deleted ${matches.length} attendance records for summit ${summitId} session ${session}`);
+      return matches.length;
     };
 
     // NOTICES
@@ -5184,6 +5230,8 @@ export const AppProvider = ({ children }) => {
         recordAttendance,
         bulkRecordAttendance,
         toggleAttendanceSessionLock,
+        deleteAttendanceRecord,
+        deleteAttendanceSession,
         addNotice,
         updateNotice,
         deleteNotice,

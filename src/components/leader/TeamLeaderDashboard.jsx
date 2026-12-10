@@ -741,9 +741,10 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
       };
     });
 
+    const markedMembers = memberBreakdown.filter((mb) => mb.totalSessions > 0);
     const overallGroupAttendancePct =
-      memberBreakdown.length > 0
-        ? memberBreakdown.reduce((sum, mb) => sum + mb.attPct, 0) / memberBreakdown.length
+      markedMembers.length > 0
+        ? markedMembers.reduce((sum, mb) => sum + mb.attPct, 0) / markedMembers.length
         : 0;
 
     return {
@@ -2041,10 +2042,10 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                           {mb.className} &bull; {mb.sectionName}
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono font-semibold text-slate-700 dark:text-slate-200">
-                          {mb.totalSessions > 0 ? `${mb.presentCount}/${mb.totalSessions}` : '—'}
+                          {mb.totalSessions > 0 ? `${mb.presentCount}/${mb.totalSessions}` : '0/0'}
                         </td>
                         <td className="py-2.5 px-3 text-center font-mono font-bold text-[#0E7C86] dark:text-teal-300">
-                          {mb.attPct.toFixed(0)}%
+                          {mb.totalSessions > 0 ? `${mb.attPct.toFixed(0)}%` : '0% (Not Marked)'}
                         </td>
                         <td className="py-2.5 px-4 text-right font-mono font-bold text-[#0F2A4A] dark:text-white">
                           {mb.eventsCount > 0 ? `Grade ${mb.memberGrade} • ${mb.memberPoints.toFixed(1)} pts` : '—'}
