@@ -22,11 +22,16 @@ import {
   Users,
   ShieldAlert,
   ShieldCheck,
-  Layers
+  Layers,
+  LogOut,
+  Moon,
+  Sun,
+  Globe
 } from 'lucide-react';
 import { StatusBadge } from '../common/Badge';
+import { AppShell } from '../ui/AppShell';
 
-export const JudgeDashboard = ({ activeTab = 'evaluation', setActiveTab }) => {
+export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIsDark }) => {
   const {
     programs = [],
     entries = [],
@@ -43,24 +48,66 @@ export const JudgeDashboard = ({ activeTab = 'evaluation', setActiveTab }) => {
     settings = {},
     submitJudgeMark
   } = useApp();
-  const { currentUser } = useAuth();
-  const { t } = useLanguage();
+  const { currentUser, logout } = useAuth();
+  const { t, lang, toggleLanguage } = useLanguage();
+
+  const normalizeJudgeTab = (tab) => {
+    if (!tab || tab === 'home' || tab === 'programs' || tab === 'evaluation' || tab === 'overview' || tab === 'dashboard') {
+      return 'evaluation';
+    }
+    if (tab === 'marks' || tab === 'history') {
+      return 'history';
+    }
+    if (tab === 'me' || tab === 'profile') {
+      return 'me';
+    }
+    return 'evaluation';
+  };
 
   // Internal tab state synced with activeTab prop
-  const [currentTab, setCurrentTab] = useState(activeTab || 'evaluation');
+  const [currentTab, setCurrentTab] = useState(() => normalizeJudgeTab(activeTab));
   useEffect(() => {
-    if (activeTab) setCurrentTab(activeTab);
+    if (activeTab) setCurrentTab(normalizeJudgeTab(activeTab));
   }, [activeTab]);
 
   const handleTabChange = (tab) => {
-    setCurrentTab(tab);
+    const normalized = normalizeJudgeTab(tab);
+    setCurrentTab(normalized);
     if (typeof setActiveTab === 'function') {
       setActiveTab(tab);
     }
   };
 
+  const activeShellTab =
+    currentTab === 'history'
+      ? 'marks'
+      : currentTab === 'me'
+        ? 'me'
+        : activeTab === 'programs'
+          ? 'programs'
+          : 'home';
+
+  const handleShellTabChange = (shellTabId) => {
+    if (shellTabId === 'marks') {
+      setCurrentTab('history');
+      if (typeof setActiveTab === 'function') setActiveTab('marks');
+    } else if (shellTabId === 'me') {
+      setCurrentTab('me');
+      if (typeof setActiveTab === 'function') setActiveTab('me');
+    } else {
+      setCurrentTab('evaluation');
+      if (typeof setActiveTab === 'function') setActiveTab(shellTabId);
+    }
+  };
+
   // Find judge profile
-  const currentJudge = (judges || []).find(j => j.id === currentUser?.id) || currentUser;
+  const currentJudge =
+    (judges || []).find(
+      (j) =>
+        j.id === currentUser?.id ||
+        j.id === currentUser?.judgeId ||
+        (j.username && currentUser?.username && j.username.toLowerCase() === currentUser.username.toLowerCase())
+    ) || currentUser;
 
   // Unrestricted judge check
   const isUnrestricted = Boolean(currentJudge?.unrestricted) ||
@@ -340,8 +387,18 @@ export const JudgeDashboard = ({ activeTab = 'evaluation', setActiveTab }) => {
   }, [myEvaluationHistory, historySummitFilter, historySearch, programs, entries, students, teamsMap, teams]);
 
   return (
-    <div className="space-y-6">
-      {/* Radiant Judge Header Hero Banner */}
+    <AppShell
+      role="judge"
+      activeTab={activeShellTab}
+      onTabChange={handleShellTabChange}
+      appTitle="MUSF Union"
+      userName={currentUser?.name || currentUser?.username}
+      userRoleLabel="Official Jury Panel"
+      isDark={isDark}
+      setIsDark={setIsDark}
+    >
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6">
+        {/* Radiant Judge Header Hero Banner */}
       <div className="relative overflow-hidden p-6 sm:p-7 rounded-3xl bg-gradient-to-r from-[#0F2A4A] via-[#1E3A8A] to-[#0E7C86] text-white shadow-xl shadow-teal-900/15 flex flex-col md:flex-row md:items-center justify-between gap-5">
         {/* Ambient Glow Orbs */}
         <div className="absolute -top-10 -right-10 w-64 h-64 rounded-full bg-cyan-400/20 blur-3xl pointer-events-none" />
@@ -1236,6 +1293,63 @@ export const JudgeDashboard = ({ activeTab = 'evaluation', setActiveTab }) => {
           </div>
         </div>
       )}
-    </div>
+      {currentTab === 'me' && (
+        <div className="space-y-4">
+          <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <h3 className="text-lg font-extrabold text-[#0F2A4A] dark:text-white">
+                  {currentUser?.name || 'Judge'}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  @{currentUser?.username} &middot; {isUnrestricted ? 'Unrestricted Judge' : 'Assigned Summit Judge'}
+                </p>
+              </div>
+              <span className="px-3 py-1 rounded-full bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 text-xs font-bold">
+                {myEvaluationHistory.length} Evaluated
+              </span>
+            </div>
+
+            <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-100 dark:border-slate-800 text-xs">
+              <button
+                type="button"
+                onClick={() => setIsDark?.((prev) => !prev)}
+                className="w-full min-h-[48px] py-3 flex items-center justify-between text-left font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  {isDark ? <Sun className="w-4 h-4 text-amber-500" /> : <Moon className="w-4 h-4 text-[#0E7C86]" />}
+                  <span>Appearance</span>
+                </span>
+                <span className="text-slate-500">{isDark ? 'Dark' : 'Light'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={toggleLanguage}
+                className="w-full min-h-[48px] py-3 flex items-center justify-between text-left font-semibold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <Globe className="w-4 h-4 text-[#0E7C86]" />
+                  <span>Language</span>
+                </span>
+                <span className="text-slate-500">{lang === 'ml' ? 'Malayalam' : 'English'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={logout}
+                className="w-full min-h-[48px] py-3 flex items-center justify-between text-left font-bold text-rose-600 dark:text-rose-400 cursor-pointer"
+              >
+                <span className="flex items-center gap-2.5">
+                  <LogOut className="w-4 h-4" />
+                  <span>Sign out</span>
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
+    </AppShell>
   );
 };
