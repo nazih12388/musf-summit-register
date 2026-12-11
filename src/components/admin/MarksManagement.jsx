@@ -32,7 +32,8 @@ export const MarksManagement = () => {
     submitJudgeMark,
     adminApproveOrEditMark,
     deleteMark,
-    toggleProgramStatus
+    toggleProgramStatus,
+    updateSummit
   } = useApp();
   const { currentUser } = useAuth();
   const { t } = useLanguage();
@@ -109,6 +110,9 @@ export const MarksManagement = () => {
     programs.filter(p => p.summitId === selectedSummitId).forEach(p => {
       toggleProgramStatus(p.id, 'published', currentUser?.username);
     });
+    if (selectedSummitId && updateSummit) {
+      updateSummit(selectedSummitId, { status: 'published', resultsPublished: true, isPublished: true }, currentUser?.username);
+    }
     setToastMsg(`Published all results for ${summits.find(s => s.id === selectedSummitId)?.name}`);
     setTimeout(() => setToastMsg(''), 2500);
   };

@@ -382,7 +382,7 @@ export const ProgramsScreen = ({
                         tags={[
                           item.isPublished ? (
                             <Tag key="st" variant="success">
-                              {item.grade !== '-' ? `Grade ${item.grade}` : 'Evaluated'}
+                              {item.grade && item.grade !== '-' ? `Grade ${item.grade}` : 'Evaluated'}
                             </Tag>
                           ) : item.timeStatus === 'Live Now' ? (
                             <Tag key="st" variant="success" showDot>
@@ -392,11 +392,21 @@ export const ProgramsScreen = ({
                             <Tag key="st" variant="teal">
                               {item.completionStatus || item.timeStatus || 'Upcoming'}
                             </Tag>
-                          )
+                          ),
+                          item.isPublished && item.marksPercentage != null ? (
+                            <Tag key="pct" variant="grey">
+                              {Number(item.marksPercentage).toFixed(0)}%
+                            </Tag>
+                          ) : null,
+                          item.isPublished && item.pointsEarned > 0 ? (
+                            <Tag key="pts" variant="amber">
+                              {Number(item.pointsEarned).toFixed(1)} pts
+                            </Tag>
+                          ) : null
                         ].filter(Boolean)}
                         trailingText={
-                          item.isPublished && item.obtainedMark !== null
-                            ? `${item.obtainedMark}/${item.maxMarks}`
+                          item.isPublished && item.obtainedMark != null
+                            ? `${Number(item.obtainedMark).toFixed(1)}/${item.maxMarks}`
                             : ''
                         }
                         showChevron={false}

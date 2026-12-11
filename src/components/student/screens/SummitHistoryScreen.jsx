@@ -120,9 +120,11 @@ export const SummitHistoryScreen = ({
                     <div className="text-right shrink-0">
                       <div className="text-sm font-extrabold text-[#0E7C86] tabular-nums">
                         {Number(item.obtainedMark).toFixed(1)}/{item.maxMarks || 10}
+                        {item.marksPercentage != null ? ` (${Number(item.marksPercentage).toFixed(0)}%)` : ''}
                       </div>
                       <div className="text-[11px] text-slate-500">
                         {item.grade && item.grade !== '-' ? `Grade ${item.grade}` : 'Evaluated'}
+                        {item.pointsEarned > 0 ? ` • ${Number(item.pointsEarned).toFixed(1)} pts` : ''}
                       </div>
                     </div>
                   )}

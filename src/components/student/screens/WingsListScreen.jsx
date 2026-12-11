@@ -89,26 +89,12 @@ export const WingsListScreen = ({
               </h3>
               {isMember ? (
                 <Tag variant="teal">{tr('Member', 'അംഗം')}</Tag>
-              ) : isPendingJoin ? (
-                <Tag variant="warning">{tr('Request sent', 'അപേക്ഷ അയച്ചു')}</Tag>
               ) : null}
             </div>
             <p className="text-[13px] sm:text-sm text-[#0F2A4A] dark:text-slate-200 leading-relaxed">
               {selectedWing.description ||
                 'Promoting leadership, creativity, and student excellence across the campus.'}
             </p>
-            {student?.id && !isMember && !isPendingJoin && onRequestJoinWing && (
-              <button
-                type="button"
-                onClick={async () => {
-                  setJustRequestedId(selectedWing.id);
-                  await onRequestJoinWing(selectedWing.id, '');
-                }}
-                className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium cursor-pointer transition"
-              >
-                {tr('Request to join wing', 'വിംഗിൽ ചേരാൻ അപേക്ഷിക്കുക')}
-              </button>
-            )}
           </Card>
 
           {wingConveners.length > 0 && (

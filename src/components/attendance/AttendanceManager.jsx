@@ -81,7 +81,17 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
   const sessionRecords = selectedSummitId
     ? (attendance || []).filter(a => a.summitId === selectedSummitId && a.session === selectedSession)
     : [];
-  const isSessionLocked = sessionRecords.some(a => a.locked);
+  const leaderTeamStudentIds = useMemo(
+    () => new Set((students || []).filter(s => !leaderTeamId || s.teamId === leaderTeamId).map(s => s.id)),
+    [students, leaderTeamId]
+  );
+  const relevantSessionRecords = isLeaderView && leaderTeamId
+    ? sessionRecords.filter(a => leaderTeamStudentIds.has(a.studentId))
+    : sessionRecords;
+  const isSessionLocked = isLeaderView && !canManageFineArtsAttendance
+    ? relevantSessionRecords.some(a => a.locked)
+    : sessionRecords.some(a => a.locked);
+  const isLeaderLocked = isLeaderView && !canManageFineArtsAttendance && isSessionLocked;
 
   // Target students list (If leader, only own team)
   const targetStudents = useMemo(() => {
@@ -118,9 +128,13 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
   // Real-time status toggle (Present, Absent, Late, Excused)
   const handleStatusChange = (studentId, status) => {
     if (!selectedSummitId) return;
-    if (isLeaderView && isSessionLocked && !canManageFineArtsAttendance) return;
+    if (isLeaderLocked) return;
 
     setStatusMap(prev => ({ ...prev, [studentId]: status }));
+    if (isLeaderView && !canManageFineArtsAttendance) {
+      // Team Leaders stage marks locally and commit + lock when clicking Save Attendance
+      return;
+    }
     recordAttendance(
       selectedSummitId,
       selectedSession,
@@ -170,45 +184,49 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
   const handleMarkAllPresent = () => {
     if (!selectedSummitId) return;
-    if (isLeaderView && isSessionLocked && !canManageFineArtsAttendance) return;
+    if (isLeaderLocked) return;
 
     const updated = {};
     targetStudents.forEach(st => {
       updated[st.id] = 'Present';
     });
     setStatusMap(prev => ({ ...prev, ...updated }));
-    bulkRecordAttendance(
-      selectedSummitId,
-      selectedSession,
-      updated,
-      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
-    );
+    if (!(isLeaderView && !canManageFineArtsAttendance)) {
+      bulkRecordAttendance(
+        selectedSummitId,
+        selectedSession,
+        updated,
+        currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
+      );
+    }
     setToastMsg(`Marked all ${targetStudents.length} students as Present for ${selectedSession}!`);
     setTimeout(() => setToastMsg(''), 2000);
   };
 
   const handleMarkAllAbsent = () => {
     if (!selectedSummitId) return;
-    if (isLeaderView && isSessionLocked && !canManageFineArtsAttendance) return;
+    if (isLeaderLocked) return;
 
     const updated = {};
     targetStudents.forEach(st => {
       updated[st.id] = 'Absent';
     });
     setStatusMap(prev => ({ ...prev, ...updated }));
-    bulkRecordAttendance(
-      selectedSummitId,
-      selectedSession,
-      updated,
-      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
-    );
+    if (!(isLeaderView && !canManageFineArtsAttendance)) {
+      bulkRecordAttendance(
+        selectedSummitId,
+        selectedSession,
+        updated,
+        currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
+      );
+    }
     setToastMsg(`Marked all ${targetStudents.length} students as Absent for ${selectedSession}!`);
     setTimeout(() => setToastMsg(''), 2000);
   };
 
   const handleSaveAttendance = () => {
     if (!selectedSummitId) return;
-    if (isLeaderView && isSessionLocked && !canManageFineArtsAttendance) return;
+    if (isLeaderLocked) return;
 
     // Filter out null entries
     const toSave = {};
@@ -217,14 +235,25 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
         toSave[sId] = statusMap[sId];
       }
     });
+    if (Object.keys(toSave).length === 0) {
+      setToastMsg('Please mark attendance for at least one student before saving.');
+      setTimeout(() => setToastMsg(''), 2500);
+      return;
+    }
 
+    const shouldLockOnSave = Boolean(isLeaderView && !canManageFineArtsAttendance);
     bulkRecordAttendance(
       selectedSummitId,
       selectedSession,
       toSave,
-      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
+      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`,
+      { lockOnSave: shouldLockOnSave }
     );
-    setToastMsg(`Saved ${selectedSession} session attendance successfully!`);
+    setToastMsg(
+      shouldLockOnSave
+        ? `Saved & locked ${selectedSession} session attendance!`
+        : `Saved ${selectedSession} session attendance successfully!`
+    );
     setTimeout(() => setToastMsg(''), 2500);
   };
 
@@ -255,7 +284,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
             {selectedSummitId && (
               isSessionLocked ? (
                 <span className="text-xs px-2 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 font-semibold flex items-center gap-1">
-                  <Lock className="w-3 h-3" /> Locked
+                  <Lock className="w-3 h-3" /> {isLeaderLocked ? 'Saved • Attendance Locked' : 'Locked'}
                 </span>
               ) : (
                 <span className="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold flex items-center gap-1">
@@ -343,7 +372,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
       {selectedSummitId && isLeaderView && isSessionLocked && (
         <div className="p-3 bg-amber-50 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-800 rounded-lg text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2">
           <Lock className="w-4 h-4 shrink-0" />
-          <span>{t.attendance.sessionLockedNotice}</span>
+          <span>Saved &bull; Attendance Locked. Only Fine Arts Officials / Admin can edit or remove saved attendance.</span>
         </div>
       )}
 
@@ -572,8 +601,9 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                       <div className="grid grid-cols-4 gap-1.5">
                         <button
                           type="button"
+                          disabled={isLeaderLocked}
                           onClick={() => handleStatusChange(student.id, 'Present')}
-                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Present'
+                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs ${isLeaderLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95'} ${currentStatus === 'Present'
                               ? 'bg-emerald-600 text-white ring-2 ring-emerald-300 dark:ring-emerald-800'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-emerald-50 hover:text-emerald-700'
                             }`}
@@ -584,8 +614,9 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
                         <button
                           type="button"
+                          disabled={isLeaderLocked}
                           onClick={() => handleStatusChange(student.id, 'Absent')}
-                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Absent'
+                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs ${isLeaderLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95'} ${currentStatus === 'Absent'
                               ? 'bg-rose-600 text-white ring-2 ring-rose-300 dark:ring-rose-800'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-rose-50 hover:text-rose-700'
                             }`}
@@ -596,8 +627,9 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
                         <button
                           type="button"
+                          disabled={isLeaderLocked}
                           onClick={() => handleStatusChange(student.id, 'Late')}
-                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Late'
+                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs ${isLeaderLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95'} ${currentStatus === 'Late'
                               ? 'bg-amber-600 text-white ring-2 ring-amber-300 dark:ring-amber-800'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-amber-50 hover:text-amber-700'
                             }`}
@@ -608,8 +640,9 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
                         <button
                           type="button"
+                          disabled={isLeaderLocked}
                           onClick={() => handleStatusChange(student.id, 'Excused')}
-                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Excused'
+                          className={`min-h-[44px] py-2 px-1 rounded-xl text-xs font-black transition flex flex-col items-center justify-center shadow-xs ${isLeaderLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95'} ${currentStatus === 'Excused'
                               ? 'bg-blue-600 text-white ring-2 ring-blue-300 dark:ring-blue-800'
                               : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-blue-50 hover:text-blue-700'
                             }`}
@@ -708,8 +741,9 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                             <div className="flex items-center justify-center gap-1 sm:gap-1.5">
                               <button
                                 type="button"
+                                disabled={isLeaderLocked}
                                 onClick={() => handleStatusChange(student.id, 'Present')}
-                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Present'
+                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs ${isLeaderLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95'} ${currentStatus === 'Present'
                                     ? 'bg-emerald-600 text-white ring-2 ring-emerald-300 dark:ring-emerald-800 scale-105'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-emerald-50 hover:text-emerald-700'
                                   }`}
@@ -719,8 +753,9 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                               </button>
                               <button
                                 type="button"
+                                disabled={isLeaderLocked}
                                 onClick={() => handleStatusChange(student.id, 'Absent')}
-                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Absent'
+                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs ${isLeaderLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95'} ${currentStatus === 'Absent'
                                     ? 'bg-rose-600 text-white ring-2 ring-rose-300 dark:ring-rose-800 scale-105'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-rose-50 hover:text-rose-700'
                                   }`}
@@ -730,8 +765,9 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                               </button>
                               <button
                                 type="button"
+                                disabled={isLeaderLocked}
                                 onClick={() => handleStatusChange(student.id, 'Late')}
-                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Late'
+                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs ${isLeaderLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95'} ${currentStatus === 'Late'
                                     ? 'bg-amber-600 text-white ring-2 ring-amber-300 dark:ring-amber-800 scale-105'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-amber-50 hover:text-amber-700'
                                   }`}
@@ -741,8 +777,9 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                               </button>
                               <button
                                 type="button"
+                                disabled={isLeaderLocked}
                                 onClick={() => handleStatusChange(student.id, 'Excused')}
-                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs cursor-pointer active:scale-95 ${currentStatus === 'Excused'
+                                className={`w-9 h-9 min-w-[36px] min-h-[36px] rounded-xl text-xs font-black transition flex items-center justify-center shadow-xs ${isLeaderLocked ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer active:scale-95'} ${currentStatus === 'Excused'
                                     ? 'bg-blue-600 text-white ring-2 ring-blue-300 dark:ring-blue-800 scale-105'
                                     : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 hover:bg-blue-50 hover:text-blue-700'
                                   }`}

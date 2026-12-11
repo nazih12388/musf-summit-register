@@ -624,10 +624,10 @@ export const syncScreenData = (screen, role, user, currentSummitId, handlers = {
     if (user?.id) {
       // 1 read for own profile
       sub(COLLECTIONS.STUDENTS, [where('id', '==', user.id)], handlers.setStudents);
-      // ~3-5 reads for own entries
-      sub(COLLECTIONS.ENTRIES, [where('studentId', '==', user.id)], handlers.setEntries);
-      // ~3-5 reads for own marks
-      sub(COLLECTIONS.MARKS, [where('studentId', '==', user.id)], handlers.setMarks);
+      // ~3-5 reads for own & group entries
+      sub(COLLECTIONS.ENTRIES, [limit(300)], handlers.setEntries);
+      // ~3-5 reads for own & group marks
+      sub(COLLECTIONS.MARKS, [limit(300)], handlers.setMarks);
       // ~2-4 reads for own attendance
       sub(COLLECTIONS.ATTENDANCE, [where('studentId', '==', user.id)], handlers.setAttendance);
       // ~1-2 reads for own certificates

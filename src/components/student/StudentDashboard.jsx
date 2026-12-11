@@ -419,16 +419,40 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       if (sm && sm.status === 'planned') return;
 
       const progEntries = entries.filter((e) => e.programId === prog.id);
-      const myEntry = progEntries.find(
-        (e) => e.studentId === student?.id || (e.memberIds && e.memberIds.includes(student?.id))
-      );
+      const matchesStudentRef = (item) => {
+        if (!item || !student) return false;
+        if (typeof item === 'string') {
+          return item === student.id || (student.cicNo && item === String(student.cicNo));
+        }
+        return Boolean(
+          (student.id && (item.id === student.id || item.studentId === student.id)) ||
+          (student.cicNo && String(item.cicNo || item.cic || '') === String(student.cicNo))
+        );
+      };
+      const myEntry = progEntries.find((e) => {
+        if (e.studentId && student?.id && e.studentId === student.id) return true;
+        if (student?.cicNo && String(e.cicNo || e.cic || '') === String(student.cicNo)) return true;
+        if (Array.isArray(e.memberIds) && student?.id && e.memberIds.includes(student.id)) return true;
+        if (Array.isArray(e.members) && e.members.some(matchesStudentRef)) return true;
+        if (Array.isArray(e.participants) && e.participants.some(matchesStudentRef)) return true;
+        return false;
+      });
 
       if (myEntry) {
         const results = programResultsMap[prog.id] || [];
         const res = results.find(
-          (r) => r.studentId === student?.id || (r.memberIds && r.memberIds.includes(student?.id))
+          (r) =>
+            (myEntry.id && r.entryId === myEntry.id) ||
+            (student?.id && (r.studentId === student.id || (Array.isArray(r.memberIds) && r.memberIds.includes(student.id))))
         );
-        const isPublished = prog.status === 'published';
+        const isPublished = Boolean(
+          prog.status === 'published' ||
+          prog.resultsPublished === true ||
+          prog.isPublished === true ||
+          sm?.status === 'published' ||
+          sm?.resultsPublished === true ||
+          sm?.isPublished === true
+        );
         const fld = fieldsMap[prog.fieldId];
 
         const attRec = (attendance || []).find(
@@ -488,10 +512,21 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           format: prog.isGroup || prog.type === 'group' ? 'Group' : 'Individual',
           fieldName: fld?.name || prog.category || 'General',
           isPublished,
-          obtainedMark: isPublished ? res?.finalMark : null,
-          maxMarks: prog.maxMarks || 10,
-          grade: isPublished ? res?.grade : '-',
-          position: isPublished ? res?.position : '-',
+          obtainedMark: isPublished && res?.finalMark != null ? Number(res.finalMark) : null,
+          maxMarks: Number(prog.maxMarks || res?.maxMarks || 10),
+          marksPercentage:
+            isPublished && res?.finalMark != null
+              ? Number(
+                  res.percentage != null
+                    ? res.percentage
+                    : Number(prog.maxMarks || res?.maxMarks || 10) > 0
+                      ? (Number(res.finalMark) / Number(prog.maxMarks || res?.maxMarks || 10)) * 100
+                      : 0
+                )
+              : null,
+          pointsEarned: isPublished && res ? Number(res.points ?? res.finalMark ?? 0) : 0,
+          grade: isPublished ? (res?.grade || '-') : '-',
+          position: isPublished ? (res?.position || '-') : '-',
           completionStatus,
           timeStatus,
           isCompletedOrPast

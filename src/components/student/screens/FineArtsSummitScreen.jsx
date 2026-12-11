@@ -215,11 +215,21 @@ export const FineArtsSummitScreen = ({
                         <Tag key="g" variant="teal">
                           Grade {item.grade}
                         </Tag>
+                      ) : null,
+                      item.isPublished && item.marksPercentage != null ? (
+                        <Tag key="pct" variant="grey">
+                          {Number(item.marksPercentage).toFixed(0)}%
+                        </Tag>
+                      ) : null,
+                      item.isPublished && item.pointsEarned > 0 ? (
+                        <Tag key="pts" variant="amber">
+                          {Number(item.pointsEarned).toFixed(1)} pts
+                        </Tag>
                       ) : null
                     ].filter(Boolean)}
                     trailingText={
-                      item.isPublished && item.obtainedMark !== null
-                        ? `${item.obtainedMark}/${item.maxMarks}`
+                      item.isPublished && item.obtainedMark != null
+                        ? `${Number(item.obtainedMark).toFixed(1)}/${item.maxMarks}`
                         : (item.completionStatus || item.timeStatus || 'Upcoming')
                     }
                     showChevron={false}

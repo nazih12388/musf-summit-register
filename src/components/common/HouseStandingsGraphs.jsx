@@ -60,8 +60,15 @@ export const HouseStandingsGraphs = ({
     const publishedProgs = allowUnpublishedPreview
       ? summitProgs
       : summitProgs.filter((p) => {
-          const sm = visibleSummits.find((s) => s.id === p.summitId);
-          return p.status === 'published' || sm?.status === 'published';
+          const sm = visibleSummits.find((s) => s.id === (p.summitId || effectiveSummitId)) || activeSummit;
+          return Boolean(
+            p.status === 'published' ||
+            p.resultsPublished === true ||
+            p.isPublished === true ||
+            sm?.status === 'published' ||
+            sm?.resultsPublished === true ||
+            sm?.isPublished === true
+          );
         });
 
     const hasPublishedResults = publishedProgs.some((p) =>
@@ -86,7 +93,16 @@ export const HouseStandingsGraphs = ({
 
       const nominatedProgIds = new Set(
         summitProgs
-          .filter((p) => (entries || []).some((e) => e.programId === p.id && e.teamId === tm.id))
+          .filter((p) =>
+            (entries || []).some((e) => {
+              if (e.programId !== p.id) return false;
+              if (e.teamId === tm.id) return true;
+              const st = (students || []).find(
+                (s) => s.id === e.studentId || (Array.isArray(e.memberIds) && e.memberIds.includes(s.id))
+              );
+              return st?.teamId === tm.id;
+            })
+          )
           .map((p) => p.id)
       );
 

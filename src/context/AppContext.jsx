@@ -991,7 +991,8 @@ export const AppProvider = ({ children }) => {
           const entryMarks = marks.filter(m =>
             m.programId === program.id &&
             (m.entryId === entry.id || (entry.studentId && m.studentId === entry.studentId)) &&
-            (m.status === 'approved' || m.status === 'edited_by_admin' || m.status === 'scored')
+            m.status !== 'rejected' &&
+            m.status !== 'draft'
           );
 
           let finalMark = null;
@@ -3047,16 +3048,34 @@ export const AppProvider = ({ children }) => {
     };
 
     const toggleProgramStatus = (id, nextStatus, actor) => {
-      setPrograms(prev => prev.map(p => p.id === id ? { ...p, status: nextStatus } : p));
-      addAuditLog(actor, 'CHANGE_PROGRAM_STATUS', `Changed status of program ${id} to ${nextStatus}`);
-
-      if (nextStatus === 'published') {
-        const prog = programs.find(p => p.id === id);
-        const progEntries = entries.filter(e => e.programId === id);
-        progEntries.forEach(e => {
-          if (e.studentId) sendNotification(e.studentId, 'Results Published', `Official results for "${prog?.name}" have been published!`, 'result');
+      const isPub = nextStatus === 'published';
+      const nowIso = new Date().toISOString();
+      let updatedProg = null;
+      setPrograms(prev => prev.map(p => {
+        if (p.id === id) {
+          updatedProg = {
+            ...p,
+            status: nextStatus,
+            resultsPublished: isPub,
+            isPublished: isPub,
+            updatedAt: nowIso
+          };
+          return updatedProg;
+        }
+        return p;
+      }));
+      if (updatedProg) {
+        saveDoc(COLLECTIONS.PROGRAMS, id, updatedProg);
+      } else {
+        saveDoc(COLLECTIONS.PROGRAMS, id, {
+          id,
+          status: nextStatus,
+          resultsPublished: isPub,
+          isPublished: isPub,
+          updatedAt: nowIso
         });
       }
+      addAuditLog(actor, 'CHANGE_PROGRAM_STATUS', `Changed status of program ${id} to ${nextStatus}`);
     };
 
     const assignParticipantsToProgram = (programId, studentIds, isGroup = false, groupName = '', actor) => {
@@ -3233,14 +3252,21 @@ export const AppProvider = ({ children }) => {
       addAuditLog(actor, 'MARK_ATTENDANCE', `Marked attendance ${status} for student ${studentId} in session ${session}`);
     };
 
-    const bulkRecordAttendance = (summitId, session, studentStatuses, actor) => {
+    const bulkRecordAttendance = (summitId, session, studentStatuses, actor, options = {}) => {
+      const lockOnSave = Boolean(options?.lockOnSave);
       const itemsToSave = [];
       setAttendance(prev => {
         const next = [...prev];
         Object.entries(studentStatuses).forEach(([sId, stat]) => {
           const existingIdx = next.findIndex(a => a.summitId === summitId && a.session === session && a.studentId === sId);
           if (existingIdx >= 0) {
-            const upd = { ...next[existingIdx], status: stat, markedBy: actor, timestamp: new Date().toISOString() };
+            const upd = {
+              ...next[existingIdx],
+              status: stat,
+              markedBy: actor,
+              locked: lockOnSave ? true : Boolean(next[existingIdx].locked),
+              timestamp: new Date().toISOString()
+            };
             next[existingIdx] = upd;
             itemsToSave.push(upd);
           } else {
@@ -3251,7 +3277,7 @@ export const AppProvider = ({ children }) => {
               studentId: sId,
               status: stat,
               markedBy: actor,
-              locked: false,
+              locked: lockOnSave,
               timestamp: new Date().toISOString()
             };
             next.push(newItem);
