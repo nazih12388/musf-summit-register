@@ -43,8 +43,12 @@ export const MyWingScreen = ({
   canManageMinutes = false,
   canViewPrivateMinutes = false,
   canManageWingLeaders = false,
+  canManageWings = false,
   canAccessSummit = false,
   actorName = 'Official',
+  onAddWing,
+  onUpdateWing,
+  onDeleteWing,
   onApproveJoinRequest,
   onDeclineJoinRequest,
   onAddWingMember,
@@ -71,6 +75,40 @@ export const MyWingScreen = ({
   const [addTargetWingId, setAddTargetWingId] = useState('');
   const [editingMember, setEditingMember] = useState(null);
   const [editMemberWingId, setEditMemberWingId] = useState('');
+
+  // Wing Create / Edit / Delete (for Union Executives & Admin)
+  const [wingFormOpen, setWingFormOpen] = useState(false);
+  const [editingWingObj, setEditingWingObj] = useState(null);
+  const [wingForm, setWingForm] = useState({ name: '', shortName: '', code: '', description: '' });
+
+  const openAddWingForm = () => {
+    setEditingWingObj(null);
+    setWingForm({ name: '', shortName: '', code: '', description: '' });
+    setWingFormOpen(true);
+  };
+
+  const openEditWingForm = (w) => {
+    setEditingWingObj(w);
+    setWingForm({
+      name: w.name || '',
+      shortName: w.shortName || '',
+      code: w.code || '',
+      description: w.description || ''
+    });
+    setWingFormOpen(true);
+  };
+
+  const handleSaveWingForm = async (e) => {
+    e.preventDefault();
+    if (!wingForm.name.trim()) return;
+    if (editingWingObj) {
+      await onUpdateWing?.(editingWingObj.id, wingForm, actorName);
+    } else {
+      await onAddWing?.(wingForm, actorName);
+    }
+    setWingFormOpen(false);
+    setEditingWingObj(null);
+  };
 
   // Wing Leader & Assistant Leader management (for Union Executives & Admin)
   const [leaderSheetOpen, setLeaderSheetOpen] = useState(false);
@@ -346,6 +384,15 @@ export const MyWingScreen = ({
             >
               <FileText className="w-4 h-4" />
               <span>{tr('Record', 'ചേർക്കുക')}</span>
+            </button>
+          ) : activeSegment === 'info' && canManageWings ? (
+            <button
+              type="button"
+              onClick={openAddWingForm}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{tr('Add Wing', 'പുതിയ വിംഗ്')}</span>
             </button>
           ) : activeSegment === 'leaders' && canManageWingLeaders ? (
             <button
@@ -830,21 +877,38 @@ export const MyWingScreen = ({
           </div>
         )}
 
-        {/* Segment 4: Wing Info & Officials */}
+        {/* Segment 4: Wing Info & Officials (Add / Edit / Delete Wings for Executives & Admin) */}
         {activeSegment === 'info' && (
           <div className="space-y-4">
+            {canManageWings && (
+              <div className="flex items-center justify-between gap-2">
+                <SectionHeader
+                  title={tr('Manage Union Wings', 'യൂണിയൻ വിംഗുകൾ')}
+                  count={visibleWings.length}
+                />
+                <button
+                  type="button"
+                  onClick={openAddWingForm}
+                  className="min-h-[40px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>{tr('Add Wing', 'പുതിയ വിംഗ്')}</span>
+                </button>
+              </div>
+            )}
             {visibleWings.length === 0 ? (
               <EmptyState icon={Folder} title={tr('No wing information available', 'വിംഗ് വിവരങ്ങൾ ലഭ്യമല്ല')} />
             ) : (
               visibleWings.map((w) => {
                 const officials = (unionOfficials || []).filter((o) => o.assignedWingId === w.id);
+                const isProtectedWing = Boolean(w.isMandatory || isFineArtsWing(w) || w.id === 'sports');
                 return (
                   <Card key={w.id} className="space-y-3">
                     <div className="flex items-center justify-between gap-3">
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <IconTile icon={Folder} tone="teal" />
-                        <div>
-                          <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100">
+                        <div className="min-w-0">
+                          <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate">
                             {w.name}
                           </h3>
                           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
@@ -852,6 +916,32 @@ export const MyWingScreen = ({
                           </p>
                         </div>
                       </div>
+                      {canManageWings && (
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => openEditWingForm(w)}
+                            className="px-2.5 h-8 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:border-[#0E7C86] hover:text-[#0E7C86] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                            <span>{tr('Edit', 'തിരുത്തുക')}</span>
+                          </button>
+                          {!isProtectedWing && onDeleteWing && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (window.confirm(`Delete wing "${w.name}"?`)) {
+                                  onDeleteWing(w.id, actorName);
+                                }
+                              }}
+                              className="w-8 h-8 rounded-[8px] text-slate-400 hover:text-[#DC2626] hover:bg-[#FDECEC] dark:hover:bg-rose-500/15 flex items-center justify-center cursor-pointer"
+                              title="Delete wing"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          )}
+                        </div>
+                      )}
                     </div>
                     {w.description && (
                       <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -874,6 +964,56 @@ export const MyWingScreen = ({
           </div>
         )}
       </div>
+
+      {/* Create / Edit Wing Sheet (Union Executives & Admin) */}
+      <Sheet
+        isOpen={wingFormOpen}
+        onClose={() => {
+          setWingFormOpen(false);
+          setEditingWingObj(null);
+        }}
+        title={editingWingObj ? tr('Edit Wing', 'വിംഗ് തിരുത്തുക') : tr('Create New Wing', 'പുതിയ വിംഗ് ചേർക്കുക')}
+      >
+        <form onSubmit={handleSaveWingForm} className="space-y-3 text-[13px]">
+          <input
+            type="text"
+            required
+            value={wingForm.name}
+            onChange={(e) => setWingForm({ ...wingForm, name: e.target.value })}
+            placeholder={tr('Wing full name (e.g. Media & IT Wing)', 'വിംഗിന്റെ പേര്')}
+            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+          />
+          <div className="grid grid-cols-2 gap-2.5">
+            <input
+              type="text"
+              value={wingForm.shortName}
+              onChange={(e) => setWingForm({ ...wingForm, shortName: e.target.value })}
+              placeholder={tr('Short name (e.g. Media)', 'ചുരുക്കപ്പേര്')}
+              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            />
+            <input
+              type="text"
+              value={wingForm.code}
+              onChange={(e) => setWingForm({ ...wingForm, code: e.target.value })}
+              placeholder={tr('Code (e.g. MEDIA)', 'കോഡ്')}
+              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            />
+          </div>
+          <textarea
+            rows={3}
+            value={wingForm.description}
+            onChange={(e) => setWingForm({ ...wingForm, description: e.target.value })}
+            placeholder={tr('Description...', 'വിവരണം...')}
+            className="w-full px-3.5 py-2 rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+          />
+          <button
+            type="submit"
+            className="w-full min-h-[44px] rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white font-medium cursor-pointer"
+          >
+            {editingWingObj ? tr('Save Wing', 'സേവ് ചെയ്യുക') : tr('Create Wing', 'വിംഗ് ചേർക്കുക')}
+          </button>
+        </form>
+      </Sheet>
 
       {/* Appoint / Edit Wing Leader Sheet */}
       <Sheet

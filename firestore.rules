@@ -105,8 +105,8 @@ service cloud.firestore {
 
     match /wings/{wingId} {
       allow read: if isSignedIn();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (
+      allow create, delete: if isExecutive();
+      allow update: if isExecutive() || (
         hasWingAccess(wingId) &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt', 'description', 'certificateTemplate'])
       );

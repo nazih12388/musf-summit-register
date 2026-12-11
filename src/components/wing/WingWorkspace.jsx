@@ -43,7 +43,9 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     accountBook = [],
     subscriptions = [],
     addWingProgram,
+    addWing,
     updateWing,
+    deleteWing,
     updateWingProgram,
     deleteWingProgram,
     toggleSpotRegistration,
@@ -437,8 +439,12 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             canManageMinutes={canManageMinutes || isExecutive || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
             canViewPrivateMinutes={isExecutive || currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
             canManageWingLeaders={isExecutive || currentUser?.role === 'admin'}
+            canManageWings={isExecutive || currentUser?.role === 'admin'}
             canAccessSummit={canAccessSummit}
             actorName={actorName}
+            onAddWing={addWing}
+            onUpdateWing={updateWing}
+            onDeleteWing={deleteWing}
             onApproveJoinRequest={approveWingJoinRequest}
             onDeclineJoinRequest={declineWingJoinRequest}
             onAddWingMember={addWingMember}
