@@ -65,6 +65,8 @@ export const MyWingScreen = ({
   const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
   const [memberSearch, setMemberSearch] = useState('');
   const [addTargetWingId, setAddTargetWingId] = useState('');
+  const [editingMember, setEditingMember] = useState(null);
+  const [editMemberWingId, setEditMemberWingId] = useState('');
 
   const [isNoticeOpen, setIsNoticeOpen] = useState(false);
   const [noticeTitle, setNoticeTitle] = useState('');
@@ -265,15 +267,30 @@ export const MyWingScreen = ({
         {/* Segment 1: Members + Participation Attendance % */}
         {activeSegment === 'members' && (
           <div className="space-y-3">
-            <div className="relative">
-              <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder={tr('Search member name or CIC...', 'അംഗത്തെ തിരയുക...')}
-                className="w-full pl-9 pr-4 py-2.5 min-h-[44px] rounded-[12px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-[13px] text-[#0F2A4A] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0E7C86]"
-              />
+            <div className="flex flex-col sm:flex-row gap-2">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder={tr('Search member name or CIC...', 'അംഗത്തെ തിരയുക...')}
+                  className="w-full pl-9 pr-4 py-2.5 min-h-[44px] rounded-[12px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-[13px] text-[#0F2A4A] dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:border-[#0E7C86]"
+                />
+              </div>
+              {canEditMembers && visibleWings.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddTargetWingId(currentWingObj?.id || visibleWings[0]?.id || '');
+                    setIsAddMemberOpen(true);
+                  }}
+                  className="min-h-[44px] px-4 py-2 rounded-[12px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                >
+                  <UserPlus className="w-4 h-4" />
+                  <span>{tr('Add Wing Member', 'അംഗത്തെ ചേർക്കുക')}</span>
+                </button>
+              )}
             </div>
 
             {membersList.length === 0 ? (
@@ -315,15 +332,34 @@ export const MyWingScreen = ({
                       }
                       showChevron={false}
                       action={
-                        canEditMembers && currentWingObj ? (
-                          <button
-                            type="button"
-                            onClick={() => onRemoveWingMember?.(currentWingObj.id, member.id, actorName)}
-                            className="w-9 h-9 rounded-[8px] text-slate-400 hover:text-[#DC2626] hover:bg-[#FDECEC] dark:hover:bg-rose-500/15 flex items-center justify-center cursor-pointer"
-                            title="Remove member"
-                          >
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                        canEditMembers && (currentWingObj || member.wings?.[0]) ? (
+                          <div className="flex items-center gap-1.5">
+                            {visibleWings.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const fromWingId = currentWingObj?.id || member.wings?.[0]?.id || '';
+                                  setEditingMember({ ...member, fromWingId });
+                                  setEditMemberWingId(fromWingId);
+                                }}
+                                className="px-2.5 h-8 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:border-[#0E7C86] hover:text-[#0E7C86] text-[11px] font-medium cursor-pointer"
+                                title="Edit wing assignment"
+                              >
+                                {tr('Edit', 'മാറ്റുക')}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const targetWId = currentWingObj?.id || member.wings?.[0]?.id;
+                                if (targetWId) onRemoveWingMember?.(targetWId, member.id, actorName);
+                              }}
+                              className="w-8 h-8 rounded-[8px] text-slate-400 hover:text-[#DC2626] hover:bg-[#FDECEC] dark:hover:bg-rose-500/15 flex items-center justify-center cursor-pointer"
+                              title="Remove member"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         ) : null
                       }
                       index={idx}
@@ -626,6 +662,57 @@ export const MyWingScreen = ({
           </div>
         )}
       </div>
+
+      {/* Edit Member Wing Assignment Sheet */}
+      <Sheet
+        isOpen={Boolean(editingMember)}
+        onClose={() => setEditingMember(null)}
+        title={tr('Edit wing member', 'അംഗത്തിന്റെ വിംഗ് മാറ്റുക')}
+        subtitle={editingMember ? toTitleCase(editingMember.name) : ''}
+      >
+        {editingMember && (
+          <div className="space-y-4 text-[13px]">
+            <p className="text-xs text-slate-500">
+              {tr('Move or assign this member to an existing wing:', 'നിലവിലുള്ള മറ്റൊരു വിംഗിലേക്ക് മാറ്റുക:')}
+            </p>
+            <select
+              value={editMemberWingId}
+              onChange={(e) => setEditMemberWingId(e.target.value)}
+              className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            >
+              {(wings || []).map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                </option>
+              ))}
+            </select>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={async () => {
+                  if (editingMember.fromWingId && editMemberWingId && editingMember.fromWingId !== editMemberWingId) {
+                    await onRemoveWingMember?.(editingMember.fromWingId, editingMember.id, actorName);
+                  }
+                  if (editMemberWingId) {
+                    await onAddWingMember?.(editMemberWingId, editingMember.id, actorName);
+                  }
+                  setEditingMember(null);
+                }}
+                className="flex-1 min-h-[44px] rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
+              >
+                {tr('Save Wing', 'സേവ് ചെയ്യുക')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingMember(null)}
+                className="min-h-[44px] px-4 rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] cursor-pointer"
+              >
+                {tr('Cancel', 'റദ്ദാക്കുക')}
+              </button>
+            </div>
+          </div>
+        )}
+      </Sheet>
 
       {/* Add Member Sheet */}
       <Sheet

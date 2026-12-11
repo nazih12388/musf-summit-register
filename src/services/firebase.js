@@ -70,7 +70,7 @@ export const isLocalPreview = typeof window !== 'undefined' && (
 if (firestoreDb && isEmulatorMode && typeof window !== 'undefined') {
   try {
     connectFirestoreEmulator(firestoreDb, '127.0.0.1', 8080);
-  } catch {}
+  } catch { }
 }
 
 // Enable remote Firebase Auth in emulator mode or when explicitly enabled via env
@@ -86,7 +86,7 @@ if (app && isFirebaseAuthEnabled) {
     if (isEmulatorMode && typeof window !== 'undefined') {
       try {
         connectAuthEmulator(primaryAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
-      } catch {}
+      } catch { }
     }
   } catch (err) {
     console.error('[Firebase] Auth initialization failed:', err);
@@ -117,7 +117,7 @@ export const getSecondaryAuth = () => {
   if (isEmulatorMode && typeof window !== 'undefined') {
     try {
       connectAuthEmulator(secAuth, 'http://127.0.0.1:9099', { disableWarnings: true });
-    } catch {}
+    } catch { }
   }
   return secAuth;
 };

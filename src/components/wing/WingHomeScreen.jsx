@@ -44,6 +44,8 @@ export const WingHomeScreen = ({
   wingSwitcher = null,
   canAddProgram = false,
   canAccessSummit = false,
+  isExecutive = false,
+  canViewPrivateMinutes = false,
   onOpenNotifications,
   onOpenAddProgram,
   onOpenMinutes,
@@ -304,6 +306,35 @@ export const WingHomeScreen = ({
             </Card>
           )}
         </div>
+
+        {/* Executive & Fine Arts Quick Actions: Wing Members + Private Minutes */}
+        {(isExecutive || canViewPrivateMinutes) && (
+          <div className="space-y-2.5">
+            <SectionHeader
+              title={tr('Executive & Wing Governance', 'എക്സിക്യൂട്ടീവ് & വിംഗ് പ്രവർത്തനങ്ങൾ')}
+            />
+            <Card noPadding divided>
+              <ListRow
+                icon={Users}
+                iconTone="teal"
+                title={tr('Wing Members (Add / Edit / Remove)', 'വിംഗ് അംഗങ്ങൾ (ചേർക്കുക / മാറ്റുക)')}
+                subtitle={tr('Manage student members in existing wings', 'നിലവിലുള്ള വിംഗുകളിലെ അംഗങ്ങളെ നിയന്ത്രിക്കുക')}
+                trailingText={`${membersCount} members`}
+                onClick={() => onNavigateTab?.('my_wing', { segment: 'members' })}
+              />
+              {canViewPrivateMinutes && (
+                <ListRow
+                  icon={FileText}
+                  iconTone="amber"
+                  title={tr('Private Executive Meeting Minutes', 'സ്വകാര്യ എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ്')}
+                  subtitle={tr('Visible only to Union Executives & Admin / Fine Arts', 'എക്സിക്യൂട്ടീവുകൾക്കും അഡ്മിനും മാത്രം')}
+                  statusBadge={<Tag variant="warning">Private</Tag>}
+                  onClick={onOpenMinutes}
+                />
+              )}
+            </Card>
+          </div>
+        )}
 
         {/* Fine Arts Summit Direct Deep Link (Strictly Fine Arts wing or Admin) */}
         {((selectedWingId !== 'all' && (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))) ||

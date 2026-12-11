@@ -71,9 +71,13 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     deleteExecutiveMinute
   } = useApp();
 
+  const posKey = resolvePositionKey(currentUser, unionOfficials);
   const isExecutive =
-    currentUser?.role === 'executive' || isChairmanOrSecretary(currentUser, unionOfficials);
-  const roleKey = currentUser?.role === 'executive' ? 'executive' : 'convener';
+    currentUser?.role === 'executive' ||
+    currentUser?.category === 'executive' ||
+    ['chairman', 'general_secretary', 'treasurer', 'vice_chairman', 'joint_secretary', 'executive'].includes(posKey) ||
+    isChairmanOrSecretary(currentUser, unionOfficials);
+  const roleKey = isExecutive ? 'executive' : 'convener';
   const roleLabel = currentUser?.designation || (isExecutive ? 'Executive Council' : 'Wing Member');
 
   const assignedWingIds = useMemo(
@@ -538,6 +542,8 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             wingSwitcher={wingSwitcher}
             canAddProgram={canAddProgram}
             canAccessSummit={canAccessSummit}
+            isExecutive={isExecutive}
+            canViewPrivateMinutes={isExecutive || currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
             onOpenNotifications={() => handleOpenTab('notices')}
             onOpenAddProgram={() => handleOpenTab('programs')}
             onOpenMinutes={() => handleOpenTab('my_wing', { segment: 'minutes' })}

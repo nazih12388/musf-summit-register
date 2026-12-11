@@ -19,7 +19,7 @@ import { BroadcastNotificationPopup } from './components/common/BroadcastNotific
 import { FloatingNotificationTicker } from './components/common/FloatingNotificationTicker';
 import { DesignSystemPage } from '@/components/dev/DesignSystemPage';
 import { isFineArtsWingConvener } from './utils/wingHelper';
-import { isChairmanOrSecretary } from './config/permissions';
+import { isChairmanOrSecretary, resolvePositionKey } from './config/permissions';
 
 export function AppContent() {
   const { currentUser } = useAuth();
@@ -27,11 +27,19 @@ export function AppContent() {
 
   // Strictly gate Private Executive Meeting Minutes subscription to Union Executives & Fine Arts Officials / Admin
   useEffect(() => {
+    const posKey = currentUser ? resolvePositionKey(currentUser, unionOfficials) : '';
+    const isExecRole = Boolean(
+      currentUser && (
+        currentUser.role === 'executive' ||
+        currentUser.category === 'executive' ||
+        ['chairman', 'general_secretary', 'treasurer', 'vice_chairman', 'joint_secretary', 'executive'].includes(posKey) ||
+        isChairmanOrSecretary(currentUser, unionOfficials)
+      )
+    );
     const canAccessExecutiveMinutes = Boolean(
       currentUser && (
         currentUser.role === 'admin' ||
-        currentUser.role === 'executive' ||
-        isChairmanOrSecretary(currentUser, unionOfficials) ||
+        isExecRole ||
         isFineArtsWingConvener(currentUser, wings, unionOfficials)
       )
     );
