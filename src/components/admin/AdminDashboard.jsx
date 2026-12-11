@@ -21,6 +21,7 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
     sectionsMap = {},
     wings = [],
     wingPrograms = [],
+    executiveMinutes = [],
     wingJoinRequests = [],
     unionOfficials = [],
     certificates = [],
@@ -52,6 +53,9 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
     addWingProgram,
     updateWingProgram,
     deleteWingProgram,
+    addExecutiveMinute,
+    updateExecutiveMinute,
+    deleteExecutiveMinute,
     toggleSpotRegistration,
     spotRegisterStudent,
     undoSpotRegistration,
@@ -216,6 +220,7 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           banners={banners}
           students={students}
           wingPrograms={wingPrograms}
+          executiveMinutes={executiveMinutes}
           wingJoinRequests={wingJoinRequests}
           classesMap={classesMap}
           actorName={actorName}
@@ -232,6 +237,9 @@ export const AdminDashboard = ({ activeTab: _activeTab, setActiveTab, isDark, se
           onAddProgram={addWingProgram}
           onUpdateProgram={updateWingProgram}
           onDeleteProgram={deleteWingProgram}
+          onAddMinute={addExecutiveMinute}
+          onUpdateMinute={updateExecutiveMinute}
+          onDeleteMinute={deleteExecutiveMinute}
           onAddBanner={addBanner}
           onDeleteBanner={deleteBanner}
         />

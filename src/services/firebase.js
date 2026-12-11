@@ -161,7 +161,8 @@ export const COLLECTIONS = {
   DUES: 'dues',
   PAYMENTS: 'payments',
   JOIN_REQUESTS: 'wingJoinRequests',
-  POSITIONS: 'positions'
+  POSITIONS: 'positions',
+  EXECUTIVE_MINUTES: 'executive_minutes'
 };
 
 // Legacy storage keys retained strictly for backward migration & direct backup

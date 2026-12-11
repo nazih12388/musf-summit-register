@@ -269,6 +269,11 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // Private Executive Meeting Minutes (visible ONLY to Union Executives & Fine Arts Officials / Admin)
+    match /executive_minutes/{minuteId} {
+      allow read, write: if isExecutive() || hasWingAccess('fine_arts');
+    }
+
     // Default deny for everything else
     match /{document=**} {
       allow read, write: if false;

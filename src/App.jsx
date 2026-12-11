@@ -18,10 +18,27 @@ import { UpdatePrompt } from './components/common/UpdatePrompt';
 import { BroadcastNotificationPopup } from './components/common/BroadcastNotificationPopup';
 import { FloatingNotificationTicker } from './components/common/FloatingNotificationTicker';
 import { DesignSystemPage } from '@/components/dev/DesignSystemPage';
+import { isFineArtsWingConvener } from './utils/wingHelper';
+import { isChairmanOrSecretary } from './config/permissions';
 
 export function AppContent() {
   const { currentUser } = useAuth();
-  const { setActiveScreen } = useApp();
+  const { setActiveScreen, setExecutiveMinutesEnabled, wings = [], unionOfficials = [] } = useApp();
+
+  // Strictly gate Private Executive Meeting Minutes subscription to Union Executives & Fine Arts Officials / Admin
+  useEffect(() => {
+    const canAccessExecutiveMinutes = Boolean(
+      currentUser && (
+        currentUser.role === 'admin' ||
+        currentUser.role === 'executive' ||
+        isChairmanOrSecretary(currentUser, unionOfficials) ||
+        isFineArtsWingConvener(currentUser, wings, unionOfficials)
+      )
+    );
+    if (typeof setExecutiveMinutesEnabled === 'function') {
+      setExecutiveMinutesEnabled(canAccessExecutiveMinutes);
+    }
+  }, [currentUser, wings, unionOfficials, setExecutiveMinutesEnabled]);
 
   // Dark Mode State with strict localStorage priority
   const [isDark, setIsDark] = useState(() => {

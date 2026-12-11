@@ -95,11 +95,15 @@ export const matchesMeetingWing = (meetingWingId, targetWingId, wingsMap = {}) =
 export const WingMinutesSection = ({
   wings = [],
   wingPrograms = [],
+  executiveMinutes = [],
   students = [],
   selectedWingId = 'all',
   canManageMinutes = false,
   actorName = 'Official',
   createTriggerNonce = 0,
+  onAddMinute,
+  onUpdateMinute,
+  onDeleteMinute,
   onAddProgram,
   onUpdateProgram,
   onDeleteProgram
@@ -121,6 +125,7 @@ export const WingMinutesSection = ({
     attendeesText: '',
     agenda: '',
     decisions: '',
+    actionItems: '',
     isConfidential: true
   }));
 
@@ -137,6 +142,7 @@ export const WingMinutesSection = ({
       attendeesText: '',
       agenda: '',
       decisions: '',
+      actionItems: '',
       isConfidential: true
     });
     setFormOpen(true);
@@ -161,6 +167,7 @@ export const WingMinutesSection = ({
       attendeesText: attendeesArr.join(', '),
       agenda: mtg.agenda || mtg.description || '',
       decisions: mtg.decisions || mtg.report || '',
+      actionItems: mtg.actionItems || '',
       isConfidential: mtg.isConfidential !== false
     });
     setViewingMeeting(null);
@@ -176,17 +183,23 @@ export const WingMinutesSection = ({
 
   const meetingsList = useMemo(() => {
     const q = search.toLowerCase().trim();
-    return (wingPrograms || [])
-      .filter((p) => p.type === 'meeting')
+    const byId = new Map();
+    (wingPrograms || []).filter((p) => p.type === 'meeting').forEach((p) => {
+      if (p?.id) byId.set(p.id, { ...p, _source: 'legacy' });
+    });
+    (executiveMinutes || []).forEach((m) => {
+      if (m?.id) byId.set(m.id, { ...m, _source: 'executive_minutes' });
+    });
+    return Array.from(byId.values())
       .filter((p) => matchesMeetingWing(p.wingId, selectedWingId, wingsMap))
       .filter((p) => {
         if (!q) return true;
-        return [p.title, p.venue, p.agenda, p.decisions, p.description, p.report]
+        return [p.title, p.venue, p.agenda, p.decisions, p.actionItems, p.description, p.report]
           .filter(Boolean)
           .some((f) => String(f).toLowerCase().includes(q));
       })
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
-  }, [wingPrograms, selectedWingId, search, wingsMap]);
+  }, [executiveMinutes, wingPrograms, selectedWingId, search, wingsMap]);
 
   const toggleQuickAttendee = (name) => {
     const clean = toTitleCase(name);
@@ -213,6 +226,7 @@ export const WingMinutesSection = ({
       attendeesText: attendees.join(', '),
       agenda: form.agenda.trim(),
       decisions: form.decisions.trim(),
+      actionItems: form.actionItems.trim(),
       description: form.agenda.trim(),
       report: form.decisions.trim(),
       isConfidential: Boolean(form.isConfidential),
@@ -222,7 +236,13 @@ export const WingMinutesSection = ({
     };
 
     if (editingId) {
-      onUpdateProgram?.(editingId, payload, actorName);
+      if (onUpdateMinute) {
+        onUpdateMinute(editingId, payload, actorName);
+      } else {
+        onUpdateProgram?.(editingId, payload, actorName);
+      }
+    } else if (onAddMinute) {
+      onAddMinute(payload, actorName);
     } else {
       onAddProgram?.(payload, actorName);
     }
@@ -254,10 +274,15 @@ export const WingMinutesSection = ({
           <div style="font-weight:bold; color:#0E7C86; margin-bottom:4px;">Agenda</div>
           <div style="border:1px solid #CBD5E1; padding:8px 10px; white-space:pre-wrap;">${escapeHtml(mtg.agenda || mtg.description || '—')}</div>
         </div>
-        <div style="margin-bottom:22px;">
+        <div style="margin-bottom:12px;">
           <div style="font-weight:bold; color:#0E7C86; margin-bottom:4px;">Decisions &amp; Resolutions</div>
           <div style="border:1px solid #CBD5E1; padding:8px 10px; white-space:pre-wrap; background:#F0FDFA;">${escapeHtml(mtg.decisions || mtg.report || '—')}</div>
         </div>
+        ${mtg.actionItems ? `
+        <div style="margin-bottom:22px;">
+          <div style="font-weight:bold; color:#0E7C86; margin-bottom:4px;">Action Items</div>
+          <div style="border:1px solid #CBD5E1; padding:8px 10px; white-space:pre-wrap;">${escapeHtml(mtg.actionItems)}</div>
+        </div>` : ''}
         <table width="100%" style="margin-top:24px; font-size:9.5pt;">
           <tr>
             <td width="50%" style="text-align:center;">
@@ -398,12 +423,18 @@ export const WingMinutesSection = ({
                   <span>{tr('Edit', 'തിരുത്തുക')}</span>
                 </button>
               )}
-              {canManageMinutes && onDeleteProgram && (
+              {canManageMinutes && (onDeleteMinute || onDeleteProgram) && (
                 <button
                   type="button"
                   onClick={() => {
                     if (window.confirm('Delete this meeting minutes record?')) {
-                      onDeleteProgram(viewingMeeting.id, actorName);
+                      if (viewingMeeting._source === 'executive_minutes' && onDeleteMinute) {
+                        onDeleteMinute(viewingMeeting.id, actorName);
+                      } else if (onDeleteMinute && !onDeleteProgram) {
+                        onDeleteMinute(viewingMeeting.id, actorName);
+                      } else {
+                        onDeleteProgram?.(viewingMeeting.id, actorName);
+                      }
                       setViewingMeeting(null);
                     }
                   }}
@@ -457,6 +488,19 @@ export const WingMinutesSection = ({
                 </p>
               </Card>
             </div>
+
+            {viewingMeeting.actionItems && (
+              <div className="space-y-1.5">
+                <div className="text-xs font-medium text-slate-500">
+                  {tr('Action Items', 'നടപടിക്രമങ്ങൾ')}
+                </div>
+                <Card className="p-3">
+                  <p className="text-[13px] text-[#0F2A4A] dark:text-slate-100 whitespace-pre-wrap leading-relaxed">
+                    {viewingMeeting.actionItems}
+                  </p>
+                </Card>
+              </div>
+            )}
           </div>
         )}
       </Sheet>
@@ -574,7 +618,15 @@ export const WingMinutesSection = ({
             required
             value={form.decisions}
             onChange={(e) => setForm({ ...form, decisions: e.target.value })}
-            placeholder={tr('Key decisions, action items & resolutions...', 'പ്രധാന തീരുമാനങ്ങൾ...')}
+            placeholder={tr('Key decisions & resolutions...', 'പ്രധാന തീരുമാനങ്ങൾ...')}
+            className="w-full px-3.5 py-2 rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+          />
+
+          <textarea
+            rows={3}
+            value={form.actionItems}
+            onChange={(e) => setForm({ ...form, actionItems: e.target.value })}
+            placeholder={tr('Action items & assigned owners (optional)...', 'നടപടിക്രമങ്ങളും ചുമതലയുള്ളവരും...')}
             className="w-full px-3.5 py-2 rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
           />
 

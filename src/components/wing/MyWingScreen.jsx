@@ -14,6 +14,7 @@ import {
 import { WingMinutesSection, matchesMeetingWing } from './WingMinutesSection';
 import { SummitRegisterModule } from '../admin/SummitRegisterModule';
 import { isFineArtsWing } from '../../utils/wingHelper';
+import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
 import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
@@ -24,7 +25,10 @@ export const MyWingScreen = ({
   wings = [],
   students = [],
   classesMap = {},
+  sections = [],
+  teams = [],
   wingPrograms = [],
+  executiveMinutes = [],
   unionOfficials = [],
   notices = [],
   banners = [],
@@ -37,12 +41,16 @@ export const MyWingScreen = ({
   canPostNotice = false,
   canEditMembers = false,
   canManageMinutes = false,
+  canViewPrivateMinutes = false,
   canAccessSummit = false,
   actorName = 'Official',
   onApproveJoinRequest,
   onDeclineJoinRequest,
   onAddWingMember,
   onRemoveWingMember,
+  onAddMinute,
+  onUpdateMinute,
+  onDeleteMinute,
   onAddNotice,
   onAddProgram,
   onUpdateProgram,
@@ -71,6 +79,10 @@ export const MyWingScreen = ({
   const studentsMap = useMemo(
     () => Object.fromEntries((students || []).map((s) => [s.id, s])),
     [students]
+  );
+  const teamsMap = useMemo(
+    () => Object.fromEntries((teams || []).map((t) => [t.id, t])),
+    [teams]
   );
 
   // Build unique member list across visible wings + compute wing attendance % per student
@@ -241,8 +253,9 @@ export const MyWingScreen = ({
           value={activeSegment}
           onChange={onSegmentChange}
           options={[
+            { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
             ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
-            { id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount },
+            ...(canViewPrivateMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: (executiveMinutes || []).length }] : []),
             { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), count: wingBanners.length },
             { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
             { id: 'info', label: tr('Wing info', 'വിവരം') }
@@ -272,13 +285,20 @@ export const MyWingScreen = ({
               <Card noPadding divided>
                 {membersList.map((member, idx) => {
                   const clName = classesMap[member.classId]?.name || member.className || '';
+                  const secName = getSectionDisplayName(getEffectiveStudentSectionId(member, classesMap), sections);
+                  const teamName = teamsMap[member.teamId]?.name || member.teamName || '';
                   return (
                     <ListRow
                       key={member.id || idx}
                       avatarName={member.name}
                       avatarPhoto={member.photoUrl}
                       title={toTitleCase(member.name)}
-                      subtitle={[member.cicNo ? `CIC ${member.cicNo}` : null, clName]
+                      subtitle={[
+                        member.cicNo ? `CIC ${member.cicNo}` : null,
+                        clName,
+                        secName,
+                        teamName
+                      ]
                         .filter(Boolean)
                         .join(' • ')}
                       tags={
@@ -322,16 +342,20 @@ export const MyWingScreen = ({
           </div>
         )}
 
-        {/* Segment: Meeting Minutes */}
-        {activeSegment === 'minutes' && (
+        {/* Segment: Private Executive Meeting Minutes */}
+        {activeSegment === 'minutes' && canViewPrivateMinutes && (
           <WingMinutesSection
             wings={wings}
             wingPrograms={wingPrograms}
+            executiveMinutes={executiveMinutes}
             students={students}
             selectedWingId={selectedWingId}
             canManageMinutes={canManageMinutes}
             actorName={actorName}
             createTriggerNonce={minutesCreateNonce}
+            onAddMinute={onAddMinute}
+            onUpdateMinute={onUpdateMinute}
+            onDeleteMinute={onDeleteMinute}
             onAddProgram={onAddProgram}
             onUpdateProgram={onUpdateProgram}
             onDeleteProgram={onDeleteProgram}
@@ -635,12 +659,20 @@ export const MyWingScreen = ({
             <EmptyState title={tr('No eligible students found', 'വിദ്യാർത്ഥികളെ കണ്ടെത്തിയില്ല')} />
           ) : (
             <Card noPadding divided>
-              {candidateStudents.map((st) => (
+              {candidateStudents.map((st) => {
+                const secName = getSectionDisplayName(getEffectiveStudentSectionId(st, classesMap), sections);
+                const teamName = teamsMap[st.teamId]?.name || st.teamName || '';
+                return (
                 <ListRow
                   key={st.id}
                   avatarName={st.name}
                   title={toTitleCase(st.name)}
-                  subtitle={`CIC ${st.cicNo || '—'} • ${classesMap[st.classId]?.name || ''}`}
+                  subtitle={[
+                    `CIC ${st.cicNo || '—'}`,
+                    classesMap[st.classId]?.name || st.className || '',
+                    secName,
+                    teamName
+                  ].filter(Boolean).join(' • ')}
                   showChevron={false}
                   action={
                     <button
@@ -654,7 +686,8 @@ export const MyWingScreen = ({
                     </button>
                   }
                 />
-              ))}
+                );
+              })}
             </Card>
           )}
         </div>

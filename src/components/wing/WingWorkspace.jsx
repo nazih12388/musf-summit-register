@@ -27,6 +27,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   const {
     wings = [],
     wingPrograms = [],
+    executiveMinutes = [],
     students = [],
     classes = [],
     teams = [],
@@ -64,7 +65,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     banners = [],
     addBanner,
     deleteBanner,
-    markNotificationRead
+    markNotificationRead,
+    addExecutiveMinute,
+    updateExecutiveMinute,
+    deleteExecutiveMinute
   } = useApp();
 
   const isExecutive =
@@ -408,7 +412,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             wings={availableSwitchWings}
             students={students}
             classesMap={classesMap}
+            sections={sections}
+            teams={teams}
             wingPrograms={wingPrograms}
+            executiveMinutes={executiveMinutes}
             unionOfficials={unionOfficials}
             notices={notices}
             banners={banners}
@@ -419,14 +426,18 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             wingSwitcher={wingSwitcher}
             canManageRequests={canManageRequests}
             canPostNotice={canPostNotice}
-            canEditMembers={canManageRequests}
-            canManageMinutes={canManageMinutes}
+            canEditMembers={canManageRequests || isExecutive}
+            canManageMinutes={canManageMinutes || isExecutive || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
+            canViewPrivateMinutes={isExecutive || currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
             canAccessSummit={canAccessSummit}
             actorName={actorName}
             onApproveJoinRequest={approveWingJoinRequest}
             onDeclineJoinRequest={declineWingJoinRequest}
             onAddWingMember={addWingMember}
             onRemoveWingMember={removeWingMember}
+            onAddMinute={addExecutiveMinute}
+            onUpdateMinute={updateExecutiveMinute}
+            onDeleteMinute={deleteExecutiveMinute}
             onAddNotice={addNotice}
             onAddProgram={addWingProgram}
             onUpdateProgram={updateWingProgram}

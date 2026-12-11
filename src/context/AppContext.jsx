@@ -133,6 +133,8 @@ export const AppProvider = ({ children }) => {
   const [wings, setWings] = useState(isEmulatorMode ? DEFAULT_MANDATORY_WINGS : []);
   const [unionOfficials, setUnionOfficials] = useState(isEmulatorMode ? INITIAL_UNION_OFFICIALS : []);
   const [wingPrograms, setWingPrograms] = useState([]);
+  const [executiveMinutes, setExecutiveMinutes] = useState([]);
+  const [executiveMinutesEnabled, setExecutiveMinutesEnabled] = useState(false);
   const [wingJoinRequests, setWingJoinRequests] = useState([]);
   const [instagramPosts, setInstagramPosts] = useState([]);
   const [banners, setBanners] = useState([]);
@@ -526,6 +528,24 @@ export const AppProvider = ({ children }) => {
       });
     };
   }, []);
+
+  // Private Executive Meeting Minutes listener (active ONLY for Union Executives & Fine Arts Officials / Admin)
+  useEffect(() => {
+    if (!db || !executiveMinutesEnabled) {
+      setExecutiveMinutes([]);
+      return;
+    }
+    const colRef = collection(db, COLLECTIONS.EXECUTIVE_MINUTES);
+    const unsub = onSnapshot(colRef, (snapshot) => {
+      const docs = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
+      setExecutiveMinutes(docs);
+    }, (err) => {
+      console.warn('[Firestore Sync] Executive minutes listener notice:', err?.message || err);
+    });
+    return () => {
+      try { unsub(); } catch (_) {}
+    };
+  }, [executiveMinutesEnabled]);
 
   // Scoped low-read listeners for Payments (limit 20 + pagination), Dues, and Audit Logs (limit 50)
   useEffect(() => {
@@ -4282,6 +4302,46 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
+    // PRIVATE EXECUTIVE MEETING MINUTES (dedicated `executive_minutes` collection)
+    const addExecutiveMinute = async (minuteData, actor = 'Official') => {
+      const newMinute = {
+        ...minuteData,
+        id: minuteData.id || ('em_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
+        type: 'meeting',
+        isConfidential: true,
+        createdBy: actor,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
+      setExecutiveMinutes(prev => [newMinute, ...prev]);
+      await saveDoc(COLLECTIONS.EXECUTIVE_MINUTES, newMinute.id, newMinute);
+      addAuditLog(actor, 'ADD_EXECUTIVE_MINUTE', `Recorded private meeting minutes: ${newMinute.title}`);
+      return newMinute;
+    };
+
+    const updateExecutiveMinute = async (id, updates, actor = 'Official') => {
+      let updatedDoc = null;
+      setExecutiveMinutes(prev => prev.map(m => {
+        if (m.id === id) {
+          updatedDoc = { ...m, ...updates, updatedAt: new Date().toISOString() };
+          return updatedDoc;
+        }
+        return m;
+      }));
+      if (updatedDoc) {
+        await saveDoc(COLLECTIONS.EXECUTIVE_MINUTES, id, updatedDoc);
+      } else {
+        await saveDoc(COLLECTIONS.EXECUTIVE_MINUTES, id, { ...updates, id, updatedAt: new Date().toISOString() });
+      }
+      addAuditLog(actor, 'UPDATE_EXECUTIVE_MINUTE', `Updated private meeting minutes ${id}`);
+    };
+
+    const deleteExecutiveMinute = async (id, actor = 'Official') => {
+      setExecutiveMinutes(prev => prev.filter(m => m.id !== id));
+      await removeDoc(COLLECTIONS.EXECUTIVE_MINUTES, id);
+      addAuditLog(actor, 'DELETE_EXECUTIVE_MINUTE', `Deleted private meeting minutes ${id}`);
+    };
+
     // SPORTS GROUPS & SQUADS CRUD
     const addSportsGroup = (groupData, actor = 'Sports Convener') => {
       const newGroup = {
@@ -5342,7 +5402,12 @@ export const AppProvider = ({ children }) => {
         loadMorePayments,
         loadMoreAuditLogs,
         updatePermissionsMatrix,
-        updatePositions
+        updatePositions,
+        executiveMinutes,
+        setExecutiveMinutesEnabled,
+        addExecutiveMinute,
+        updateExecutiveMinute,
+        deleteExecutiveMinute
       }}>
         {children}
       </AppContext.Provider>

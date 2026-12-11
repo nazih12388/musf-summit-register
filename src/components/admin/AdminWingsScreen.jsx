@@ -24,6 +24,7 @@ export const AdminWingsScreen = ({
   banners = [],
   students = [],
   wingPrograms = [],
+  executiveMinutes = [],
   wingJoinRequests = [],
   classesMap = {},
   actorName = 'admin',
@@ -38,6 +39,9 @@ export const AdminWingsScreen = ({
   onAddProgram,
   onUpdateProgram,
   onDeleteProgram,
+  onAddMinute,
+  onUpdateMinute,
+  onDeleteMinute,
   onAddBanner,
   onDeleteBanner
 }) => {
@@ -225,10 +229,14 @@ export const AdminWingsScreen = ({
             <WingMinutesSection
               wings={wings}
               wingPrograms={wingPrograms}
+              executiveMinutes={executiveMinutes}
               students={students}
               selectedWingId={selectedWing.id}
               canManageMinutes
               actorName={actorName}
+              onAddMinute={onAddMinute}
+              onUpdateMinute={onUpdateMinute}
+              onDeleteMinute={onDeleteMinute}
               onAddProgram={onAddProgram}
               onUpdateProgram={onUpdateProgram}
               onDeleteProgram={onDeleteProgram}
