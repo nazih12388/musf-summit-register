@@ -1130,7 +1130,7 @@ export const ProgramManagement = () => {
                                 </button>
                               )}
 
-                                {(status.summitProg.enableDriveUpload || status.summitProg.allowDriveUpload || status.summitProg.requiresDriveUpload) && (
+                                {(status.summitProg?.enableDriveUpload || status.summitProg?.allowDriveUpload || status.summitProg?.requiresDriveUpload) && (
                                   <button
                                     type="button"
                                     onClick={() => setPreviewSubmissionsProg(status.summitProg)}
