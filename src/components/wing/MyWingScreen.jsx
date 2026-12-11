@@ -90,6 +90,16 @@ export const MyWingScreen = ({
     password: ''
   });
 
+  const [isNoticeOpen, setIsNoticeOpen] = useState(false);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeBody, setNoticeBody] = useState('');
+  const [noticeWingId, setNoticeWingId] = useState('');
+
+  const visibleWings = useMemo(() => {
+    if (selectedWingId === 'all') return wings;
+    return (wings || []).filter((w) => w.id === selectedWingId);
+  }, [wings, selectedWingId]);
+
   const visibleWingIdsSet = useMemo(() => new Set((visibleWings || []).map((w) => w.id)), [visibleWings]);
   const wingLeadersList = useMemo(() => {
     return (unionOfficials || []).filter((o) => {
@@ -119,7 +129,7 @@ export const MyWingScreen = ({
     setEditingWingLeader(null);
     setLeaderStudentSearch('');
     setLeaderForm({
-      wingId: currentWingObj?.id || visibleWings[0]?.id || '',
+      wingId: (selectedWingId !== 'all' ? selectedWingId : visibleWings[0]?.id) || '',
       designation: 'Leader',
       studentId: '',
       name: '',
@@ -138,7 +148,7 @@ export const MyWingScreen = ({
     setEditingWingLeader(official);
     setLeaderStudentSearch('');
     setLeaderForm({
-      wingId: official.assignedWingId || currentWingObj?.id || visibleWings[0]?.id || '',
+      wingId: official.assignedWingId || (selectedWingId !== 'all' ? selectedWingId : visibleWings[0]?.id) || '',
       designation: official.designation?.toLowerCase().includes('assist') ? 'Assistant Leader' : 'Leader',
       studentId: official.studentId || '',
       name: official.name || '',
@@ -183,16 +193,6 @@ export const MyWingScreen = ({
     setLeaderSheetOpen(false);
     setEditingWingLeader(null);
   };
-
-  const [isNoticeOpen, setIsNoticeOpen] = useState(false);
-  const [noticeTitle, setNoticeTitle] = useState('');
-  const [noticeBody, setNoticeBody] = useState('');
-  const [noticeWingId, setNoticeWingId] = useState('');
-
-  const visibleWings = useMemo(() => {
-    if (selectedWingId === 'all') return wings;
-    return (wings || []).filter((w) => w.id === selectedWingId);
-  }, [wings, selectedWingId]);
 
   const studentsMap = useMemo(
     () => Object.fromEntries((students || []).map((s) => [s.id, s])),
