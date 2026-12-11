@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2, FileText, Image as ImageIcon } from 'lucide-react';
+import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2, FileText, Image as ImageIcon, ShieldCheck, Edit2 } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -42,12 +42,16 @@ export const MyWingScreen = ({
   canEditMembers = false,
   canManageMinutes = false,
   canViewPrivateMinutes = false,
+  canManageWingLeaders = false,
   canAccessSummit = false,
   actorName = 'Official',
   onApproveJoinRequest,
   onDeclineJoinRequest,
   onAddWingMember,
   onRemoveWingMember,
+  onAppointWingLeader,
+  onUpdateWingLeader,
+  onRemoveWingLeader,
   onAddMinute,
   onUpdateMinute,
   onDeleteMinute,
@@ -67,6 +71,118 @@ export const MyWingScreen = ({
   const [addTargetWingId, setAddTargetWingId] = useState('');
   const [editingMember, setEditingMember] = useState(null);
   const [editMemberWingId, setEditMemberWingId] = useState('');
+
+  // Wing Leader & Assistant Leader management (for Union Executives & Admin)
+  const [leaderSheetOpen, setLeaderSheetOpen] = useState(false);
+  const [editingWingLeader, setEditingWingLeader] = useState(null);
+  const [leaderStudentSearch, setLeaderStudentSearch] = useState('');
+  const [leaderForm, setLeaderForm] = useState({
+    wingId: '',
+    designation: 'Leader',
+    studentId: '',
+    name: '',
+    cicNo: '',
+    classId: '',
+    className: '',
+    teamId: '',
+    phone: '',
+    username: '',
+    password: ''
+  });
+
+  const visibleWingIdsSet = useMemo(() => new Set((visibleWings || []).map((w) => w.id)), [visibleWings]);
+  const wingLeadersList = useMemo(() => {
+    return (unionOfficials || []).filter((o) => {
+      if (!o) return false;
+      const isWingLevel = o.role === 'convener' || o.category === 'convener' || (o.assignedWingId && o.assignedWingId !== 'all');
+      const isExecPost = o.role === 'executive' || o.category === 'executive';
+      if (!isWingLevel || isExecPost) return false;
+      if (selectedWingId !== 'all') {
+        const wIds = Array.isArray(o.assignedWingIds) ? o.assignedWingIds : [];
+        return o.assignedWingId === selectedWingId || wIds.includes(selectedWingId);
+      }
+      return visibleWingIdsSet.size === 0 || visibleWingIdsSet.has(o.assignedWingId);
+    });
+  }, [unionOfficials, selectedWingId, visibleWingIdsSet]);
+
+  const leaderCandidateStudents = useMemo(() => {
+    const q = leaderStudentSearch.trim().toLowerCase();
+    return (students || [])
+      .filter((s) => {
+        if (!q) return true;
+        return (s.name || '').toLowerCase().includes(q) || String(s.cicNo || '').toLowerCase().includes(q);
+      })
+      .slice(0, 25);
+  }, [students, leaderStudentSearch]);
+
+  const openAppointWingLeader = () => {
+    setEditingWingLeader(null);
+    setLeaderStudentSearch('');
+    setLeaderForm({
+      wingId: currentWingObj?.id || visibleWings[0]?.id || '',
+      designation: 'Leader',
+      studentId: '',
+      name: '',
+      cicNo: '',
+      classId: '',
+      className: '',
+      teamId: '',
+      phone: '',
+      username: '',
+      password: ''
+    });
+    setLeaderSheetOpen(true);
+  };
+
+  const openEditWingLeader = (official) => {
+    setEditingWingLeader(official);
+    setLeaderStudentSearch('');
+    setLeaderForm({
+      wingId: official.assignedWingId || currentWingObj?.id || visibleWings[0]?.id || '',
+      designation: official.designation?.toLowerCase().includes('assist') ? 'Assistant Leader' : 'Leader',
+      studentId: official.studentId || '',
+      name: official.name || '',
+      cicNo: official.cicNo || '',
+      classId: official.classId || '',
+      className: official.className || '',
+      teamId: official.teamId || '',
+      phone: official.phone || '',
+      username: official.username || '',
+      password: ''
+    });
+    setLeaderSheetOpen(true);
+  };
+
+  const handleSaveWingLeader = async (e) => {
+    e.preventDefault();
+    if (!leaderForm.wingId || !leaderForm.name.trim()) return;
+    const isAsst = leaderForm.designation === 'Assistant Leader';
+    const payload = {
+      studentId: leaderForm.studentId || null,
+      name: leaderForm.name.trim(),
+      cicNo: leaderForm.cicNo || '',
+      classId: leaderForm.classId || '',
+      className: leaderForm.className || '',
+      teamId: leaderForm.teamId || '',
+      phone: leaderForm.phone || '',
+      designation: leaderForm.designation,
+      positionId: isAsst ? 'assistant_convenor' : 'wing_convenor',
+      wingSlot: isAsst ? 2 : 1,
+      category: 'convener',
+      role: 'convener',
+      assignedWingId: leaderForm.wingId,
+      assignedWingIds: [leaderForm.wingId],
+      username: leaderForm.username.trim() || undefined,
+      ...(leaderForm.password.trim() ? { password: leaderForm.password.trim(), initialPassword: leaderForm.password.trim() } : {})
+    };
+    if (editingWingLeader) {
+      await onUpdateWingLeader?.(editingWingLeader.id, payload, actorName);
+    } else {
+      await onAppointWingLeader?.(payload, actorName);
+    }
+    setLeaderSheetOpen(false);
+    setEditingWingLeader(null);
+  };
 
   const [isNoticeOpen, setIsNoticeOpen] = useState(false);
   const [noticeTitle, setNoticeTitle] = useState('');
@@ -231,6 +347,15 @@ export const MyWingScreen = ({
               <FileText className="w-4 h-4" />
               <span>{tr('Record', 'ചേർക്കുക')}</span>
             </button>
+          ) : activeSegment === 'leaders' && canManageWingLeaders ? (
+            <button
+              type="button"
+              onClick={openAppointWingLeader}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>{tr('Appoint Leader', 'ലീഡറെ നിയമിക്കുക')}</span>
+            </button>
           ) : activeSegment === 'members' && canEditMembers && visibleWings.length > 0 ? (
             <button
               type="button"
@@ -255,6 +380,7 @@ export const MyWingScreen = ({
           value={activeSegment}
           onChange={onSegmentChange}
           options={[
+            ...(canManageWingLeaders ? [{ id: 'leaders', label: tr('Wing Leaders', 'വിംഗ് ലീഡർമാർ'), count: wingLeadersList.length }] : []),
             { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
             ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
             ...(canViewPrivateMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: (executiveMinutes || []).length }] : []),
@@ -263,6 +389,92 @@ export const MyWingScreen = ({
             { id: 'info', label: tr('Wing info', 'വിവരം') }
           ]}
         />
+
+        {/* Segment: Wing Leaders & Assistant Leaders (Union Executives & Admin) */}
+        {activeSegment === 'leaders' && canManageWingLeaders && (
+          <div className="space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <SectionHeader
+                title={tr('Wing Leaders & Assistant Leaders', 'വിംഗ് ലീഡർമാരും അസിസ്റ്റന്റ് ലീഡർമാരും')}
+                subtitle={tr('Appoint, edit or replace leaders for existing wings', 'നിലവിലുള്ള വിംഗുകളുടെ ലീഡർമാരെ നിയന്ത്രിക്കുക')}
+                count={wingLeadersList.length}
+              />
+              <button
+                type="button"
+                onClick={openAppointWingLeader}
+                className="min-h-[42px] px-4 py-2 rounded-[12px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <UserPlus className="w-4 h-4" />
+                <span>{tr('Appoint Wing Leader / Asst.', 'ലീഡറെ നിയമിക്കുക')}</span>
+              </button>
+            </div>
+
+            {wingLeadersList.length === 0 ? (
+              <EmptyState
+                icon={ShieldCheck}
+                title={tr('No wing leaders appointed yet', 'വിംഗ് ലീഡർമാരെ നിയമിച്ചിട്ടില്ല')}
+                actionLabel={tr('Appoint Wing Leader', 'ലീഡറെ നിയമിക്കുക')}
+                onAction={openAppointWingLeader}
+              />
+            ) : (
+              <Card noPadding divided>
+                {wingLeadersList.map((off, idx) => {
+                  const wingObj = (wings || []).find((w) => w.id === off.assignedWingId);
+                  const stObj = (students || []).find((s) => s.id === off.studentId || (off.cicNo && s.cicNo === off.cicNo));
+                  const clName = classesMap[off.classId || stObj?.classId]?.name || off.className || stObj?.className || '';
+                  const secName = stObj ? getSectionDisplayName(getEffectiveStudentSectionId(stObj, classesMap), sections) : '';
+                  return (
+                    <ListRow
+                      key={off.id || idx}
+                      avatarName={off.name}
+                      avatarPhoto={off.photoUrl || off.photo || stObj?.photoUrl}
+                      title={toTitleCase(off.name)}
+                      subtitle={[
+                        off.cicNo ? `CIC ${off.cicNo}` : null,
+                        clName,
+                        secName,
+                        off.username ? `@${off.username}` : null
+                      ].filter(Boolean).join(' • ')}
+                      tags={[
+                        <Tag key="role" variant={off.designation?.toLowerCase().includes('assist') ? 'amber' : 'teal'}>
+                          {off.designation || 'Leader'}
+                        </Tag>,
+                        wingObj ? <Tag key="wing" variant="grey">{wingObj.shortName || wingObj.name}</Tag> : null
+                      ].filter(Boolean)}
+                      showChevron={false}
+                      action={
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditWingLeader(off)}
+                            className="px-2.5 h-8 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:border-[#0E7C86] hover:text-[#0E7C86] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                            title="Edit wing leader"
+                          >
+                            <Edit2 className="w-3 h-3" />
+                            <span>{tr('Edit', 'മാറ്റുക')}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (window.confirm(`Remove ${off.name} as ${off.designation || 'Wing Leader'}?`)) {
+                                onRemoveWingLeader?.(off.id, actorName);
+                              }
+                            }}
+                            className="w-8 h-8 rounded-[8px] text-slate-400 hover:text-[#DC2626] hover:bg-[#FDECEC] dark:hover:bg-rose-500/15 flex items-center justify-center cursor-pointer"
+                            title="Remove wing leader"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      }
+                      index={idx}
+                    />
+                  );
+                })}
+              </Card>
+            )}
+          </div>
+        )}
 
         {/* Segment 1: Members + Participation Attendance % */}
         {activeSegment === 'members' && (
@@ -662,6 +874,127 @@ export const MyWingScreen = ({
           </div>
         )}
       </div>
+
+      {/* Appoint / Edit Wing Leader Sheet */}
+      <Sheet
+        isOpen={leaderSheetOpen}
+        onClose={() => {
+          setLeaderSheetOpen(false);
+          setEditingWingLeader(null);
+        }}
+        title={editingWingLeader ? tr('Edit Wing Leader', 'വിംഗ് ലീഡറെ തിരുത്തുക') : tr('Appoint Wing Leader / Asst. Leader', 'വിംഗ് ലീഡറെ നിയമിക്കുക')}
+        subtitle={tr('Assign or replace Leader & Assistant Leader for existing wings', 'നിലവിലുള്ള വിംഗിലേക്ക് ലീഡറെ തിരഞ്ഞെടുക്കുക')}
+      >
+        <form onSubmit={handleSaveWingLeader} className="space-y-3 text-[13px]">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div>
+              <label className="text-[11px] font-medium text-slate-500 block mb-1">{tr('Wing', 'വിംഗ്')}</label>
+              <select
+                required
+                value={leaderForm.wingId}
+                onChange={(e) => setLeaderForm({ ...leaderForm, wingId: e.target.value })}
+                className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+              >
+                {(wings || []).map((w) => (
+                  <option key={w.id} value={w.id}>{w.name}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-medium text-slate-500 block mb-1">{tr('Post', 'സ്ഥാനം')}</label>
+              <select
+                value={leaderForm.designation}
+                onChange={(e) => setLeaderForm({ ...leaderForm, designation: e.target.value })}
+                className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+              >
+                <option value="Leader">Leader</option>
+                <option value="Assistant Leader">Assistant Leader</option>
+              </select>
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="text-[11px] font-medium text-slate-500 block">
+              {tr('Select Student from Directory', 'വിദ്യാർത്ഥിയെ തിരഞ്ഞെടുക്കുക')}
+            </label>
+            <input
+              type="text"
+              value={leaderStudentSearch}
+              onChange={(e) => setLeaderStudentSearch(e.target.value)}
+              placeholder={tr('Search student by name or CIC No...', 'പേര് അല്ലെങ്കിൽ CIC തിരയുക...')}
+              className="w-full px-3.5 py-2 min-h-[40px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            />
+            {leaderStudentSearch.trim() && (
+              <div className="max-h-40 overflow-y-auto rounded-[10px] border border-[#E2E8F0] dark:border-white/[0.1] divide-y divide-slate-100 dark:divide-white/[0.06] bg-white dark:bg-[#0B1320]">
+                {leaderCandidateStudents.map((st) => {
+                  const secName = getSectionDisplayName(getEffectiveStudentSectionId(st, classesMap), sections);
+                  const clName = classesMap[st.classId]?.name || st.className || '';
+                  return (
+                    <button
+                      key={st.id}
+                      type="button"
+                      onClick={() => {
+                        const baseUser = (st.name || 'leader').toLowerCase().replace(/[^a-z0-9]/g, '_').replace(/_+/g, '_');
+                        setLeaderForm((prev) => ({
+                          ...prev,
+                          studentId: st.id,
+                          name: st.name || '',
+                          cicNo: st.cicNo || '',
+                          classId: st.classId || '',
+                          className: clName,
+                          teamId: st.teamId || '',
+                          phone: st.phone || prev.phone || '',
+                          username: prev.username || baseUser
+                        }));
+                        setLeaderStudentSearch('');
+                      }}
+                      className="w-full px-3 py-2 text-left hover:bg-teal-50 dark:hover:bg-teal-950/30 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <span className="font-medium text-[#0F2A4A] dark:text-white truncate">{toTitleCase(st.name)}</span>
+                      <span className="text-[11px] text-slate-500 shrink-0">
+                        CIC {st.cicNo || '—'} • {clName} • {secName}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          <input
+            type="text"
+            required
+            value={leaderForm.name}
+            onChange={(e) => setLeaderForm({ ...leaderForm, name: e.target.value })}
+            placeholder={tr('Leader full name', 'പേര്')}
+            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <input
+              type="text"
+              value={leaderForm.username}
+              onChange={(e) => setLeaderForm({ ...leaderForm, username: e.target.value })}
+              placeholder={tr('Login username', 'യൂസർനെയിം')}
+              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            />
+            <input
+              type="text"
+              value={leaderForm.password}
+              onChange={(e) => setLeaderForm({ ...leaderForm, password: e.target.value })}
+              placeholder={editingWingLeader ? tr('New password (optional)', 'പുതിയ പാസ്‌വേഡ്') : tr('Password (default: union123)', 'പാസ്‌വേഡ്')}
+              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            />
+          </div>
+
+          <button
+            type="submit"
+            className="w-full min-h-[44px] rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white font-medium cursor-pointer"
+          >
+            {editingWingLeader ? tr('Save Wing Leader', 'സേവ് ചെയ്യുക') : tr('Appoint Wing Leader', 'നിയമിക്കുക')}
+          </button>
+        </form>
+      </Sheet>
 
       {/* Edit Member Wing Assignment Sheet */}
       <Sheet

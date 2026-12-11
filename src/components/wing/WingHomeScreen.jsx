@@ -317,10 +317,9 @@ export const WingHomeScreen = ({
               <ListRow
                 icon={Users}
                 iconTone="teal"
-                title={tr('Wing Members (Add / Edit / Remove)', 'വിംഗ് അംഗങ്ങൾ (ചേർക്കുക / മാറ്റുക)')}
-                subtitle={tr('Manage student members in existing wings', 'നിലവിലുള്ള വിംഗുകളിലെ അംഗങ്ങളെ നിയന്ത്രിക്കുക')}
-                trailingText={`${membersCount} members`}
-                onClick={() => onNavigateTab?.('my_wing', { segment: 'members' })}
+                title={tr('Wing Leaders & Asst. Leaders', 'വിംഗ് ലീഡർ & അസിസ്റ്റന്റ് ലീഡർ')}
+                subtitle={tr('Appoint, edit or replace Leader & Assistant Leader for existing wings', 'വിംഗ് ലീഡർമാരെ നിയമിക്കാനും മാറ്റാനും')}
+                onClick={() => onNavigateTab?.('my_wing', { segment: 'leaders' })}
               />
               {canViewPrivateMinutes && (
                 <ListRow

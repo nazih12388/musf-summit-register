@@ -68,7 +68,10 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     markNotificationRead,
     addExecutiveMinute,
     updateExecutiveMinute,
-    deleteExecutiveMinute
+    deleteExecutiveMinute,
+    appointUnionOfficial,
+    updateUnionOfficial,
+    removeUnionOfficial
   } = useApp();
 
   const posKey = resolvePositionKey(currentUser, unionOfficials);
@@ -433,12 +436,16 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             canEditMembers={canManageRequests || isExecutive}
             canManageMinutes={canManageMinutes || isExecutive || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
             canViewPrivateMinutes={isExecutive || currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
+            canManageWingLeaders={isExecutive || currentUser?.role === 'admin'}
             canAccessSummit={canAccessSummit}
             actorName={actorName}
             onApproveJoinRequest={approveWingJoinRequest}
             onDeclineJoinRequest={declineWingJoinRequest}
             onAddWingMember={addWingMember}
             onRemoveWingMember={removeWingMember}
+            onAppointWingLeader={appointUnionOfficial}
+            onUpdateWingLeader={updateUnionOfficial}
+            onRemoveWingLeader={removeUnionOfficial}
             onAddMinute={addExecutiveMinute}
             onUpdateMinute={updateExecutiveMinute}
             onDeleteMinute={deleteExecutiveMinute}

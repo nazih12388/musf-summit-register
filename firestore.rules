@@ -81,7 +81,24 @@ service cloud.firestore {
     match /programLibrary/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /settings/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /positions/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /unionOfficials/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /unionOfficials/{id} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || (
+        isExecutive() &&
+        request.resource.data.role == 'convener' &&
+        request.resource.data.category == 'convener'
+      );
+      allow update: if isAdmin() || (
+        isExecutive() &&
+        resource.data.role == 'convener' &&
+        request.resource.data.role == 'convener' &&
+        request.resource.data.category == 'convener'
+      );
+      allow delete: if isAdmin() || (
+        isExecutive() &&
+        resource.data.role == 'convener'
+      );
+    }
     match /banners/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /instagramPosts/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /judges/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
