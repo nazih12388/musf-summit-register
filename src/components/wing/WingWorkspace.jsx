@@ -266,22 +266,21 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     canPostNotice ||
     isConvenerUser;
 
-  const showFinance =
+  const canAccessTreasurerFinance =
+    currentUser?.role === 'admin' ||
+    currentUser?.role === 'treasurer' ||
     isTreasurer ||
-    isTreasurerUser(currentUser, unionOfficials) ||
-    hasPermission(currentUser, 'viewPayments', permOpts) ||
-    hasPermission(currentUser, 'recordPayments', permOpts);
-  const showLedgerBook =
-    isTreasurer ||
-    isTreasurerUser(currentUser, unionOfficials) ||
-    hasPermission(currentUser, 'viewPayments', { settings, unionOfficials }) === true ||
-    hasPermission(currentUser, 'viewPayments', permOpts);
-  // Summit editing/management is strictly restricted to Admin & Fine Arts members only
+    isTreasurerUser(currentUser, unionOfficials);
+  const showFinance = canAccessTreasurerFinance;
+  const showLedgerBook = canAccessTreasurerFinance;
+  // Summit editing/management is strictly restricted to Admin & Fine Arts Convenor/Members ONLY (never Union Executives)
   const canAccessSummit =
     currentUser?.role === 'admin' ||
-    scopedWings.some(isFineArtsWing) ||
-    availableSwitchWings.some(isFineArtsWing) ||
-    isFineArtsWingConvener(currentUser, wings, unionOfficials);
+    (!isExecutive && (
+      scopedWings.some(isFineArtsWing) ||
+      availableSwitchWings.some(isFineArtsWing) ||
+      isFineArtsWingConvener(currentUser, wings, unionOfficials)
+    ));
 
   const handleOpenTab = (tabId, opts = {}) => {
     setDetailProgramId(null);

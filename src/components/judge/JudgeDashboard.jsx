@@ -37,6 +37,7 @@ import { StatusBadge } from '../common/Badge';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AppShell } from '../ui/AppShell';
 import { Sheet } from '@/components/ui';
+import { DriveMediaPreview } from '../common/DriveMediaPreview';
 import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
 
 export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIsDark }) => {
@@ -297,9 +298,11 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     return list;
   }, [entries, selectedProgramId, currentProgram, participantSearch, students, classesMap, classes, teamsMap, teams]);
 
-  // Local state of marks entered by this judge
+  // Local state of marks & absent toggles entered by this judge
   const [marksState, setMarksState] = useState({});
   const [savedMarksBaseline, setSavedMarksBaseline] = useState({});
+  const [absentState, setAbsentState] = useState({});
+  const [savedAbsentBaseline, setSavedAbsentBaseline] = useState({});
 
   const getEntryKey = (entry) => {
     if (!entry) return '';
@@ -325,19 +328,37 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
   useEffect(() => {
     const initial = {};
+    const initialAbsent = {};
     currentEntries.forEach((e) => {
       const eKey = getEntryKey(e);
       const existing = findExistingJudgeMark(e, selectedProgramId);
+      const isAbs = Boolean(
+        existing?.isAbsent ||
+        String(existing?.status || '').toUpperCase() === 'ABSENT' ||
+        e.isAbsent ||
+        String(e.status || '').toUpperCase() === 'ABSENT'
+      );
+      if (isAbs) {
+        initialAbsent[eKey] = true;
+      }
       const savedVal =
         existing?.score ??
         existing?.marks ??
         (e.status === 'scored' && e.score != null ? e.score : null);
-      if (savedVal != null && savedVal !== '') {
-        initial[eKey] = String(savedVal);
+      const raw100 =
+        existing?.rawMark100 != null && existing.rawMark100 !== ''
+          ? Number(existing.rawMark100)
+          : savedVal != null && savedVal !== ''
+            ? Number((Number(savedVal) * 10).toFixed(1))
+            : null;
+      if (!isAbs && raw100 != null && !Number.isNaN(raw100)) {
+        initial[eKey] = String(raw100);
       }
     });
     setMarksState(initial);
     setSavedMarksBaseline(initial);
+    setAbsentState(initialAbsent);
+    setSavedAbsentBaseline(initialAbsent);
     setFailedRowIds({});
     setActiveEntryId(null);
   }, [selectedProgramId, currentEntries.length, marks, currentUser?.id]);
@@ -345,29 +366,36 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
   const isMarkValueInvalid = (val) => {
     if (val === '' || val == null) return false;
     const num = Number(val);
-    return Number.isNaN(num) || num < 0 || num > 10;
+    return Number.isNaN(num) || num < 0 || num > 100;
   };
 
   const hasInvalidMarks = useMemo(() => {
-    return currentEntries.some((entry) => isMarkValueInvalid(marksState[getEntryKey(entry)]));
-  }, [currentEntries, marksState]);
+    return currentEntries.some((entry) => {
+      const eKey = getEntryKey(entry);
+      if (absentState[eKey]) return false;
+      return isMarkValueInvalid(marksState[eKey]);
+    });
+  }, [currentEntries, marksState, absentState]);
 
   const hasUnsavedChanges = useMemo(() => {
     return currentEntries.some((entry) => {
       const eKey = getEntryKey(entry);
       const cur = marksState[eKey] ?? '';
       const base = savedMarksBaseline[eKey] ?? '';
-      return String(cur) !== String(base);
+      const curAbs = Boolean(absentState[eKey]);
+      const baseAbs = Boolean(savedAbsentBaseline[eKey]);
+      return String(cur) !== String(base) || curAbs !== baseAbs;
     });
-  }, [currentEntries, marksState, savedMarksBaseline]);
+  }, [currentEntries, marksState, savedMarksBaseline, absentState, savedAbsentBaseline]);
 
   const scoredCount = useMemo(() => {
     return currentEntries.filter((entry) => {
       const eKey = getEntryKey(entry);
+      if (absentState[eKey]) return true;
       const val = marksState[eKey];
       return val !== '' && val != null && !isMarkValueInvalid(val);
     }).length;
-  }, [currentEntries, marksState]);
+  }, [currentEntries, marksState, absentState]);
 
   const showToast = (msg, type = 'success') => {
     setToastMsg(msg);
@@ -393,6 +421,23 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       return;
     }
     setMarksState(prev => ({ ...prev, [entryKey]: val }));
+  };
+
+  const handleToggleAbsent = (entryKey) => {
+    const targetEntry = currentEntries.find((e) => getEntryKey(e) === entryKey);
+    const existing = findExistingJudgeMark(targetEntry, selectedProgramId);
+    if (!canEditMarks && existing) {
+      setToastMsg('Mark editing is restricted by Admin. Submitted scores cannot be changed.');
+      setTimeout(() => setToastMsg(''), 3000);
+      return;
+    }
+    setAbsentState(prev => {
+      const nextVal = !prev[entryKey];
+      if (nextVal) {
+        setMarksState(m => ({ ...m, [entryKey]: '' }));
+      }
+      return { ...prev, [entryKey]: nextVal };
+    });
   };
 
   const isSyntheticPlaceholderName = (name) => {
@@ -473,8 +518,9 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
   const getGradeInfo = (val) => {
     if (val === '' || val == null || isNaN(val)) return null;
-    const num = Number(val);
-    if (num < 0 || num > 10) return null;
+    const rawNum = Number(val);
+    if (rawNum < 0 || rawNum > 100) return null;
+    const num = rawNum / 10;
     if (num >= 9.0) return { grade: 'A', text: 'Outstanding (A)', color: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300' };
     if (num >= 7.0) return { grade: 'B', text: 'Very Good (B)', color: 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300' };
     if (num >= 5.0) return { grade: 'C', text: 'Good (C)', color: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300' };
@@ -503,14 +549,17 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       return;
     }
 
+    const raw100 = Number(val);
+    const markOutOf10 = Number((raw100 / 10).toFixed(2));
     submitJudgeMark(
       selectedProgramId,
       entry.id,
       entry.studentId,
       currentUser.id,
       currentUser.name,
-      val,
-      `judge:${currentUser.name}`
+      markOutOf10,
+      `judge:${currentUser.name}`,
+      { rawMark100: raw100 }
     );
 
     const st = (students || []).find(s => s.id === entry.studentId);
@@ -521,7 +570,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       setSavedRowIds(prev => ({ ...prev, [entry.id]: false }));
     }, 2000);
 
-    setToastMsg(`Saved score (${val}/10) for ${displayName}`);
+    setToastMsg(`Saved score (${raw100}/100 = ${markOutOf10.toFixed(2)}/10) for ${displayName}`);
     setTimeout(() => setToastMsg(''), 2500);
   };
 
@@ -532,7 +581,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       return;
     }
     if (hasInvalidMarks) {
-      showToast('Please fix invalid scores (must be between 0 and 10).', 'error');
+      showToast('Please fix invalid scores (must be between 0 and 100).', 'error');
       return;
     }
 
@@ -545,13 +594,16 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     try {
       for (const entry of currentEntries) {
         const eKey = getEntryKey(entry);
+        const isAbs = Boolean(absentState[eKey]);
         const val = marksState[eKey];
-        if (val != null && val !== '') {
+        if (isAbs || (val != null && val !== '')) {
           const existing = findExistingJudgeMark(entry, selectedProgramId);
           if (!canEditMarks && existing) {
             skippedLocked++;
             continue;
           }
+          const raw100 = isAbs ? 0 : Number(val);
+          const markOutOf10 = isAbs ? 0 : Number((raw100 / 10).toFixed(2));
           try {
             await Promise.resolve(
               submitJudgeMark(
@@ -560,8 +612,9 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                 entry.studentId || null,
                 currentUser.id,
                 currentUser.name,
-                val,
-                `judge:${currentUser.name}`
+                markOutOf10,
+                `judge:${currentUser.name}`,
+                { rawMark100: raw100, isAbsent: isAbs }
               )
             );
             savedCount++;
@@ -584,6 +637,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
         showToast('Mark editing is restricted by Admin. All existing marks are locked.', 'error');
       } else {
         setSavedMarksBaseline({ ...marksState });
+        setSavedAbsentBaseline({ ...absentState });
         showToast('Scores saved', 'success');
       }
     } catch (err) {
@@ -919,7 +973,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   Participants ({currentEntries.length})
                 </h3>
                 <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                  Marks out of 10
+                  Marks out of 100 (auto &divide; 10)
                 </span>
               </div>
 
@@ -958,15 +1012,19 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
                     const eKey = getEntryKey(entry);
                     const val = marksState[eKey] ?? '';
-                    const isInvalid = isMarkValueInvalid(val);
+                    const isAbs = Boolean(absentState[eKey]);
+                    const isInvalid = !isAbs && isMarkValueInvalid(val);
                     const isRowFailed = Boolean(failedRowIds[eKey]);
 
                     const existingMark = findExistingJudgeMark(entry, selectedProgramId);
-                    const hasSubmitted = Boolean(existingMark) || (entry.status === 'scored' && entry.score != null);
+                    const hasSubmitted = Boolean(existingMark) || entry.isAbsent || String(entry.status || '').toUpperCase() === 'ABSENT' || (entry.status === 'scored' && entry.score != null);
                     const isEditingRestricted = hasSubmitted && !canEditMarks;
                     const isReadOnly = isLocked || isEditingRestricted;
                     const isActiveRow = activeEntryId === eKey;
-                    const isSavedClean = hasSubmitted && val !== '' && String(val) === String(savedMarksBaseline[eKey] ?? val);
+                    const isSavedClean = hasSubmitted && (
+                      (isAbs && Boolean(savedAbsentBaseline[eKey])) ||
+                      (!isAbs && val !== '' && String(val) === String(savedMarksBaseline[eKey] ?? val))
+                    );
 
                     return (
                       <div
@@ -1014,8 +1072,12 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                   <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 flex items-center gap-2 flex-wrap">
                                     <span>{tm?.name || 'House Team'} &middot; {entryMembers.length} {entryMembers.length === 1 ? 'member' : 'members'}</span>
                                     {isSavedClean && (
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-                                        <Check className="w-3 h-3" /> Scored {Number(val).toFixed(1)}/10
+                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                                        isAbs
+                                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      }`}>
+                                        <Check className="w-3 h-3" /> {isAbs ? 'Absent (0 pts)' : `Scored ${Number(val)}/100 (${(Number(val) / 10).toFixed(2)}/10)`}
                                       </span>
                                     )}
                                   </p>
@@ -1027,8 +1089,12 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                       {st?.name || entryMembers[0]?.name || 'Student'}
                                     </p>
                                     {isSavedClean && (
-                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/15 text-[10px] font-bold text-emerald-700 dark:text-emerald-300 shrink-0">
-                                        <Check className="w-3 h-3" /> Scored {Number(val).toFixed(1)}/10
+                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                        isAbs
+                                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      }`}>
+                                        <Check className="w-3 h-3" /> {isAbs ? 'Absent (0 pts)' : `Scored ${Number(val)}/100 (${(Number(val) / 10).toFixed(2)}/10)`}
                                       </span>
                                     )}
                                   </div>
@@ -1040,37 +1106,69 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                             </div>
                           </div>
 
-                          <input
-                            type="number"
-                            step="0.1"
-                            min="0"
-                            max="10"
-                            inputMode="decimal"
-                            readOnly={isReadOnly}
-                            disabled={isReadOnly}
-                            value={val}
-                            onFocus={() => setActiveEntryId(eKey)}
-                            onClick={(e) => e.stopPropagation()}
-                            onChange={(e) => handleMarkChange(eKey, e.target.value)}
-                            placeholder="0–10"
-                            aria-label={`Score for ${st?.name || tm?.name || 'participant'}`}
-                            className={`w-[56px] min-h-[44px] text-center font-mono font-bold text-sm rounded-xl border-2 shrink-0 transition ${
-                              isInvalid || isRowFailed
-                                ? 'border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-300'
-                                : isReadOnly
-                                  ? 'border-slate-200 dark:border-white/[0.08] bg-slate-100 dark:bg-white/[0.04] text-slate-400 cursor-not-allowed'
-                                  : 'border-slate-200 dark:border-white/[0.12] bg-slate-50 dark:bg-[#0B1320] text-[#0F2A4A] dark:text-white focus:border-[#0E7C86] focus:outline-none'
-                            }`}
-                          />
+                          <div className="flex flex-col items-end gap-1 shrink-0">
+                            <div className="flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                disabled={isReadOnly}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setActiveEntryId(eKey);
+                                  handleToggleAbsent(eKey);
+                                }}
+                                className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold border transition shrink-0 ${
+                                  isReadOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
+                                } ${
+                                  isAbs
+                                    ? 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                                    : 'bg-slate-100 dark:bg-white/[0.06] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-white/[0.1] hover:border-rose-300 hover:text-rose-600'
+                                }`}
+                                title="Mark participant/team as Absent"
+                              >
+                                Absent
+                              </button>
+                              <input
+                                type="number"
+                                step="0.5"
+                                min="0"
+                                max="100"
+                                inputMode="decimal"
+                                readOnly={isReadOnly || isAbs}
+                                disabled={isReadOnly || isAbs}
+                                value={isAbs ? '' : val}
+                                onFocus={() => setActiveEntryId(eKey)}
+                                onClick={(e) => e.stopPropagation()}
+                                onChange={(e) => handleMarkChange(eKey, e.target.value)}
+                                placeholder={isAbs ? 'ABS' : '0–100'}
+                                aria-label={`Score out of 100 for ${st?.name || tm?.name || 'participant'}`}
+                                className={`w-[68px] min-h-[44px] text-center font-mono font-bold text-sm rounded-xl border-2 shrink-0 transition ${
+                                  isInvalid || isRowFailed
+                                    ? 'border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-300'
+                                    : isReadOnly || isAbs
+                                      ? 'border-slate-200 dark:border-white/[0.08] bg-slate-100 dark:bg-white/[0.04] text-slate-400 cursor-not-allowed'
+                                      : 'border-slate-200 dark:border-white/[0.12] bg-slate-50 dark:bg-[#0B1320] text-[#0F2A4A] dark:text-white focus:border-[#0E7C86] focus:outline-none'
+                                }`}
+                              />
+                            </div>
+                            {isAbs ? (
+                              <span className="text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400">
+                                Absent &bull; 0.00 / 10
+                              </span>
+                            ) : val !== '' && !isInvalid ? (
+                              <span className="text-[10px] font-mono font-bold text-[#0E7C86] dark:text-teal-300">
+                                = {(Number(val) / 10).toFixed(2)} / 10
+                              </span>
+                            ) : null}
+                          </div>
                         </div>
 
                         {/* Quick Preset Score Chips */}
-                        {!isReadOnly && (isActiveRow || currentEntries.length <= 6) && (
+                        {!isReadOnly && !isAbs && (isActiveRow || currentEntries.length <= 6) && (
                           <div
                             className="flex items-center gap-1.5 pl-10 flex-wrap"
                             onClick={(e) => e.stopPropagation()}
                           >
-                            {['7.0', '8.0', '8.5', '9.0', '9.5', '10.0'].map((preset) => (
+                            {['70', '75', '80', '85', '90', '95', '100'].map((preset) => (
                               <button
                                 key={preset}
                                 type="button"
@@ -1092,7 +1190,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
                         {isInvalid && (
                           <p className="text-[11px] font-semibold text-rose-500 pl-10">
-                            Enter a valid mark between 0 and 10.
+                            Enter a valid mark between 0 and 100.
                           </p>
                         )}
                         {isRowFailed && !isInvalid && (
@@ -1100,6 +1198,26 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                             Failed to save this score. Please retry.
                           </p>
                         )}
+                        {(() => {
+                          const directSub = entry.driveSubmission && (!entry.driveSubmission.programId || entry.driveSubmission.programId === entry.programId)
+                            ? entry.driveSubmission
+                            : null;
+                          const teamSub = !directSub && entry.teamId
+                            ? (entries || []).find(
+                                (o) =>
+                                  o.programId === entry.programId &&
+                                  o.teamId === entry.teamId &&
+                                  o.driveSubmission &&
+                                  (!o.driveSubmission.programId || o.driveSubmission.programId === entry.programId)
+                              )?.driveSubmission
+                            : null;
+                          const sub = directSub || teamSub;
+                          return sub ? (
+                            <div className="pl-10 pt-1">
+                              <DriveMediaPreview submission={sub} compact />
+                            </div>
+                          ) : null;
+                        })()}
                       </div>
                     );
                   })}

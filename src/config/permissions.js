@@ -184,6 +184,21 @@ export function resolvePositionKey(user, unionOfficials = []) {
       (user.username && o.username && o.username.toLowerCase() === user.username.toLowerCase())
   );
 
+  const desig = String(official?.designation || user.designation || user.unionOfficial?.designation || '').toLowerCase();
+  const uname = String(user.username || '').toLowerCase();
+
+  if (
+    user.role === 'treasurer' ||
+    user.positionId === 'treasurer' ||
+    official?.positionId === 'treasurer' ||
+    user.unionOfficial?.positionId === 'treasurer' ||
+    desig.includes('treasur') ||
+    desig.includes('finance') ||
+    uname === 'treasurer'
+  ) {
+    return 'treasurer';
+  }
+
   if (user.positionId && DEFAULT_PERMISSIONS_MATRIX[user.positionId]) {
     return user.positionId;
   }
@@ -191,10 +206,6 @@ export function resolvePositionKey(user, unionOfficials = []) {
     return official.positionId;
   }
 
-  const desig = String(official?.designation || user.designation || '').toLowerCase();
-  const uname = String(user.username || '').toLowerCase();
-
-  if (desig.includes('treasurer') || uname === 'treasurer') return 'treasurer';
   if (desig.includes('vice chairman') || uname === 'vice_chairman') return 'vice_chairman';
   if (desig.includes('chairman') || uname === 'chairman') return 'chairman';
   if (desig.includes('joint secretary') || uname === 'joint_sec') return 'joint_secretary';

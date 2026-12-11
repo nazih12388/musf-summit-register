@@ -331,13 +331,16 @@ export const MyWingScreen = ({
 
   const [minutesCreateNonce, setMinutesCreateNonce] = useState(0);
   const wingsMap = useMemo(() => Object.fromEntries((wings || []).map((w) => [w.id, w])), [wings]);
-  const minutesCount = useMemo(
-    () =>
-      (wingPrograms || []).filter(
-        (p) => p.type === 'meeting' && matchesMeetingWing(p.wingId, selectedWingId, wingsMap)
-      ).length,
-    [wingPrograms, selectedWingId, wingsMap]
-  );
+  const minutesCount = useMemo(() => {
+    const ids = new Set();
+    (wingPrograms || []).forEach((p) => {
+      if (p?.type === 'meeting' && matchesMeetingWing(p.wingId, selectedWingId, wingsMap)) ids.add(p.id);
+    });
+    (executiveMinutes || []).forEach((m) => {
+      if (m?.id && matchesMeetingWing(m.wingId, selectedWingId, wingsMap)) ids.add(m.id);
+    });
+    return ids.size;
+  }, [wingPrograms, executiveMinutes, selectedWingId, wingsMap]);
 
   const wingBanners = useMemo(() => {
     return (banners || []).filter(
@@ -346,9 +349,7 @@ export const MyWingScreen = ({
   }, [banners, selectedWingId]);
 
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
-  const isFineArts =
-    Boolean(currentWingObj && isFineArtsWing(currentWingObj)) ||
-    (selectedWingId === 'all' && Boolean(canAccessSummit));
+  const isFineArts = Boolean(canAccessSummit);
 
   return (
     <div className="space-y-6 pb-8 select-none">
@@ -430,7 +431,7 @@ export const MyWingScreen = ({
             ...(canManageWingLeaders ? [{ id: 'leaders', label: tr('Wing Leaders', 'വിംഗ് ലീഡർമാർ'), count: wingLeadersList.length }] : []),
             { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
             ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
-            ...(canViewPrivateMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: (executiveMinutes || []).length }] : []),
+            ...(canViewPrivateMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount }] : []),
             { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), count: wingBanners.length },
             { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
             { id: 'info', label: tr('Wing info', 'വിവരം') }
@@ -644,8 +645,10 @@ export const MyWingScreen = ({
             wingPrograms={wingPrograms}
             executiveMinutes={executiveMinutes}
             students={students}
+            unionOfficials={unionOfficials}
             selectedWingId={selectedWingId}
             canManageMinutes={canManageMinutes}
+            isExecutiveMode={Boolean(canViewPrivateMinutes)}
             actorName={actorName}
             createTriggerNonce={minutesCreateNonce}
             onAddMinute={onAddMinute}

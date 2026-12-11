@@ -8,6 +8,11 @@ import { NomineePickerList } from '../common/NomineePickerList';
 import { printFineArtsProgramList } from '../../utils/programListPrint';
 import { doesStudentMatchProgramSection } from '../../utils/classSection';
 import {
+  DEFAULT_DRIVE_FOLDER_URL,
+  DEFAULT_APPS_SCRIPT_URL
+} from '../../services/driveUploadService';
+import { DriveMediaPreview } from '../common/DriveMediaPreview';
+import {
   Calendar,
   Plus,
   Copy,
@@ -41,7 +46,8 @@ import {
   Square,
   Filter,
   X,
-  Sparkles
+  Sparkles,
+  UploadCloud
 } from 'lucide-react';
 
 export const ProgramManagement = () => {
@@ -67,6 +73,7 @@ export const ProgramManagement = () => {
     nominateStudentForProgram,
     removeStudentEntry,
     updateProgram,
+    updateEntrySubmission,
     duplicateProgram,
     cancelProgram,
     toggleProgramStatus
@@ -107,6 +114,8 @@ export const ProgramManagement = () => {
   const [assignSectionFilter, setAssignSectionFilter] = useState('all'); // 'all', 'thamheediyya', 'aliya'
   const [selectedSkillProgIds, setSelectedSkillProgIds] = useState([]);
   const [assignSlotCount, setAssignSlotCount] = useState(1);
+  const [assignEnableDriveUpload, setAssignEnableDriveUpload] = useState(false);
+  const [previewSubmissionsProg, setPreviewSubmissionsProg] = useState(null);
   const [assignedSideSearch, setAssignedSideSearch] = useState('');
   const [assignToast, setAssignToast] = useState('');
   const [isCustomEventModalOpen, setIsCustomEventModalOpen] = useState(false);
@@ -132,7 +141,10 @@ export const ProgramManagement = () => {
     maxMarks: 10,
     defaultAllowedPerTeam: 1,
     assignedJudges: [],
-    summitId: ''
+    summitId: '',
+    enableDriveUpload: false,
+    driveFolderUrl: DEFAULT_DRIVE_FOLDER_URL,
+    driveScriptUrl: DEFAULT_APPS_SCRIPT_URL
   });
 
   // Participant Management Modal State
@@ -356,6 +368,15 @@ export const ProgramManagement = () => {
             currentUser?.username
           );
         });
+        if (assignEnableDriveUpload && !existingProg.enableDriveUpload && !existingProg.allowDriveUpload) {
+          updateProgram(existingProg.id, {
+            enableDriveUpload: true,
+            allowDriveUpload: true,
+            requiresDriveUpload: true,
+            driveFolderUrl: existingProg.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL,
+            driveScriptUrl: existingProg.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL
+          }, currentUser?.username);
+        }
       } else {
         const teamAllocations = {};
         teams.forEach(t => {
@@ -377,7 +398,12 @@ export const ProgramManagement = () => {
           time: addTime || '10:00 AM',
           assignedJudges: addAssignedJudges,
           teamAllocations,
-          allowLeaderMarkEntry: false
+          allowLeaderMarkEntry: false,
+          enableDriveUpload: Boolean(assignEnableDriveUpload),
+          allowDriveUpload: Boolean(assignEnableDriveUpload),
+          requiresDriveUpload: Boolean(assignEnableDriveUpload),
+          driveFolderUrl: DEFAULT_DRIVE_FOLDER_URL,
+          driveScriptUrl: DEFAULT_APPS_SCRIPT_URL
         }, currentUser?.username);
       }
       count++;
@@ -413,6 +439,15 @@ export const ProgramManagement = () => {
           currentUser?.username
         );
       });
+      if (assignEnableDriveUpload && !status.summitProg.enableDriveUpload && !status.summitProg.allowDriveUpload) {
+        updateProgram(status.summitProg.id, {
+          enableDriveUpload: true,
+          allowDriveUpload: true,
+          requiresDriveUpload: true,
+          driveFolderUrl: status.summitProg.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL,
+          driveScriptUrl: status.summitProg.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL
+        }, currentUser?.username);
+      }
       setAssignToast(`Assigned "${libProg.name}" to ${targetSummaryLabel}!`);
     } else {
       const teamAllocations = {};
@@ -435,7 +470,12 @@ export const ProgramManagement = () => {
         time: addTime || '10:00 AM',
         assignedJudges: addAssignedJudges,
         teamAllocations,
-        allowLeaderMarkEntry: false
+        allowLeaderMarkEntry: false,
+        enableDriveUpload: Boolean(assignEnableDriveUpload),
+        allowDriveUpload: Boolean(assignEnableDriveUpload),
+        requiresDriveUpload: Boolean(assignEnableDriveUpload),
+        driveFolderUrl: DEFAULT_DRIVE_FOLDER_URL,
+        driveScriptUrl: DEFAULT_APPS_SCRIPT_URL
       }, currentUser?.username);
       setAssignToast(`Assigned "${libProg.name}" to ${targetSummaryLabel}!`);
     }
@@ -532,7 +572,10 @@ export const ProgramManagement = () => {
       maxMarks: prog.maxMarks || 10,
       defaultAllowedPerTeam: prog.defaultAllowedPerTeam || 1,
       assignedJudges: getEffectiveAssignedJudgeIds(prog),
-      summitId: prog.summitId || selectedSummitId
+      summitId: prog.summitId || selectedSummitId,
+      enableDriveUpload: Boolean(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload),
+      driveFolderUrl: prog.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL,
+      driveScriptUrl: prog.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL
     });
   };
 
@@ -549,7 +592,12 @@ export const ProgramManagement = () => {
       maxMarks: Number(editProgForm.maxMarks) || 10,
       defaultAllowedPerTeam: Number(editProgForm.defaultAllowedPerTeam) || 1,
       assignedJudges: editProgForm.assignedJudges,
-      summitId: editProgForm.summitId
+      summitId: editProgForm.summitId,
+      enableDriveUpload: Boolean(editProgForm.enableDriveUpload),
+      allowDriveUpload: Boolean(editProgForm.enableDriveUpload),
+      requiresDriveUpload: Boolean(editProgForm.enableDriveUpload),
+      driveFolderUrl: (editProgForm.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL).trim(),
+      driveScriptUrl: (editProgForm.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL).trim()
     }, currentUser?.username);
 
     setEditingProgram(null);
@@ -935,7 +983,24 @@ export const ProgramManagement = () => {
                     )}
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
+                    <label
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition select-none ${
+                        assignEnableDriveUpload
+                          ? 'bg-teal-50 dark:bg-teal-950/50 border-[#0E7C86] text-[#0E7C86] dark:text-teal-300'
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-slate-300'
+                      }`}
+                      title="Enable Google Drive file upload (Video, PDF, Photo) for newly assigned programs"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={assignEnableDriveUpload}
+                        onChange={(e) => setAssignEnableDriveUpload(e.target.checked)}
+                        className="rounded text-[#0E7C86] focus:ring-[#0E7C86] w-3.5 h-3.5 cursor-pointer"
+                      />
+                      <span>Allow File Upload (Drive)</span>
+                    </label>
+
                     <div className="flex items-center gap-1.5">
                       <span className="font-semibold text-slate-500">Slots:</span>
                       <input
@@ -1038,17 +1103,59 @@ export const ProgramManagement = () => {
                               </span>
                             )}
 
-                            <button
-                              type="button"
-                              onClick={() => handleToggleSingleProgramAssign(lp)}
-                              className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition ${
-                                status.isAssigned
-                                  ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-900'
-                                  : 'bg-[#0E7C86] hover:bg-[#14919D] text-white shadow-2xs'
-                              }`}
-                            >
-                              {status.isAssigned ? 'Unassign' : '+ Assign'}
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {status.summitProg && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const nextOn = !(status.summitProg.enableDriveUpload || status.summitProg.allowDriveUpload || status.summitProg.requiresDriveUpload);
+                                    updateProgram(status.summitProg.id, {
+                                      enableDriveUpload: nextOn,
+                                      allowDriveUpload: nextOn,
+                                      requiresDriveUpload: nextOn,
+                                      driveFolderUrl: status.summitProg.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL,
+                                      driveScriptUrl: status.summitProg.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL
+                                    }, currentUser?.username);
+                                    setAssignToast(`${nextOn ? 'Enabled' : 'Disabled'} Google Drive upload for "${lp.name}"`);
+                                    setTimeout(() => setAssignToast(''), 2500);
+                                  }}
+                                  className={`px-2 py-1 rounded-lg font-bold text-[10px] border transition ${
+                                    (status.summitProg.enableDriveUpload || status.summitProg.allowDriveUpload || status.summitProg.requiresDriveUpload)
+                                      ? 'bg-teal-100/80 dark:bg-teal-900/60 text-[#0E7C86] dark:text-teal-300 border-teal-300 dark:border-teal-700'
+                                      : 'bg-white dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-700 hover:border-[#0E7C86] hover:text-[#0E7C86]'
+                                  }`}
+                                  title="Toggle Google Drive file upload (Video/PDF/Photo) for students"
+                                >
+                                  {(status.summitProg.enableDriveUpload || status.summitProg.allowDriveUpload || status.summitProg.requiresDriveUpload) ? 'Drive: ON' : '+ Drive'}
+                                </button>
+                              )}
+
+                                {(status.summitProg.enableDriveUpload || status.summitProg.allowDriveUpload || status.summitProg.requiresDriveUpload) && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPreviewSubmissionsProg(status.summitProg)}
+                                    className="px-2 py-1 rounded-lg font-bold text-[10px] border border-[#0E7C86]/40 bg-white dark:bg-slate-900 text-[#0E7C86] dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 inline-flex items-center gap-1 transition"
+                                    title="Preview student Drive submissions for this program"
+                                  >
+                                    <Eye className="w-3 h-3" />
+                                    <span>
+                                      Preview ({entries.filter(e => e.programId === status.summitProg.id && e.driveSubmission).length})
+                                    </span>
+                                  </button>
+                                )}
+
+                              <button
+                                type="button"
+                                onClick={() => handleToggleSingleProgramAssign(lp)}
+                                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition ${
+                                  status.isAssigned
+                                    ? 'bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-900'
+                                    : 'bg-[#0E7C86] hover:bg-[#14919D] text-white shadow-2xs'
+                                }`}
+                              >
+                                {status.isAssigned ? 'Unassign' : '+ Assign'}
+                              </button>
+                            </div>
                           </div>
                         </div>
                       );
@@ -1143,14 +1250,54 @@ export const ProgramManagement = () => {
                           </div>
                         </div>
 
-                        <button
-                          type="button"
-                          onClick={() => handleUnassignFromTargetTeam(prog.id, prog.name)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0"
-                          title={`Unassign "${prog.name}" from ${selectedTargetTeam?.name}`}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextOn = !(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload);
+                              updateProgram(prog.id, {
+                                enableDriveUpload: nextOn,
+                                allowDriveUpload: nextOn,
+                                requiresDriveUpload: nextOn,
+                                driveFolderUrl: prog.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL,
+                                driveScriptUrl: prog.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL
+                              }, currentUser?.username);
+                              setAssignToast(`${nextOn ? 'Enabled' : 'Disabled'} Google Drive upload for "${prog.name}"`);
+                              setTimeout(() => setAssignToast(''), 2500);
+                            }}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition ${
+                              (prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload)
+                                ? 'bg-teal-100/80 dark:bg-teal-900/60 text-[#0E7C86] dark:text-teal-300 border-teal-300 dark:border-teal-700'
+                                : 'bg-slate-50 dark:bg-slate-900 text-slate-500 border-slate-200 dark:border-slate-700 hover:border-[#0E7C86] hover:text-[#0E7C86]'
+                            }`}
+                            title="Allow student Video/PDF/Photo upload via Google Drive"
+                          >
+                            {(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload) ? 'Drive ON' : '+ Drive'}
+                          </button>
+
+                          {(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload) && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewSubmissionsProg(prog)}
+                              className="px-2 py-1 rounded-lg text-[10px] font-bold border border-[#0E7C86]/40 bg-white dark:bg-slate-900 text-[#0E7C86] dark:text-teal-300 hover:bg-teal-50 dark:hover:bg-teal-950/40 inline-flex items-center gap-1 transition"
+                              title="Preview student Drive submissions for this program"
+                            >
+                              <Eye className="w-3 h-3" />
+                              <span>
+                                {entries.filter(e => e.programId === prog.id && e.driveSubmission).length}
+                              </span>
+                            </button>
+                          )}
+
+                          <button
+                            type="button"
+                            onClick={() => handleUnassignFromTargetTeam(prog.id, prog.name)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0"
+                            title={`Unassign "${prog.name}" from ${selectedTargetTeam?.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     );
                   })
@@ -1722,6 +1869,43 @@ export const ProgramManagement = () => {
                                         <Gavel className="w-2.5 h-2.5" />
                                         <span>{effectiveJudgeIds.length > 0 ? '+ Edit Judge' : '+ Assign Judge'}</span>
                                       </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => {
+                                          const nextOn = !(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload);
+                                          updateProgram(
+                                            prog.id,
+                                            {
+                                              enableDriveUpload: nextOn,
+                                              allowDriveUpload: nextOn,
+                                              requiresDriveUpload: nextOn,
+                                              driveFolderUrl: prog.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL,
+                                              driveScriptUrl: prog.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL
+                                            },
+                                            currentUser?.username
+                                          );
+                                        }}
+                                        className={`text-[9px] px-1.5 py-0.5 rounded border font-semibold flex items-center gap-0.5 cursor-pointer ${
+                                          (prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload)
+                                            ? 'bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 border-teal-300'
+                                            : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                                        }`}
+                                        title="Toggle Google Drive File Upload for students"
+                                      >
+                                        <UploadCloud className="w-2.5 h-2.5" />
+                                        <span>{(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload) ? 'Drive Upload: ON' : '+ Enable Drive Upload'}</span>
+                                      </button>
+                                      {(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload) && (
+                                        <button
+                                          type="button"
+                                          onClick={() => setPreviewSubmissionsProg(prog)}
+                                          className="text-[9px] px-1.5 py-0.5 rounded border border-[#0E7C86]/40 bg-white dark:bg-slate-900 text-[#0E7C86] dark:text-teal-300 font-semibold flex items-center gap-0.5 cursor-pointer hover:bg-teal-50"
+                                          title="Preview student Drive submissions"
+                                        >
+                                          <Eye className="w-2.5 h-2.5" />
+                                          <span>Preview ({entries.filter(e => e.programId === prog.id && e.driveSubmission).length})</span>
+                                        </button>
+                                      )}
                                     </>
                                   );
                                 })()}
@@ -2034,6 +2218,49 @@ export const ProgramManagement = () => {
               </div>
             </div>
 
+            {/* GOOGLE DRIVE FILE UPLOAD SETTINGS */}
+            <div className="space-y-2.5 p-3.5 rounded-xl bg-teal-50/50 dark:bg-teal-950/20 border border-[#0E7C86]/25">
+              <label className="flex items-center gap-2.5 cursor-pointer font-bold text-[#0F2A4A] dark:text-white">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editProgForm.enableDriveUpload)}
+                  onChange={(e) => setEditProgForm(prev => ({ ...prev, enableDriveUpload: e.target.checked }))}
+                  className="rounded text-[#0E7C86] focus:ring-[#0E7C86] w-4 h-4"
+                />
+                <UploadCloud className="w-4 h-4 text-[#0E7C86]" />
+                <span>Enable File Upload (Google Drive)</span>
+              </label>
+              <p className="text-[11px] text-slate-500">
+                Allows assigned students to upload Video, PDF, or Photo submissions directly to Google Drive for Judge &amp; Official streaming.
+              </p>
+              {editProgForm.enableDriveUpload && (
+                <div className="space-y-2 pt-1">
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                      Target Google Drive Folder URL
+                    </label>
+                    <input
+                      type="url"
+                      value={editProgForm.driveFolderUrl}
+                      onChange={(e) => setEditProgForm(prev => ({ ...prev, driveFolderUrl: e.target.value }))}
+                      className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-0.5">
+                      Apps Script Web App Bridge URL
+                    </label>
+                    <input
+                      type="url"
+                      value={editProgForm.driveScriptUrl}
+                      onChange={(e) => setEditProgForm(prev => ({ ...prev, driveScriptUrl: e.target.value }))}
+                      className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-mono"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
             {/* ASSIGN JUDGES CHECKBOX LIST */}
             <div className="space-y-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700">
               <div className="flex items-center justify-between">
@@ -2216,23 +2443,49 @@ export const ProgramManagement = () => {
                     const displaySub = memberStudents.length > 0
                       ? memberStudents.map(m => `${m.name}${m.cicNo ? ` (${m.cicNo})` : ''}`).join(' • ')
                       : (st?.cicNo || '');
+                    const entrySub =
+                      entry.driveSubmission &&
+                      (!entry.driveSubmission.programId || entry.driveSubmission.programId === managingProgram.id)
+                        ? entry.driveSubmission
+                        : null;
                     return (
-                      <div key={entry.id} className="p-2.5 flex items-center justify-between gap-2 hover:bg-slate-50 dark:hover:bg-slate-800">
-                        <div className="min-w-0">
-                          <div className="font-bold text-slate-900 dark:text-white truncate">
-                            {displayTitle}
+                      <div key={entry.id} className="p-2.5 space-y-2 hover:bg-slate-50 dark:hover:bg-slate-800">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-bold text-slate-900 dark:text-white truncate">
+                              {displayTitle}
+                            </div>
+                            <div className="text-[11px] text-slate-400 truncate">
+                              {entry.memberIds ? `${memberStudents.length} members • ${displaySub}` : st?.cicNo}
+                            </div>
                           </div>
-                          <div className="text-[11px] text-slate-400 truncate">
-                            {entry.memberIds ? `${memberStudents.length} members • ${displaySub}` : st?.cicNo}
-                          </div>
-                        </div>
 
-                        <button
-                          onClick={() => removeStudentEntry(entry.id, currentUser?.username)}
-                          className="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition"
-                        >
-                          Remove
-                        </button>
+                          <button
+                            onClick={() => removeStudentEntry(entry.id, currentUser?.username)}
+                            className="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition shrink-0"
+                          >
+                            Remove
+                          </button>
+                        </div>
+                        {entrySub && (
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-bold text-[#0E7C86] dark:text-teal-300">
+                                Submitted Work
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => updateEntrySubmission(entry.id, null, currentUser?.username)}
+                                className="px-2 py-0.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300 text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                                title="Delete student's uploaded Drive submission"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                <span>Delete Submission</span>
+                              </button>
+                            </div>
+                            <DriveMediaPreview submission={entrySub} compact />
+                          </div>
+                        )}
                       </div>
                     );
                   })
@@ -2322,6 +2575,78 @@ export const ProgramManagement = () => {
                 Confirm Participant Enrolment
               </button>
             </form>
+          </div>
+        </Modal>
+      )}
+
+      {/* PROGRAM SUBMISSIONS PREVIEW MODAL (FINE ARTS) */}
+      {previewSubmissionsProg && (
+        <Modal
+          isOpen={Boolean(previewSubmissionsProg)}
+          onClose={() => setPreviewSubmissionsProg(null)}
+          title={`${previewSubmissionsProg.name} — Student Submissions`}
+          maxWidth="max-w-2xl"
+        >
+          <div className="space-y-3 text-xs max-h-[70vh] overflow-y-auto pr-1">
+            {(() => {
+              const subEntries = entries.filter(
+                (e) =>
+                  e.programId === previewSubmissionsProg.id &&
+                  e.driveSubmission &&
+                  (!e.driveSubmission.programId || e.driveSubmission.programId === previewSubmissionsProg.id)
+              );
+              if (subEntries.length === 0) {
+                return (
+                  <div className="p-6 text-center text-slate-400 border border-dashed border-slate-200 dark:border-slate-800 rounded-xl">
+                    No student Drive submissions yet for this program.
+                  </div>
+                );
+              }
+              return subEntries.map((entry) => {
+                const st = students.find((s) => s.id === entry.studentId);
+                const teamObj = teams.find((t) => t.id === entry.teamId);
+                const memberNames =
+                  Array.isArray(entry.memberIds) && entry.memberIds.length > 0
+                    ? entry.memberIds
+                        .map((id) => students.find((s) => s.id === id)?.name)
+                        .filter(Boolean)
+                        .join(', ')
+                    : st?.name || entry.groupName || 'Participant';
+
+                return (
+                  <div
+                    key={entry.id}
+                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-900/40 space-y-2"
+                  >
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <div className="min-w-0">
+                        <div className="font-bold text-slate-900 dark:text-white truncate">
+                          {memberNames}
+                        </div>
+                        <div className="text-[11px] text-slate-500 flex items-center gap-1.5">
+                          {st?.cicNo && <span>CIC {st.cicNo}</span>}
+                          {teamObj && (
+                            <span className="px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 font-semibold text-[10px]">
+                              {teamObj.name}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => updateEntrySubmission(entry.id, null, currentUser?.username)}
+                        className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 dark:bg-rose-950/40 dark:text-rose-300 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                        title="Delete student's uploaded Drive submission"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete Submission</span>
+                      </button>
+                    </div>
+                    <DriveMediaPreview submission={entry.driveSubmission} />
+                  </div>
+                );
+              });
+            })()}
           </div>
         </Modal>
       )}

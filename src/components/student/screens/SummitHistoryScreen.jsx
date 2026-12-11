@@ -95,10 +95,11 @@ export const SummitHistoryScreen = ({
         <div className="space-y-3">
           {filteredItems.map((item, idx) => {
             const prog = item.program || {};
+            const isAbs = Boolean(item.isAbsent || item.completionStatus === 'Absent' || item.completionStatus === 'Registered • Absent');
             const statusVariant =
               item.completionStatus === 'Attended'
                 ? 'success'
-                : item.completionStatus === 'Absent'
+                : isAbs
                   ? 'danger'
                   : 'neutral';
 
@@ -109,14 +110,23 @@ export const SummitHistoryScreen = ({
                     <div className="flex flex-wrap items-center gap-1.5 mb-1">
                       <Tag variant="teal">{item.summitName || 'Summit'}</Tag>
                       {item.teamName && <Tag variant="neutral">{item.teamName}</Tag>}
-                      <Tag variant={statusVariant}>{item.completionStatus || 'Time Completed'}</Tag>
+                      <Tag variant={statusVariant}>{isAbs ? 'Registered • Absent' : (item.completionStatus || 'Time Completed')}</Tag>
                     </div>
                     <h4 className="font-bold text-sm text-[#0F2A4A] dark:text-white truncate">
                       {prog.name || prog.title || 'Summit Program'}
                     </h4>
                   </div>
 
-                  {item.isPublished && item.obtainedMark != null && (
+                  {isAbs ? (
+                    <div className="text-right shrink-0">
+                      <div className="text-sm font-extrabold text-rose-600 tabular-nums">
+                        0.0/{item.maxMarks || 10}
+                      </div>
+                      <div className="text-[11px] text-rose-500 font-semibold">
+                        Registered • Absent
+                      </div>
+                    </div>
+                  ) : item.isPublished && item.obtainedMark != null && (
                     <div className="text-right shrink-0">
                       <div className="text-sm font-extrabold text-[#0E7C86] tabular-nums">
                         {Number(item.obtainedMark).toFixed(1)}/{item.maxMarks || 10}

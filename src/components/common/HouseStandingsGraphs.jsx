@@ -113,6 +113,8 @@ export const HouseStandingsGraphs = ({
         const skillName = fieldsMap[prog.fieldId]?.name || prog.category || 'General';
         resList.forEach((r) => {
           scoredProgIds.add(prog.id);
+          const isAbsentEntry = Boolean(r.isAbsent || String(r.grade || '').toLowerCase() === 'absent');
+          if (isAbsentEntry) return;
           const maxM = Number(r.maxMarks || prog.maxMarks || 10);
           const finalMark = Number(r.finalMark ?? r.score ?? 0);
           const pts = Number(r.points ?? finalMark);
@@ -148,24 +150,18 @@ export const HouseStandingsGraphs = ({
                 ? 'C'
                 : 'D';
 
-      // Attendance comparison for this summit (or overall fallback)
+      // Attendance comparison strictly for this summit (no cross-summit or fake defaults)
       let teamAttPresent = 0;
       let teamAttTotal = 0;
       teamMembers.forEach((m) => {
         const summitAtt = (attendance || []).filter(
           (a) =>
             a.studentId === m.id &&
-            (!effectiveSummitId || !a.summitId || a.summitId === effectiveSummitId)
+            (effectiveSummitId ? a.summitId === effectiveSummitId : Boolean(a.summitId))
         );
         if (summitAtt.length > 0) {
           teamAttPresent += summitAtt.filter((a) => isPresentLike(a.status)).length;
-          teamAttTotal += Math.max(3, summitAtt.length);
-        } else {
-          const fallback = studentAttendanceMap[m.id];
-          if (fallback && fallback.totalSessions > 0) {
-            teamAttPresent += fallback.presentSessions || 0;
-            teamAttTotal += fallback.totalSessions || 0;
-          }
+          teamAttTotal += summitAtt.length;
         }
       });
       const attendancePct = teamAttTotal > 0 ? (teamAttPresent / teamAttTotal) * 100 : 0;

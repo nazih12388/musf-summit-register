@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   FileText,
   Plus,
@@ -53,7 +53,7 @@ export const matchesMeetingWing = (meetingWingId, targetWingId, wingsMap = {}) =
   const pWing = String(meetingWingId || '').toLowerCase().trim();
   const selWing = String(targetWingId || '').toLowerCase().trim();
   // Union-wide or unassigned minutes are visible across all wings
-  if (!pWing || pWing === 'all' || pWing === 'union' || pWing === 'general') return true;
+  if (!pWing || pWing === 'all' || pWing === 'union' || pWing === 'general' || pWing === 'executive' || pWing === 'union_executive') return true;
   if (pWing === selWing) return true;
   const normP = pWing.replace(/[-_\s]+/g, '');
   const normSel = selWing.replace(/[-_\s]+/g, '');
@@ -97,8 +97,10 @@ export const WingMinutesSection = ({
   wingPrograms = [],
   executiveMinutes = [],
   students = [],
+  unionOfficials = [],
   selectedWingId = 'all',
   canManageMinutes = false,
+  isExecutiveMode = false,
   actorName = 'Official',
   createTriggerNonce = 0,
   onAddMinute,
@@ -113,11 +115,10 @@ export const WingMinutesSection = ({
   const [viewingMeeting, setViewingMeeting] = useState(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState(null);
-  const [prevNonce, setPrevNonce] = useState(createTriggerNonce);
 
   const [todayStr] = useState(() => new Date().toISOString().split('T')[0]);
   const [form, setForm] = useState(() => ({
-    wingId: selectedWingId !== 'all' ? selectedWingId : wings[0]?.id || '',
+    wingId: isExecutiveMode ? 'executive' : (selectedWingId !== 'all' ? selectedWingId : wings[0]?.id || ''),
     title: '',
     date: todayStr,
     time: '04:00 PM',
@@ -134,7 +135,7 @@ export const WingMinutesSection = ({
   const openCreateForm = () => {
     setEditingId(null);
     setForm({
-      wingId: selectedWingId !== 'all' ? selectedWingId : wings[0]?.id || 'fine_arts',
+      wingId: isExecutiveMode ? 'executive' : (selectedWingId !== 'all' ? selectedWingId : wings[0]?.id || 'fine_arts'),
       title: '',
       date: todayStr,
       time: '04:00 PM',
@@ -148,12 +149,11 @@ export const WingMinutesSection = ({
     setFormOpen(true);
   };
 
-  if (createTriggerNonce !== prevNonce) {
-    setPrevNonce(createTriggerNonce);
+  useEffect(() => {
     if (createTriggerNonce > 0 && canManageMinutes) {
       openCreateForm();
     }
-  }
+  }, [createTriggerNonce, canManageMinutes]);
 
   const openEditForm = (mtg) => {
     const attendeesArr = parseAttendees(mtg.attendeesText || mtg.attendees);
@@ -175,11 +175,16 @@ export const WingMinutesSection = ({
   };
 
   const wingMembersForForm = useMemo(() => {
+    if (isExecutiveMode || form.wingId === 'executive') {
+      return (unionOfficials || [])
+        .filter((o) => o && (o.role === 'executive' || o.category === 'executive' || o.assignedWingId === 'all'))
+        .slice(0, 20);
+    }
     const targetWing = wingsMap[form.wingId] || wings[0];
     if (!targetWing) return [];
     const ids = new Set(targetWing.memberIds || []);
     return (students || []).filter((s) => ids.has(s.id)).slice(0, 20);
-  }, [wingsMap, form.wingId, wings, students]);
+  }, [isExecutiveMode, unionOfficials, wingsMap, form.wingId, wings, students]);
 
   const meetingsList = useMemo(() => {
     const q = search.toLowerCase().trim();
@@ -252,7 +257,10 @@ export const WingMinutesSection = ({
 
   const buildMinutesHtml = (mtg) => {
     const wing = wingsMap[mtg.wingId];
-    const wingName = wing?.name || wing?.shortName || 'Union Wing';
+    const wingName =
+      mtg.wingId === 'executive' || mtg.wingId === 'union_executive'
+        ? 'Union Executive Council'
+        : wing?.name || wing?.shortName || 'Union Executive';
     const attendeesList = parseAttendees(mtg.attendeesText || mtg.attendees);
     return `
       <div style="font-family:'Noto Sans Malayalam','Calibri','Inter',Arial,sans-serif; color:#0F172A; font-size:10.5pt;">
@@ -325,25 +333,43 @@ export const WingMinutesSection = ({
             className="min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>{tr('Record minutes', 'മിനിറ്റ്സ് ചേർക്കുക')}</span>
+            <span>
+              {isExecutiveMode
+                ? tr('Add Executive Minutes', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ചേർക്കുക')
+                : tr('Record minutes', 'മിനിറ്റ്സ് ചേർക്കുക')}
+            </span>
           </button>
         )}
       </div>
 
-      <SectionHeader title={tr('Meeting minutes', 'മീറ്റിംഗ് മിനിറ്റ്സ്')} count={meetingsList.length} />
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <SectionHeader
+          title={isExecutiveMode ? tr('Private Executive Meeting Minutes', 'സ്വകാര്യ എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ്') : tr('Meeting minutes', 'മീറ്റിംഗ് മിനിറ്റ്സ്')}
+          count={meetingsList.length}
+        />
+        {isExecutiveMode && (
+          <Tag variant="warning" icon={Lock}>
+            {tr('Executives & Admin Only', 'എക്സിക്യൂട്ടീവുകൾക്കും അഡ്മിനും മാത്രം')}
+          </Tag>
+        )}
+      </div>
 
       {meetingsList.length === 0 ? (
         <EmptyState
           icon={FileText}
-          title={tr('No meeting minutes recorded yet', 'മീറ്റിംഗ് മിനിറ്റ്സ് ഒന്നും ചേർത്തിട്ടില്ല')}
-          description={tr('Keep track of wing agendas, attendees and resolutions.', 'അജണ്ടയും തീരുമാനങ്ങളും ഇവിടെ രേഖപ്പെടുത്തുക.')}
-          actionLabel={canManageMinutes ? tr('Record minutes', 'മിനിറ്റ്സ് ചേർക്കുക') : ''}
+          title={isExecutiveMode ? tr('No executive meeting minutes recorded yet', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ഒന്നും ചേർത്തിട്ടില്ല') : tr('No meeting minutes recorded yet', 'മീറ്റിംഗ് മിനിറ്റ്സ് ഒന്നും ചേർത്തിട്ടില്ല')}
+          description={isExecutiveMode ? tr('Record private Executive Council agendas, decisions and action items.', 'എക്സിക്യൂട്ടീവ് മീറ്റിംഗ് അജണ്ടയും തീരുമാനങ്ങളും ഇവിടെ രേഖപ്പെടുത്തുക.') : tr('Keep track of wing agendas, attendees and resolutions.', 'അജണ്ടയും തീരുമാനങ്ങളും ഇവിടെ രേഖപ്പെടുത്തുക.')}
+          actionLabel={canManageMinutes ? (isExecutiveMode ? tr('Add Executive Minutes', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ചേർക്കുക') : tr('Record minutes', 'മിനിറ്റ്സ് ചേർക്കുക')) : ''}
           onAction={canManageMinutes ? openCreateForm : undefined}
         />
       ) : (
         <Card noPadding divided>
           {meetingsList.map((mtg, idx) => {
             const wing = wingsMap[mtg.wingId];
+            const scopeLabel =
+              mtg.wingId === 'executive' || mtg.wingId === 'union_executive'
+                ? 'Executive Council'
+                : wing?.shortName || wing?.name;
             const attendees = parseAttendees(mtg.attendeesText || mtg.attendees);
             return (
               <ListRow
@@ -353,7 +379,7 @@ export const WingMinutesSection = ({
                 subtitle={[
                   mtg.time,
                   mtg.venue,
-                  wing?.shortName || wing?.name,
+                  scopeLabel,
                   attendees.length > 0 ? `${attendees.length} attendees` : null
                 ]
                   .filter(Boolean)
@@ -512,19 +538,28 @@ export const WingMinutesSection = ({
           setFormOpen(false);
           setEditingId(null);
         }}
-        title={editingId ? tr('Edit meeting minutes', 'മിനിറ്റ്സ് തിരുത്തുക') : tr('Record meeting minutes', 'മിനിറ്റ്സ് രേഖപ്പെടുത്തുക')}
+        title={
+          editingId
+            ? tr('Edit executive meeting minutes', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് തിരുത്തുക')
+            : isExecutiveMode
+              ? tr('Add executive meeting minutes', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ചേർക്കുക')
+              : tr('Record meeting minutes', 'മിനിറ്റ്സ് രേഖപ്പെടുത്തുക')
+        }
       >
         <form onSubmit={handleSave} className="space-y-3 text-[13px]">
-          {wings.length > 0 && (
+          {(isExecutiveMode || wings.length > 0) && (
             <div>
               <label className="text-xs text-slate-500 block mb-1">
-                {tr('Union Wing', 'വിംഗ്')}
+                {isExecutiveMode ? tr('Committee / Scope', 'കമ്മിറ്റി') : tr('Union Wing', 'വിംഗ്')}
               </label>
               <select
                 value={form.wingId}
                 onChange={(e) => setForm({ ...form, wingId: e.target.value })}
                 className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-[13px]"
               >
+                {isExecutiveMode && (
+                  <option value="executive">Executive Council (Private)</option>
+                )}
                 {wings.map((w) => (
                   <option key={w.id} value={w.id}>
                     {w.name} {w.shortName ? `(${w.shortName})` : ''}

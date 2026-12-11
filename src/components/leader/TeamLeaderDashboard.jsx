@@ -639,11 +639,13 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
             sectionName: getSectionDisplayName(getEffectiveStudentSectionId(st, classesMap), sections)
           }));
 
+        const isEntryAbsent = Boolean(r.isAbsent || String(r.grade || '').toLowerCase() === 'absent');
         const maxMarks = Number(r.maxMarks || prog.maxMarks || 10);
-        const finalMark = Number(r.finalMark ?? r.score ?? 0);
-        const percentage = r.percentage != null ? Number(r.percentage) : maxMarks > 0 ? (finalMark / maxMarks) * 100 : 0;
-        const grade =
-          r.grade && r.grade !== '-'
+        const finalMark = isEntryAbsent ? 0 : Number(r.finalMark ?? r.score ?? 0);
+        const percentage = isEntryAbsent ? 0 : (r.percentage != null ? Number(r.percentage) : maxMarks > 0 ? (finalMark / maxMarks) * 100 : 0);
+        const grade = isEntryAbsent
+          ? 'Absent'
+          : r.grade && r.grade !== '-'
             ? r.grade
             : percentage >= 90
               ? 'A'
@@ -652,8 +654,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                 : percentage >= 50
                   ? 'C'
                   : 'D';
-        if (gradeCounts[grade] !== undefined) gradeCounts[grade] += 1;
-        const pointsEarned = Number(r.points ?? finalMark);
+        if (!isEntryAbsent && gradeCounts[grade] !== undefined) gradeCounts[grade] += 1;
+        const pointsEarned = isEntryAbsent ? 0 : Number(r.points ?? finalMark);
 
         publishedItems.push({
           id: `${prog.id}_${r.entryId || r.studentId || publishedItems.length}`,
@@ -668,18 +670,20 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
           maxMarks,
           percentage,
           grade,
+          isAbsent: isEntryAbsent,
           pointsEarned
         });
       });
     });
 
     const totalGroupPoints = publishedItems.reduce((sum, item) => sum + item.pointsEarned, 0);
+    const nonAbsentItems = publishedItems.filter((item) => !item.isAbsent);
     const avgMarksPct =
-      publishedItems.length > 0
-        ? publishedItems.reduce((sum, item) => sum + item.percentage, 0) / publishedItems.length
+      nonAbsentItems.length > 0
+        ? nonAbsentItems.reduce((sum, item) => sum + item.percentage, 0) / nonAbsentItems.length
         : 0;
     const overallTeamGrade =
-      publishedItems.length === 0
+      nonAbsentItems.length === 0
         ? '—'
         : avgMarksPct >= 90
           ? 'A'
@@ -698,10 +702,10 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
       const className = classesMap[m.classId]?.name || m.className || '—';
       const sectionName = getSectionDisplayName(getEffectiveStudentSectionId(m, classesMap), sections);
       const summitAtt = (attendance || []).filter(
-        (a) => a.studentId === m.id && (!nominationSummitId || !a.summitId || a.summitId === nominationSummitId)
+        (a) => a.studentId === m.id && (nominationSummitId ? a.summitId === nominationSummitId : Boolean(a.summitId))
       );
       const presentCount = summitAtt.filter((a) => isPresentLike(a.status)).length;
-      const totalSessions = summitAtt.length > 0 ? Math.max(3, summitAtt.length) : 0;
+      const totalSessions = summitAtt.length;
       const attPct =
         totalSessions > 0
           ? (presentCount / totalSessions) * 100

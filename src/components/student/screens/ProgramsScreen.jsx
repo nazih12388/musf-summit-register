@@ -13,6 +13,7 @@ import {
 import { triggerPrizeConfetti } from '@/utils/motion';
 import { useLanguage } from '../../../context/LanguageContext';
 import { FineArtsSummitScreen } from './FineArtsSummitScreen';
+import { StudentDriveUploadCard } from '../StudentDriveUploadCard';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -33,6 +34,7 @@ export const ProgramsScreen = ({
   studentStandings = [],
   myRegisteredWingPrograms = [],
   myProgramsList = [],
+  myAllSummitPrograms = [],
   mySummitHistory = [],
   studentAttendanceSummary = null,
   activeSegment,
@@ -374,13 +376,17 @@ export const ProgramsScreen = ({
                       ? ` • ${item.teamName || 'Team'}: ${item.teamMembers.join(', ')}`
                       : '';
                     return (
+                      <React.Fragment key={item.program?.id || idx}>
                       <ListRow
-                        key={item.program?.id || idx}
                         dateBlock={formatDateBadge(item.summitDate || item.program?.date)}
                         title={progTitle}
                         subtitle={`${detailsParts.join(' • ')}${memberInfo}`}
                         tags={[
-                          item.isPublished ? (
+                          item.isAbsent ? (
+                            <Tag key="st" variant="danger">
+                              Registered • Absent
+                            </Tag>
+                          ) : item.isPublished ? (
                             <Tag key="st" variant="success">
                               {item.grade && item.grade !== '-' ? `Grade ${item.grade}` : 'Evaluated'}
                             </Tag>
@@ -393,25 +399,29 @@ export const ProgramsScreen = ({
                               {item.completionStatus || item.timeStatus || 'Upcoming'}
                             </Tag>
                           ),
-                          item.isPublished && item.marksPercentage != null ? (
+                          !item.isAbsent && item.isPublished && item.marksPercentage != null ? (
                             <Tag key="pct" variant="grey">
                               {Number(item.marksPercentage).toFixed(0)}%
                             </Tag>
                           ) : null,
-                          item.isPublished && item.pointsEarned > 0 ? (
+                          !item.isAbsent && item.isPublished && item.pointsEarned > 0 ? (
                             <Tag key="pts" variant="amber">
                               {Number(item.pointsEarned).toFixed(1)} pts
                             </Tag>
                           ) : null
                         ].filter(Boolean)}
                         trailingText={
-                          item.isPublished && item.obtainedMark != null
-                            ? `${Number(item.obtainedMark).toFixed(1)}/${item.maxMarks}`
-                            : ''
+                          item.isAbsent
+                            ? '0.0/10'
+                            : item.isPublished && item.obtainedMark != null
+                              ? `${Number(item.obtainedMark).toFixed(1)}/${item.maxMarks}`
+                              : ''
                         }
                         showChevron={false}
                         index={idx}
                       />
+                      {(item.program?.enableDriveUpload || item.program?.allowDriveUpload || item.program?.requiresDriveUpload) && <StudentDriveUploadCard item={item} />}
+                      </React.Fragment>
                     );
                   })}
                 </Card>
@@ -429,6 +439,7 @@ export const ProgramsScreen = ({
             teamStandings={teamStandings}
             studentStandings={studentStandings}
             myProgramsList={myProgramsList}
+            myAllSummitPrograms={myAllSummitPrograms}
             mySummitHistory={mySummitHistory}
             studentAttendanceSummary={studentAttendanceSummary}
             onNavigate={onNavigate}

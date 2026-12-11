@@ -408,7 +408,7 @@ export const ProfileScreen = ({
                     </div>
                     <h3 style="color:#0E7C86; margin:10px 0 4px;">1. Bottom Navigation (5 Tabs)</h3>
                     <p style="margin:0 0 8px;"><strong>Home:</strong> Greeting, next program, posters, live summit attendance, upcoming events, and union leaders.<br/>
-                    <strong>Wings:</strong> Browse all Union Wings, request to join, and contact Union Leaders (Call / WhatsApp).<br/>
+                    <strong>Wings:</strong> Browse all Union Wings and contact Union Leaders (Call / WhatsApp).<br/>
                     <strong>Programs:</strong> Register for Wing programs, view My Programs, and track Fine Arts Summit & House Standings.<br/>
                     <strong>Prizes:</strong> View won prizes/points and download PDF or PNG certificates.<br/>
                     <strong>Me:</strong> Identity card, Student QR Pass, Fees & Receipts, Attendance Log, Summit History, Printable Report, Language/Theme, and Sign Out.</p>
@@ -443,7 +443,7 @@ export const ProfileScreen = ({
           <div className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/50 space-y-1">
             <p className="font-bold text-[#0F2A4A] dark:text-teal-200">1. Bottom Navigation Bar (5 Tabs)</p>
             <p><strong>Home:</strong> Overview, Next Up registration, Posters, Live Summit Attendance, and Union Leaders.</p>
-            <p><strong>Wings:</strong> Explore Union Wings, tap <em>Request to Join</em>, and view Leaders with Call/WhatsApp.</p>
+            <p><strong>Wings:</strong> Explore Union Wings and view Leaders with Call/WhatsApp.</p>
             <p><strong>Programs:</strong> Search & register for Wing events, manage <em>My Programs</em>, and view <em>Summit</em> House Standings.</p>
             <p><strong>Prizes:</strong> Track total points, 1st/2nd/3rd wins, and download PDF/PNG certificates.</p>
             <p><strong>Me:</strong> Academic ID, QR Pass, Fees & Receipts, Attendance Log, Summit History, Printable Report, and Settings.</p>

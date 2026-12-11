@@ -14,12 +14,14 @@ import { useLanguage } from '../../../context/LanguageContext';
 import { useApp } from '../../../context/AppContext';
 import { SummitHistoryScreen } from './SummitHistoryScreen';
 import { HouseStandingsGraphs } from '../../common/HouseStandingsGraphs';
+import { StudentDriveUploadCard } from '../StudentDriveUploadCard';
 
 export const FineArtsSummitScreen = ({
   summits = [],
   team,
   teamStandings = [],
   myProgramsList = [],
+  myAllSummitPrograms = [],
   mySummitHistory = [],
   studentAttendanceSummary = null,
   embedded = false,
@@ -44,6 +46,11 @@ export const FineArtsSummitScreen = ({
       summits[0] ||
       null,
     [summits]
+  );
+
+  const registeredSummitPrograms = useMemo(
+    () => (myAllSummitPrograms && myAllSummitPrograms.length > 0 ? myAllSummitPrograms : myProgramsList),
+    [myAllSummitPrograms, myProgramsList]
   );
 
   const body = (
@@ -77,7 +84,7 @@ export const FineArtsSummitScreen = ({
         onChange={setActiveTab}
         options={[
           { id: 'standing', label: tr('House standings', 'ഹൗസ് പോയിന്റുകൾ'), count: teamStandings.length },
-          { id: 'events', label: tr('My events', 'എന്റെ മത്സരങ്ങൾ'), count: myProgramsList.length },
+          { id: 'events', label: tr('My events', 'എന്റെ മത്സരങ്ങൾ'), count: registeredSummitPrograms.length },
           { id: 'history', label: tr('Summit History', 'സമ്മിറ്റ് ചരിത്രം'), count: mySummitHistory.length }
         ]}
       />
@@ -177,17 +184,17 @@ export const FineArtsSummitScreen = ({
 
           <SectionHeader
             title={tr('Registered summit programs', 'പങ്കെടുക്കുന്ന ഇനങ്ങൾ')}
-            count={myProgramsList.length}
+            count={registeredSummitPrograms.length}
           />
 
-          {myProgramsList.length === 0 ? (
+          {registeredSummitPrograms.length === 0 ? (
             <EmptyState
               icon={Award}
               title={tr('No summit registrations recorded', 'സമ്മിറ്റ് മത്സരങ്ങളിൽ രജിസ്റ്റർ ചെയ്തിട്ടില്ല')}
             />
           ) : (
             <Card noPadding divided>
-              {myProgramsList.map((item, idx) => {
+              {registeredSummitPrograms.map((item, idx) => {
                 const progTitle = item.programName || item.program?.name || item.program?.title || 'Summit Competition';
                 const detailsParts = [
                   item.summitName,
@@ -199,42 +206,50 @@ export const FineArtsSummitScreen = ({
                   ? ` • ${item.teamName || 'Team'}: ${item.teamMembers.join(', ')}`
                   : '';
                 return (
+                  <React.Fragment key={item.program?.id || idx}>
                   <ListRow
-                    key={item.program?.id || idx}
                     icon={BookOpen}
                     iconTone={item.isPublished ? 'amber' : 'teal'}
                     title={progTitle}
                     subtitle={`${detailsParts.join(' • ')}${memberInfo}`}
                     tags={[
-                      !item.isPublished && item.timeStatus === 'Live Now' ? (
+                      item.isAbsent ? (
+                        <Tag key="abs" variant="danger">
+                          Registered • Absent
+                        </Tag>
+                      ) : !item.isPublished && item.timeStatus === 'Live Now' ? (
                         <Tag key="live" variant="success" showDot>
                           Live Now
                         </Tag>
                       ) : null,
-                      item.grade && item.grade !== '-' ? (
+                      !item.isAbsent && item.grade && item.grade !== '-' ? (
                         <Tag key="g" variant="teal">
                           Grade {item.grade}
                         </Tag>
                       ) : null,
-                      item.isPublished && item.marksPercentage != null ? (
+                      !item.isAbsent && item.isPublished && item.marksPercentage != null ? (
                         <Tag key="pct" variant="grey">
                           {Number(item.marksPercentage).toFixed(0)}%
                         </Tag>
                       ) : null,
-                      item.isPublished && item.pointsEarned > 0 ? (
+                      !item.isAbsent && item.isPublished && item.pointsEarned > 0 ? (
                         <Tag key="pts" variant="amber">
                           {Number(item.pointsEarned).toFixed(1)} pts
                         </Tag>
                       ) : null
                     ].filter(Boolean)}
                     trailingText={
-                      item.isPublished && item.obtainedMark != null
-                        ? `${Number(item.obtainedMark).toFixed(1)}/${item.maxMarks}`
-                        : (item.completionStatus || item.timeStatus || 'Upcoming')
+                      item.isAbsent
+                        ? '0.0/10'
+                        : item.isPublished && item.obtainedMark != null
+                          ? `${Number(item.obtainedMark).toFixed(1)}/${item.maxMarks}`
+                          : (item.completionStatus || item.timeStatus || 'Upcoming')
                     }
                     showChevron={false}
                     index={idx}
                   />
+                  {(item.program?.enableDriveUpload || item.program?.allowDriveUpload || item.program?.requiresDriveUpload) && <StudentDriveUploadCard item={item} />}
+                  </React.Fragment>
                 );
               })}
             </Card>

@@ -335,10 +335,8 @@ export const WingHomeScreen = ({
           </div>
         )}
 
-        {/* Fine Arts Summit Direct Deep Link (Strictly Fine Arts wing or Admin) */}
-        {((selectedWingId !== 'all' && (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))) ||
-          (selectedWingId === 'all' && (currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings)))) &&
-          onOpenSummit && (
+        {/* Fine Arts Summit Direct Deep Link (Strictly Fine Arts wing or Admin — never Union Executives) */}
+        {canAccessSummit && onOpenSummit && (
             <Card noPadding>
               <ListRow
                 icon={Trophy}

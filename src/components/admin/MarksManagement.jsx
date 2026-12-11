@@ -343,12 +343,19 @@ export const MarksManagement = () => {
                     {entryMarks.length === 0 ? (
                       <span className="text-slate-400 text-[11px] italic">Pending Score Entry</span>
                     ) : (
-                      entryMarks.map(em => (
-                        <span key={em.id} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] dark:text-teal-300 font-mono text-[11px] font-bold">
-                          <span>{em.marks}/10</span>
+                      entryMarks.map(em => {
+                        const emAbsent = Boolean(em.isAbsent || String(em.status || '').toUpperCase() === 'ABSENT');
+                        return (
+                        <span key={em.id} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-mono text-[11px] font-bold ${
+                          emAbsent
+                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                            : 'bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] dark:text-teal-300'
+                        }`}>
+                          <span>{emAbsent ? 'ABSENT' : `${em.marks}/10`}</span>
                           <span className="text-[9px] opacity-70">({em.sourceRole || 'judge'})</span>
                         </span>
-                      ))
+                        );
+                      })
                     )}
                   </div>
 
@@ -440,19 +447,27 @@ export const MarksManagement = () => {
                           <span className="text-slate-400 italic">Pending Entry</span>
                         ) : (
                           <div className="flex flex-col items-center gap-1">
-                            {entryMarks.map(em => (
-                              <div key={em.id} className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[11px]">
-                                <span className="font-mono font-bold">{em.marks}/10</span>
+                            {entryMarks.map(em => {
+                              const emAbsent = Boolean(em.isAbsent || String(em.status || '').toUpperCase() === 'ABSENT');
+                              return (
+                              <div key={em.id} className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] ${
+                                emAbsent
+                                  ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                                  : 'bg-slate-100 dark:bg-slate-800'
+                              }`}>
+                                <span className="font-mono font-bold">{emAbsent ? 'ABSENT' : `${em.marks}/10`}</span>
                                 <span className="text-[10px] text-slate-400">({em.enteredByName || em.sourceRole})</span>
                                 <span className={`text-[9px] px-1 rounded uppercase font-bold ${
+                                  emAbsent ? 'bg-rose-200 text-rose-800' :
                                   em.status === 'approved' || em.status === 'scored' ? 'bg-emerald-100 text-emerald-800' :
                                   em.status === 'submitted' ? 'bg-amber-100 text-amber-800' :
                                   'bg-blue-100 text-blue-800'
                                 }`}>
-                                  {em.status}
+                                  {emAbsent ? 'ABSENT' : em.status}
                                 </span>
                               </div>
-                            ))}
+                              );
+                            })}
                           </div>
                         )}
                       </td>
@@ -469,7 +484,13 @@ export const MarksManagement = () => {
 
                       {/* Grade */}
                       <td className="py-2.5 px-4 text-center font-bold">
-                        {res?.grade || '-'}
+                        {res?.isAbsent || res?.grade === 'Absent' ? (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 text-[11px] font-bold">
+                            Absent
+                          </span>
+                        ) : (
+                          res?.grade || '-'
+                        )}
                       </td>
 
                       {/* Actions */}

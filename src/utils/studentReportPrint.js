@@ -72,17 +72,24 @@ export function buildStudentReportData({
         (r) => r.entryId === myEntry.id || r.studentId === student.id || (Array.isArray(r.memberIds) && r.memberIds.includes(student.id))
       );
       const isPublished = prog.status === 'published' || sm.status === 'published';
+      const isAbsent = Boolean(
+        myEntry.isAbsent ||
+        String(myEntry.status || '').toUpperCase() === 'ABSENT' ||
+        res?.isAbsent ||
+        String(res?.grade || '').toLowerCase() === 'absent'
+      );
       const maxMarks = Number(res?.maxMarks || prog.maxMarks || 10);
-      const finalMark = isPublished && res?.finalMark != null ? Number(res.finalMark) : null;
-      const pointsEarned = finalMark != null ? Number(res?.points ?? finalMark) : null;
+      const finalMark = isAbsent ? 0 : (isPublished && res?.finalMark != null ? Number(res.finalMark) : null);
+      const pointsEarned = isAbsent ? 0 : (finalMark != null ? Number(res?.points ?? finalMark) : null);
       enrolledProgs.push({
         programName: prog.name || prog.title || 'Summit Program',
         skill: fieldsMap[prog.fieldId]?.name || prog.category || 'General',
         format: prog.type === 'group' || prog.isGroup ? 'Group' : 'Individual',
         isPublished,
+        isAbsent,
         finalMark,
         maxMarks,
-        grade: isPublished && res?.grade && res.grade !== '-' ? res.grade : '—',
+        grade: isAbsent ? 'Absent' : (isPublished && res?.grade && res.grade !== '-' ? res.grade : '—'),
         pointsEarned
       });
     });
@@ -236,8 +243,9 @@ export function printSingleStudentReport(params) {
           ? '<span style="color:#64748b;">No summit competitions enrolled</span>'
           : sr.programs
               .map((p) => {
-                const scoreText =
-                  p.finalMark != null
+                const scoreText = p.isAbsent
+                  ? 'Registered (Absent) • 0.0/10 (0.0 pts)'
+                  : p.finalMark != null
                     ? `${p.finalMark.toFixed(1)}/${p.maxMarks} (Grade ${p.grade} • ${p.pointsEarned.toFixed(1)} pts)`
                     : 'Pending';
                 return `<div><strong>${esc(p.programName)}</strong> <span style="color:#64748b;font-size:8.5pt;">(${esc(p.skill)} • ${esc(p.format)})</span> &mdash; ${esc(scoreText)}</div>`;

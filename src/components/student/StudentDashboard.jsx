@@ -464,13 +464,14 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           attRec?.status ||
           myEntry.attendanceStatus ||
           myEntry.attendance ||
-          (myEntry.isAbsent || res?.isAbsent ? 'Absent' : null);
+          (myEntry.isAbsent || String(myEntry.status || '').toUpperCase() === 'ABSENT' || res?.isAbsent || String(res?.grade || '').toLowerCase() === 'absent' ? 'Absent' : null);
         const normalizedAtt = rawAtt ? String(rawAtt).trim().toLowerCase() : '';
+        const isAbsentEntry = normalizedAtt === 'absent' || Boolean(myEntry.isAbsent || String(myEntry.status || '').toUpperCase() === 'ABSENT' || res?.isAbsent);
 
         const timeStatus = getProgramTimeStatus(prog, sm);
         let completionStatus = null;
-        if (normalizedAtt === 'absent') {
-          completionStatus = 'Absent';
+        if (isAbsentEntry) {
+          completionStatus = 'Registered • Absent';
         } else if (
           normalizedAtt === 'present' ||
           normalizedAtt === 'attended' ||
@@ -484,7 +485,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         }
 
         const isCompletedOrPast = Boolean(
-          isPublished || timeStatus === 'Completed' || normalizedAtt === 'absent'
+          isPublished || timeStatus === 'Completed' || isAbsentEntry
         );
         const progTeam = teamsMap[myEntry.teamId || student?.teamId] || team;
         const divisionLabel = prog.sectionId
@@ -512,10 +513,12 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           format: prog.isGroup || prog.type === 'group' ? 'Group' : 'Individual',
           fieldName: fld?.name || prog.category || 'General',
           isPublished,
-          obtainedMark: isPublished && res?.finalMark != null ? Number(res.finalMark) : null,
+          isAbsent: isAbsentEntry,
+          obtainedMark: isAbsentEntry ? 0 : (isPublished && res?.finalMark != null ? Number(res.finalMark) : null),
           maxMarks: Number(prog.maxMarks || res?.maxMarks || 10),
-          marksPercentage:
-            isPublished && res?.finalMark != null
+          marksPercentage: isAbsentEntry
+            ? 0
+            : isPublished && res?.finalMark != null
               ? Number(
                   res.percentage != null
                     ? res.percentage
@@ -524,9 +527,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
                       : 0
                 )
               : null,
-          pointsEarned: isPublished && res ? Number(res.points ?? res.finalMark ?? 0) : 0,
-          grade: isPublished ? (res?.grade || '-') : '-',
-          position: isPublished ? (res?.position || '-') : '-',
+          pointsEarned: isAbsentEntry ? 0 : (isPublished && res ? Number(res.points ?? res.finalMark ?? 0) : 0),
+          grade: isAbsentEntry ? 'Absent' : (isPublished ? (res?.grade || '-') : '-'),
+          position: isPublished && !isAbsentEntry ? (res?.position || '-') : '-',
           completionStatus,
           timeStatus,
           isCompletedOrPast
@@ -572,8 +575,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       summits[0] ||
       null;
     const activeSummitAtt = activeSummit
-      ? studentAtt.filter((a) => !a.summitId || a.summitId === activeSummit.id)
-      : studentAtt;
+      ? studentAtt.filter((a) => a.summitId === activeSummit.id)
+      : [];
 
     const sessionKeys = ['START', 'MID', 'END'];
     const sessionStatusMap = {};
@@ -680,8 +683,6 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             unionOfficials={unionOfficials}
             students={students}
             student={student}
-            wingJoinRequests={wingJoinRequests}
-            onRequestJoinWing={(wingId, note) => requestJoinWing?.(wingId, student, note)}
             activeSegment={wingSegment}
             onSegmentChange={setWingSegment}
             initialWingId={initialWingId}
@@ -702,6 +703,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             studentStandings={studentStandings}
             myRegisteredWingPrograms={myRegisteredWingPrograms}
             myProgramsList={myProgramsList}
+            myAllSummitPrograms={myAllSummitPrograms}
             mySummitHistory={mySummitHistory}
             studentAttendanceSummary={studentAttendanceSummary}
             activeSegment={programSegment}

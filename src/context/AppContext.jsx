@@ -990,15 +990,31 @@ export const AppProvider = ({ children }) => {
 
           const entryMarks = marks.filter(m =>
             m.programId === program.id &&
-            (m.entryId === entry.id || (entry.studentId && m.studentId === entry.studentId)) &&
+            (m.entryId === entry.id ||
+              (entry.studentId && m.studentId === entry.studentId) ||
+              ((program.isGroup || program.type === 'group') && resolvedTeamId && m.teamId === resolvedTeamId)) &&
             m.status !== 'rejected' &&
             m.status !== 'draft'
+          );
+
+          const isEntryAbsent = Boolean(
+            entry.isAbsent ||
+            String(entry.status || '').toUpperCase() === 'ABSENT' ||
+            entryMarks.some(m => m.isAbsent || String(m.status || '').toUpperCase() === 'ABSENT')
           );
 
           let finalMark = null;
           let judgeBreakdown = [];
 
-          if (entryMarks.length > 0) {
+          if (isEntryAbsent) {
+            finalMark = 0;
+            judgeBreakdown = entryMarks.map(m => ({
+              judgeId: m.enteredBy,
+              judgeName: m.enteredByName || 'Judge',
+              mark: 0,
+              isAbsent: true
+            }));
+          } else if (entryMarks.length > 0) {
             if (program.allowLeaderMarkEntry) {
               const leaderMark = entryMarks.find(m => m.sourceRole === 'leader');
               if (leaderMark) {
@@ -1025,8 +1041,8 @@ export const AppProvider = ({ children }) => {
           }
 
           const maxMarks = program.maxMarks || 10;
-          const percentage = finalMark != null ? (finalMark / maxMarks) * 100 : 0;
-          const grade = finalMark != null ? calculateGrade(finalMark) : '-';
+          const percentage = isEntryAbsent ? 0 : (finalMark != null ? (finalMark / maxMarks) * 100 : 0);
+          const grade = isEntryAbsent ? 'Absent' : (finalMark != null ? calculateGrade(finalMark) : '-');
 
           return {
             entryId: entry.id,
@@ -1041,6 +1057,8 @@ export const AppProvider = ({ children }) => {
             maxMarks,
             percentage,
             grade,
+            isAbsent: isEntryAbsent,
+            points: isEntryAbsent ? 0 : undefined,
             judgeBreakdown,
             hasMarks: finalMark != null
           };
@@ -1268,7 +1286,14 @@ export const AppProvider = ({ children }) => {
         Object.entries(programResultsMap).forEach(([progId, results]) => {
           const prog = programs.find(p => p.id === progId);
           const progSummit = summits.find(s => s.id === prog?.summitId);
-          const isProgPublished = prog && (prog.status === 'published' || progSummit?.status === 'published');
+          const isProgPublished = prog && (
+            prog.status === 'published' ||
+            prog.resultsPublished === true ||
+            prog.isPublished === true ||
+            progSummit?.status === 'published' ||
+            progSummit?.resultsPublished === true ||
+            progSummit?.isPublished === true
+          );
           if (isProgPublished) {
             results.forEach(res => {
               if (res.teamId === team.id && res.finalMark != null) {
@@ -2076,6 +2101,38 @@ export const AppProvider = ({ children }) => {
 
       addAuditLog(actor, 'REMOVE_ENTRY', `[${displayActor}] Removed nomination entry for ${st?.name || 'group'} in ${prog?.name}`);
       return { success: true };
+    };
+
+    const updateEntrySubmission = async (entryId, submissionData, actor = 'student') => {
+      if (!entryId) return false;
+      const nowIso = new Date().toISOString();
+      const existingEntry = entries.find(e => e.id === entryId) || {};
+      const scopedSubmission = submissionData
+        ? {
+            ...submissionData,
+            entryId,
+            programId: submissionData.programId || existingEntry.programId || '',
+            studentId: submissionData.studentId || existingEntry.studentId || '',
+            teamId: submissionData.teamId || existingEntry.teamId || '',
+            summitId: submissionData.summitId || existingEntry.summitId || ''
+          }
+        : null;
+
+      setEntries(prev => prev.map(e => (
+        e.id === entryId
+          ? { ...e, driveSubmission: scopedSubmission, updatedAt: nowIso }
+          : e
+      )));
+
+      const targetDoc = {
+        ...existingEntry,
+        id: entryId,
+        driveSubmission: scopedSubmission,
+        updatedAt: nowIso
+      };
+      const ok = await saveDoc(COLLECTIONS.ENTRIES, entryId, targetDoc);
+      addAuditLog(actor, 'UPLOAD_DRIVE_SUBMISSION', `Updated Drive submission for entry ${entryId}`);
+      return ok;
     };
 
     // STUDENTS CRUD
@@ -3101,8 +3158,19 @@ export const AppProvider = ({ children }) => {
     };
 
     // MARKS
-    const submitJudgeMark = async (programId, entryId, studentId, judgeId, judgeName, markVal, actor) => {
-      const num = Math.min(10, Math.max(0, parseFloat(markVal) || 0));
+    const submitJudgeMark = async (programId, entryId, studentId, judgeId, judgeName, markVal, actor, extra = {}) => {
+      const isAbsent = Boolean(extra?.isAbsent);
+      const hasRaw100 = !isAbsent && extra && extra.rawMark100 != null && !Number.isNaN(Number(extra.rawMark100));
+      const raw100 = isAbsent
+        ? 0
+        : hasRaw100
+          ? Math.min(100, Math.max(0, Number(Number(extra.rawMark100).toFixed(2))))
+          : Math.min(100, Math.max(0, Number(((parseFloat(markVal) || 0) * 10).toFixed(2))));
+      const num = isAbsent
+        ? 0
+        : hasRaw100
+          ? Number((raw100 / 10).toFixed(2))
+          : Math.min(10, Math.max(0, Number((parseFloat(markVal) || 0).toFixed(2))));
       const nowIso = new Date().toISOString();
       const deterministicId = `m_${programId}_${entryId}_${judgeId}`;
 
@@ -3115,9 +3183,11 @@ export const AppProvider = ({ children }) => {
         enteredByName: judgeName,
         judgeId,
         sourceRole: 'judge',
+        rawMark100: raw100,
         marks: num,
         score: num,
-        status: 'scored',
+        isAbsent,
+        status: isAbsent ? 'ABSENT' : 'scored',
         judgedAt: nowIso,
         timestamp: nowIso
       };
@@ -3144,9 +3214,11 @@ export const AppProvider = ({ children }) => {
       if (targetEntry) {
         const entryUpdates = {
           score: num,
+          rawMark100: raw100,
+          isAbsent,
           judgeId,
           judgedAt: nowIso,
-          status: 'scored'
+          status: isAbsent ? 'ABSENT' : 'scored'
         };
         const prog = (programs || []).find(p => p.id === programId);
         const isGroupProg = prog?.type === 'group' || prog?.isGroup;
@@ -4328,19 +4400,25 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
-    // PRIVATE EXECUTIVE MEETING MINUTES (dedicated `executive_minutes` collection)
+    // PRIVATE EXECUTIVE MEETING MINUTES (dedicated `executive_minutes` collection with safe fallback)
     const addExecutiveMinute = async (minuteData, actor = 'Official') => {
       const newMinute = {
         ...minuteData,
         id: minuteData.id || ('em_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6)),
         type: 'meeting',
         isConfidential: true,
+        isPrivateExecutiveMinute: true,
         createdBy: actor,
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       };
       setExecutiveMinutes(prev => [newMinute, ...prev]);
-      await saveDoc(COLLECTIONS.EXECUTIVE_MINUTES, newMinute.id, newMinute);
+      const ok = await saveDoc(COLLECTIONS.EXECUTIVE_MINUTES, newMinute.id, newMinute);
+      if (!ok) {
+        // Fallback to wingPrograms (strictly hidden from Students/Leaders/Judges) if executive_minutes rule is not yet deployed
+        setWingPrograms(prev => [newMinute, ...prev]);
+        await saveDoc(COLLECTIONS.WING_PROGRAMS, newMinute.id, newMinute);
+      }
       addAuditLog(actor, 'ADD_EXECUTIVE_MINUTE', `Recorded private meeting minutes: ${newMinute.title}`);
       return newMinute;
     };
@@ -4354,17 +4432,22 @@ export const AppProvider = ({ children }) => {
         }
         return m;
       }));
-      if (updatedDoc) {
-        await saveDoc(COLLECTIONS.EXECUTIVE_MINUTES, id, updatedDoc);
-      } else {
-        await saveDoc(COLLECTIONS.EXECUTIVE_MINUTES, id, { ...updates, id, updatedAt: new Date().toISOString() });
+      const payload = updatedDoc || { ...updates, id, updatedAt: new Date().toISOString() };
+      const ok = await saveDoc(COLLECTIONS.EXECUTIVE_MINUTES, id, payload);
+      if (!ok) {
+        setWingPrograms(prev => prev.map(p => (p.id === id ? { ...p, ...payload } : p)));
+        await saveDoc(COLLECTIONS.WING_PROGRAMS, id, payload);
       }
       addAuditLog(actor, 'UPDATE_EXECUTIVE_MINUTE', `Updated private meeting minutes ${id}`);
     };
 
     const deleteExecutiveMinute = async (id, actor = 'Official') => {
       setExecutiveMinutes(prev => prev.filter(m => m.id !== id));
-      await removeDoc(COLLECTIONS.EXECUTIVE_MINUTES, id);
+      setWingPrograms(prev => prev.filter(p => p.id !== id));
+      const ok = await removeDoc(COLLECTIONS.EXECUTIVE_MINUTES, id);
+      if (!ok) {
+        await removeDoc(COLLECTIONS.WING_PROGRAMS, id);
+      }
       addAuditLog(actor, 'DELETE_EXECUTIVE_MINUTE', `Deleted private meeting minutes ${id}`);
     };
 
@@ -5318,6 +5401,7 @@ export const AppProvider = ({ children }) => {
         toggleAttendanceSessionLock,
         deleteAttendanceRecord,
         deleteAttendanceSession,
+        updateEntrySubmission,
         addNotice,
         updateNotice,
         deleteNotice,

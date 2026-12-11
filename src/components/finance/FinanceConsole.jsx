@@ -8,7 +8,8 @@ import {
   Users,
   Check,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Printer
 } from 'lucide-react';
 import {
   Hero,
@@ -27,7 +28,8 @@ import { useAuth } from '../../context/AuthContext';
 import {
   getEffectivePermissions,
   getUserWingIds,
-  isTreasurerUser
+  isTreasurerUser,
+  isChairmanOrSecretary
 } from '../../config/permissions';
 import { UnionFundAccountBook } from '../fund/UnionFundAccountBook';
 import {
@@ -36,6 +38,13 @@ import {
   exportRowsToExcel,
   exportTableToPdf
 } from '../../services/paymentsService';
+import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
+import { printHtmlDocument } from '../../utils/printHelper';
+
+const getClassSortOrder = (className) => {
+  const m = String(className || '').match(/(\d+)/);
+  return m ? Number(m[1]) : 999;
+};
 
 export const FinanceConsole = ({
   embedded = false,
@@ -45,10 +54,12 @@ export const FinanceConsole = ({
   const { currentUser } = useAuth();
   const {
     payments = [],
+    subscriptions = [],
     dues = [],
     fees = [],
     students = [],
     classes = [],
+    sections = [],
     classesMap = {},
     wings = [],
     wingPrograms = [],
@@ -73,35 +84,142 @@ export const FinanceConsole = ({
     [currentUser, wings, unionOfficials]
   );
 
-  const canRecordAll = currentUser?.role === 'admin' || perms.recordPayments === true || perms.recordPayments === 'all';
-  const canRecordWing = perms.recordPayments === 'own_wing' && myWingIds.length > 0;
-  const canRecord = canRecordAll || canRecordWing;
-  const canManage = currentUser?.role === 'admin' || Boolean(perms.managePayments);
+  const isTreasurer =
+    currentUser?.role === 'treasurer' ||
+    currentUser?.positionId === 'treasurer' ||
+    currentUser?.unionOfficial?.positionId === 'treasurer' ||
+    String(currentUser?.designation || currentUser?.unionOfficial?.designation || '').toLowerCase().includes('treasur') ||
+    isTreasurerUser(currentUser, unionOfficials);
+  const canRecordAll = currentUser?.role === 'admin' || isTreasurer;
+  const canRecordWing = false;
+  const canRecord = canRecordAll;
+  const canManage = currentUser?.role === 'admin' || isTreasurer;
 
   const wingsMap = useMemo(() => Object.fromEntries((wings || []).map((w) => [w.id, w])), [wings]);
   const [todayStr] = useState(() => new Date().toISOString().split('T')[0]);
   const monthPrefix = todayStr.slice(0, 7);
 
+  const cleanSubscriptions = useMemo(() => {
+    return (subscriptions || []).filter((s) => {
+      if (!s || s.isDemo || s.id?.startsWith('demo')) return false;
+      if (['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(s.id)) return false;
+      return true;
+    });
+  }, [subscriptions]);
+
+  const subscriptionTarget = Number(settings?.studentSubscriptionTarget || settings?.annualSubscriptionAmount) || 1000;
+
+  const canViewAllFinance =
+    currentUser?.role === 'admin' ||
+    isTreasurer;
+
   // Scope visible payments & dues for wing convenors vs full view
   const scopedPayments = useMemo(() => {
-    if (currentUser?.role === 'admin' || perms.viewPayments === true || perms.viewPayments === 'all') {
-      return payments;
+    const subAsPayments = canViewAllFinance
+      ? cleanSubscriptions.map((s) => ({
+          id: s.id,
+          receiptNo: s.receiptNo || 'SUB',
+          studentId: s.studentId,
+          studentName: s.studentName || (students || []).find((st) => st.id === s.studentId)?.name || 'Student',
+          cicNo: s.studentCic || s.cicNo || '',
+          className: s.className || classesMap[(students || []).find((st) => st.id === s.studentId)?.classId]?.name || '',
+          amount: Number(s.amount || 0),
+          purpose: s.remarks || 'Annual Union Subscription',
+          date: s.date || s.createdAt?.slice(0, 10) || '',
+          status: s.status || 'paid',
+          mode: s.paymentMode || s.mode || 'Cash',
+          wingId: ''
+        }))
+      : [];
+    const merged = [...(payments || [])];
+    const seenIds = new Set(merged.map((p) => p.id));
+    subAsPayments.forEach((sp) => {
+      if (!seenIds.has(sp.id)) merged.push(sp);
+    });
+
+    if (canViewAllFinance) {
+      return merged;
     }
     if (perms.viewPayments === 'own_wing') {
-      return (payments || []).filter((p) => p.wingId && myWingIds.includes(p.wingId));
+      return merged.filter((p) => p.wingId && myWingIds.includes(p.wingId));
     }
     return [];
-  }, [payments, currentUser?.role, perms.viewPayments, myWingIds]);
+  }, [payments, cleanSubscriptions, students, classesMap, canViewAllFinance, perms.viewPayments, myWingIds]);
+
+  // Build real-time Student Subscription Dues for every enrolled student from Firestore
+  const studentSubscriptionDues = useMemo(() => {
+    if (!canViewAllFinance) return [];
+
+    return (students || []).map((st) => {
+      const subPaid = cleanSubscriptions
+        .filter((s) => s.status !== 'void' && (s.studentId === st.id || (st.cicNo && String(s.studentCic || s.cicNo) === String(st.cicNo))))
+        .reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
+      const payPaid = (payments || [])
+        .filter((p) => p.status !== 'void' && !p.dueId && (p.studentId === st.id || (st.cicNo && String(p.cicNo) === String(st.cicNo))) && /subscription|annual/i.test(p.purpose || ''))
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+
+      const paidAmount = Math.min(subscriptionTarget, subPaid + payPaid);
+      const pendingAmount = Math.max(0, subscriptionTarget - (subPaid + payPaid));
+      const classObj = classesMap[st.classId];
+      const className = classObj?.name || st.className || 'Unassigned';
+      const secId = getEffectiveStudentSectionId(st, classesMap);
+      const sectionName = getSectionDisplayName(secId, sections);
+
+      return {
+        id: `sub_due_${st.id}`,
+        feeId: 'annual_subscription',
+        feeName: `Annual Union Subscription (₹${subscriptionTarget.toLocaleString('en-IN')})`,
+        studentId: st.id,
+        studentName: st.name || 'Student',
+        cicNo: st.cicNo || '',
+        classId: st.classId || '',
+        className,
+        classOrder: getClassSortOrder(className),
+        sectionName,
+        targetAmount: subscriptionTarget,
+        paidAmount,
+        amount: pendingAmount > 0 ? pendingAmount : subscriptionTarget,
+        pendingAmount,
+        status: pendingAmount > 0 ? 'pending' : 'paid',
+        isSubscriptionDue: true,
+        wingId: ''
+      };
+    });
+  }, [students, cleanSubscriptions, payments, subscriptionTarget, classesMap, sections, canViewAllFinance]);
 
   const scopedDues = useMemo(() => {
-    if (currentUser?.role === 'admin' || perms.viewPayments === true || perms.viewPayments === 'all') {
-      return dues;
-    }
-    if (perms.viewPayments === 'own_wing') {
-      return (dues || []).filter((d) => d.wingId && myWingIds.includes(d.wingId));
-    }
-    return [];
-  }, [dues, currentUser?.role, perms.viewPayments, myWingIds]);
+    const manualDues = canViewAllFinance
+      ? (dues || [])
+      : perms.viewPayments === 'own_wing'
+        ? (dues || []).filter((d) => d.wingId && myWingIds.includes(d.wingId))
+        : [];
+
+    const enrichedManual = manualDues.map((d) => {
+      const st = (students || []).find((s) => s.id === d.studentId);
+      const className = classesMap[d.classId || st?.classId]?.name || d.className || st?.className || 'Unassigned';
+      const secId = st ? getEffectiveStudentSectionId(st, classesMap) : '';
+      const sectionName = secId ? getSectionDisplayName(secId, sections) : '';
+      return {
+        ...d,
+        classId: d.classId || st?.classId || '',
+        className,
+        classOrder: getClassSortOrder(className),
+        sectionName,
+        cicNo: d.cicNo || st?.cicNo || '',
+        pendingAmount: d.status === 'pending' ? Number(d.amount || 0) : 0,
+        paidAmount: d.status === 'paid' ? Number(d.amount || 0) : 0
+      };
+    });
+
+    const combined = canViewAllFinance ? [...studentSubscriptionDues, ...enrichedManual] : enrichedManual;
+    return combined.sort((a, b) => {
+      if ((a.classOrder ?? 999) !== (b.classOrder ?? 999)) return (a.classOrder ?? 999) - (b.classOrder ?? 999);
+      const cicA = String(a.cicNo || '');
+      const cicB = String(b.cicNo || '');
+      if (cicA !== cicB) return cicA.localeCompare(cicB, undefined, { numeric: true });
+      return String(a.studentName || '').localeCompare(String(b.studentName || ''));
+    });
+  }, [dues, studentSubscriptionDues, students, classesMap, sections, canViewAllFinance, perms.viewPayments, myWingIds]);
 
   const paidList = useMemo(() => scopedPayments.filter((p) => p.status !== 'void'), [scopedPayments]);
   const collectedToday = useMemo(
@@ -172,6 +290,7 @@ export const FinanceConsole = ({
   // Dues filter
   const [dueStatusFilter, setDueStatusFilter] = useState('pending');
   const [dueFeeFilter, setDueFeeFilter] = useState('all');
+  const [dueClassFilter, setDueClassFilter] = useState('all');
 
   const actorName = currentUser?.name || currentUser?.username || 'Treasurer';
 
@@ -209,10 +328,10 @@ export const FinanceConsole = ({
       classId: due.classId
     };
     setSelectedStudent(st);
-    setSelectedDueId(due.id);
-    setSelectedFeeId(due.feeId || '');
-    setRecPurpose(due.feeName || 'Union fee');
-    setRecAmount(String(due.amount || ''));
+    setSelectedDueId(due.isSubscriptionDue ? '' : due.id);
+    setSelectedFeeId(due.isSubscriptionDue ? '' : (due.feeId || ''));
+    setRecPurpose(due.isSubscriptionDue ? 'Annual Union Subscription' : (due.feeName || 'Union fee'));
+    setRecAmount(String(due.pendingAmount ?? due.amount ?? ''));
     setRecWingId(due.wingId || (canRecordWing && !canRecordAll ? myWingIds[0] || '' : ''));
     setRecMode('cash');
     setRecRef('');
@@ -384,20 +503,196 @@ export const FinanceConsole = ({
     );
   }, [paidList, reportView, todayStr, wingsMap]);
 
+  const orderedClassOptions = useMemo(() => {
+    const map = new Map();
+    (classes || []).forEach((c) => {
+      if (c?.id) {
+        map.set(c.id, {
+          id: c.id,
+          name: c.name || c.id,
+          order: getClassSortOrder(c.name || c.id)
+        });
+      }
+    });
+    studentSubscriptionDues.forEach((d) => {
+      const key = d.classId || d.className;
+      if (key && !map.has(key)) {
+        map.set(key, { id: key, name: d.className || key, order: d.classOrder ?? 999 });
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.order - b.order || a.name.localeCompare(b.name));
+  }, [classes, studentSubscriptionDues]);
+
+  const classWiseSummary = useMemo(() => {
+    const map = new Map();
+    studentSubscriptionDues.forEach((d) => {
+      const key = d.classId || d.className || 'Unassigned';
+      if (!map.has(key)) {
+        map.set(key, {
+          classId: key,
+          className: d.className || 'Unassigned',
+          sectionName: d.sectionName || '—',
+          classOrder: d.classOrder ?? 999,
+          totalStudents: 0,
+          paidCount: 0,
+          collectedAmount: 0,
+          pendingCount: 0,
+          pendingAmount: 0
+        });
+      }
+      const row = map.get(key);
+      row.totalStudents += 1;
+      row.collectedAmount += Number(d.paidAmount || 0);
+      row.pendingAmount += Number(d.pendingAmount || 0);
+      if (d.status === 'paid') {
+        row.paidCount += 1;
+      } else {
+        row.pendingCount += 1;
+      }
+    });
+    const rows = Array.from(map.values()).sort(
+      (a, b) => a.classOrder - b.classOrder || a.className.localeCompare(b.className)
+    );
+    const grandTotal = rows.reduce(
+      (acc, r) => ({
+        totalStudents: acc.totalStudents + r.totalStudents,
+        paidCount: acc.paidCount + r.paidCount,
+        collectedAmount: acc.collectedAmount + r.collectedAmount,
+        pendingCount: acc.pendingCount + r.pendingCount,
+        pendingAmount: acc.pendingAmount + r.pendingAmount
+      }),
+      { totalStudents: 0, paidCount: 0, collectedAmount: 0, pendingCount: 0, pendingAmount: 0 }
+    );
+    return { rows, grandTotal };
+  }, [studentSubscriptionDues]);
+
   const filteredDues = useMemo(() => {
+    const selectedClassObj = orderedClassOptions.find((c) => c.id === dueClassFilter);
+    const selectedClassNameLower = selectedClassObj ? selectedClassObj.name.toLowerCase().trim() : '';
     return scopedDues.filter((d) => {
       if (dueStatusFilter !== 'all' && d.status !== dueStatusFilter) return false;
       if (dueFeeFilter !== 'all' && d.feeId !== dueFeeFilter) return false;
+      if (dueClassFilter !== 'all') {
+        const dNameLower = String(d.className || '').toLowerCase().trim();
+        const matchesId = d.classId === dueClassFilter || d.className === dueClassFilter;
+        const matchesName = selectedClassNameLower && dNameLower === selectedClassNameLower;
+        if (!matchesId && !matchesName) return false;
+      }
       return true;
     });
-  }, [scopedDues, dueStatusFilter, dueFeeFilter]);
+  }, [scopedDues, dueStatusFilter, dueFeeFilter, dueClassFilter, orderedClassOptions]);
+
+  const handlePrintDuesReport = () => {
+    const esc = (v) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+    const selectedClassLabel =
+      dueClassFilter === 'all'
+        ? 'All Classes'
+        : orderedClassOptions.find((c) => c.id === dueClassFilter)?.name || dueClassFilter;
+
+    const summaryRowsHtml = classWiseSummary.rows
+      .map(
+        (r) => `
+      <tr>
+        <td><strong>${esc(r.className)}</strong></td>
+        <td>${esc(r.sectionName)}</td>
+        <td style="text-align:center;">${r.totalStudents}</td>
+        <td style="text-align:center;">${r.paidCount}</td>
+        <td style="text-align:right; color:#15803d; font-weight:bold;">&#8377;${r.collectedAmount.toLocaleString('en-IN')}</td>
+        <td style="text-align:center;">${r.pendingCount}</td>
+        <td style="text-align:right; color:#b45309; font-weight:bold;">&#8377;${r.pendingAmount.toLocaleString('en-IN')}</td>
+      </tr>`
+      )
+      .join('');
+
+    const duesRowsHtml = filteredDues
+      .map(
+        (d, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td><strong>${esc(toTitleCase(d.studentName))}</strong></td>
+        <td style="font-family:monospace;">${esc(d.cicNo || '—')}</td>
+        <td>${esc(d.className || '—')}${d.sectionName ? ` &bull; ${esc(d.sectionName)}` : ''}</td>
+        <td>${esc(d.feeName || 'Annual Union Subscription')}</td>
+        <td style="text-align:right;">&#8377;${Number(d.paidAmount || 0).toLocaleString('en-IN')}</td>
+        <td style="text-align:right; font-weight:bold; color:${d.status === 'pending' ? '#b45309' : '#15803d'};">&#8377;${Number(d.pendingAmount ?? d.amount ?? 0).toLocaleString('en-IN')}</td>
+        <td style="text-align:center; font-weight:bold; color:${d.status === 'pending' ? '#b45309' : '#15803d'};">${esc(String(d.status || '').toUpperCase())}</td>
+      </tr>`
+      )
+      .join('');
+
+    const contentHtml = `
+      <div style="font-family: system-ui, -apple-system, sans-serif; color:#0f172a; font-size:9.5pt;">
+        <div style="border-bottom:2px solid #0E7C86; padding-bottom:8px; margin-bottom:14px; display:flex; justify-content:space-between; align-items:flex-end;">
+          <div>
+            <h1 style="margin:0; font-size:14pt; color:#0F2A4A;">MUSF Union &bull; Treasurer Subscription &amp; Dues Report</h1>
+            <p style="margin:2px 0 0; font-size:9pt; color:#475569;">Filter: ${esc(selectedClassLabel)} &bull; Status: ${esc(dueStatusFilter.toUpperCase())}</p>
+          </div>
+          <div style="font-size:8.5pt; color:#475569;">Date: ${esc(todayStr)}</div>
+        </div>
+
+        <h2 style="font-size:10.5pt; color:#0E7C86; margin:0 0 6px;">Class-Wise Subscription Summary</h2>
+        <table style="width:100%; border-collapse:collapse; margin-bottom:16px; font-size:8.8pt;">
+          <thead>
+            <tr style="background:#0E7C86; color:#fff;">
+              <th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">Class</th>
+              <th style="border:1px solid #cbd5e1; padding:6px; text-align:left;">Section</th>
+              <th style="border:1px solid #cbd5e1; padding:6px; text-align:center;">Students</th>
+              <th style="border:1px solid #cbd5e1; padding:6px; text-align:center;">Paid</th>
+              <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Collected (&#8377;)</th>
+              <th style="border:1px solid #cbd5e1; padding:6px; text-align:center;">Pending</th>
+              <th style="border:1px solid #cbd5e1; padding:6px; text-align:right;">Pending (&#8377;)</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${summaryRowsHtml}
+          </tbody>
+          <tfoot>
+            <tr style="background:#f1f5f9; font-weight:bold;">
+              <td colspan="2" style="border:1px solid #cbd5e1; padding:6px;">Grand Total</td>
+              <td style="border:1px solid #cbd5e1; padding:6px; text-align:center;">${classWiseSummary.grandTotal.totalStudents}</td>
+              <td style="border:1px solid #cbd5e1; padding:6px; text-align:center;">${classWiseSummary.grandTotal.paidCount}</td>
+              <td style="border:1px solid #cbd5e1; padding:6px; text-align:right; color:#15803d;">&#8377;${classWiseSummary.grandTotal.collectedAmount.toLocaleString('en-IN')}</td>
+              <td style="border:1px solid #cbd5e1; padding:6px; text-align:center;">${classWiseSummary.grandTotal.pendingCount}</td>
+              <td style="border:1px solid #cbd5e1; padding:6px; text-align:right; color:#b45309;">&#8377;${classWiseSummary.grandTotal.pendingAmount.toLocaleString('en-IN')}</td>
+            </tr>
+          </tfoot>
+        </table>
+
+        <h2 style="font-size:10.5pt; color:#0E7C86; margin:0 0 6px;">Student Dues List (${filteredDues.length})</h2>
+        <table style="width:100%; border-collapse:collapse; font-size:8.5pt;">
+          <thead>
+            <tr style="background:#0F2A4A; color:#fff;">
+              <th style="border:1px solid #cbd5e1; padding:5px; text-align:center;">#</th>
+              <th style="border:1px solid #cbd5e1; padding:5px; text-align:left;">Student Name</th>
+              <th style="border:1px solid #cbd5e1; padding:5px; text-align:left;">CIC</th>
+              <th style="border:1px solid #cbd5e1; padding:5px; text-align:left;">Class &amp; Section</th>
+              <th style="border:1px solid #cbd5e1; padding:5px; text-align:left;">Fee / Subscription</th>
+              <th style="border:1px solid #cbd5e1; padding:5px; text-align:right;">Paid</th>
+              <th style="border:1px solid #cbd5e1; padding:5px; text-align:right;">Due / Amount</th>
+              <th style="border:1px solid #cbd5e1; padding:5px; text-align:center;">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${duesRowsHtml || '<tr><td colspan="8" style="border:1px solid #cbd5e1; padding:12px; text-align:center; color:#64748b;">No matching records</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    printHtmlDocument({
+      title: `MUSF_Dues_Report_${selectedClassLabel.replace(/\s+/g, '_')}_${todayStr}`,
+      contentHtml,
+      orientation: 'portrait'
+    });
+  };
 
   const canSeeLedgerBook =
     currentUser?.role === 'admin' ||
-    currentUser?.role === 'executive' ||
-    currentUser?.role === 'convener' ||
-    isTreasurerUser(currentUser, unionOfficials) ||
-    Boolean(perms.viewPayments);
+    isTreasurer;
 
   const tabOptions = [
     { id: 'payments', label: 'Payments', count: scopedPayments.length },
@@ -493,6 +788,20 @@ export const FinanceConsole = ({
       )
     }
   ];
+
+  if (!canViewAllFinance) {
+    return (
+      <div className="p-6 max-w-xl mx-auto">
+        <EmptyState
+          icon={AlertCircle}
+          title="Treasurer Access Only"
+          description="Finance, Payments & Dues collection are restricted exclusively to the Union Treasurer and Admin."
+          actionLabel={onBack ? 'Go Back' : ''}
+          onAction={onBack || undefined}
+        />
+      </div>
+    );
+  }
 
   const innerContent = (
     <div className="space-y-5">
@@ -833,8 +1142,127 @@ export const FinanceConsole = ({
             </div>
           )}
 
+          {/* Class-Wise Subscription Summary Table */}
+          {classWiseSummary.rows.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <SectionHeader
+                  title="Class-Wise Subscription Summary"
+                  subtitle={`Target ₹${subscriptionTarget.toLocaleString('en-IN')} per student`}
+                  count={classWiseSummary.rows.length}
+                />
+                <button
+                  type="button"
+                  onClick={handlePrintDuesReport}
+                  className="min-h-[38px] px-3.5 py-1.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  <span>Print Dues Report</span>
+                </button>
+              </div>
+              <Card noPadding>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs min-w-[560px]">
+                    <thead className="bg-slate-50 dark:bg-white/[0.03] text-[11px] font-bold uppercase tracking-wider text-slate-500 border-b border-[#E2E8F0] dark:border-white/[0.08]">
+                      <tr>
+                        <th className="py-2.5 px-3.5">Class &amp; Section</th>
+                        <th className="py-2.5 px-3 text-center">Students</th>
+                        <th className="py-2.5 px-3 text-center">Paid</th>
+                        <th className="py-2.5 px-3 text-right">Collected</th>
+                        <th className="py-2.5 px-3 text-center">Pending</th>
+                        <th className="py-2.5 px-3.5 text-right">Pending (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/[0.06]">
+                      {classWiseSummary.rows.map((r) => (
+                        <tr
+                          key={r.classId}
+                          onClick={() => setDueClassFilter((prev) => (prev === r.classId ? 'all' : r.classId))}
+                          className={`cursor-pointer transition ${
+                            dueClassFilter === r.classId
+                              ? 'bg-teal-50/70 dark:bg-teal-950/30'
+                              : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.02]'
+                          }`}
+                        >
+                          <td className="py-2.5 px-3.5 font-semibold text-[#0F2A4A] dark:text-white">
+                            {r.className} <span className="text-[11px] font-normal text-slate-500">&bull; {r.sectionName}</span>
+                          </td>
+                          <td className="py-2.5 px-3 text-center tabular-nums">{r.totalStudents}</td>
+                          <td className="py-2.5 px-3 text-center tabular-nums text-emerald-600 font-semibold">{r.paidCount}</td>
+                          <td className="py-2.5 px-3 text-right tabular-nums text-emerald-600 font-bold">
+                            ₹{r.collectedAmount.toLocaleString('en-IN')}
+                          </td>
+                          <td className="py-2.5 px-3 text-center tabular-nums text-amber-600 font-semibold">{r.pendingCount}</td>
+                          <td className="py-2.5 px-3.5 text-right tabular-nums text-amber-600 font-bold">
+                            ₹{r.pendingAmount.toLocaleString('en-IN')}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    <tfoot className="bg-slate-50 dark:bg-white/[0.04] border-t-2 border-[#E2E8F0] dark:border-white/[0.1] font-bold text-[#0F2A4A] dark:text-white">
+                      <tr>
+                        <td className="py-2.5 px-3.5">Grand Total</td>
+                        <td className="py-2.5 px-3 text-center tabular-nums">{classWiseSummary.grandTotal.totalStudents}</td>
+                        <td className="py-2.5 px-3 text-center tabular-nums text-emerald-600">{classWiseSummary.grandTotal.paidCount}</td>
+                        <td className="py-2.5 px-3 text-right tabular-nums text-emerald-600">
+                          ₹{classWiseSummary.grandTotal.collectedAmount.toLocaleString('en-IN')}
+                        </td>
+                        <td className="py-2.5 px-3 text-center tabular-nums text-amber-600">{classWiseSummary.grandTotal.pendingCount}</td>
+                        <td className="py-2.5 px-3.5 text-right tabular-nums text-amber-600">
+                          ₹{classWiseSummary.grandTotal.pendingAmount.toLocaleString('en-IN')}
+                        </td>
+                      </tr>
+                    </tfoot>
+                  </table>
+                </div>
+              </Card>
+            </div>
+          )}
+
           <div className="space-y-2.5">
-            <SectionHeader title="Dues tracker" count={filteredDues.length} />
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <SectionHeader title="Dues tracker (Class-wise)" count={filteredDues.length} />
+              <button
+                type="button"
+                onClick={handlePrintDuesReport}
+                className="min-h-[34px] px-3 py-1 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] bg-white dark:bg-[#111B2B] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-[#0E7C86]" />
+                <span>Print Filtered</span>
+              </button>
+            </div>
+
+            {/* Class Filter Pills */}
+            {orderedClassOptions.length > 0 && (
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+                <button
+                  type="button"
+                  onClick={() => setDueClassFilter('all')}
+                  className={`px-3 py-1.5 min-h-[34px] rounded-[8px] text-xs font-medium whitespace-nowrap cursor-pointer ${
+                    dueClassFilter === 'all'
+                      ? 'bg-[#0F2A4A] text-white dark:bg-[#0E7C86]'
+                      : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08]'
+                  }`}
+                >
+                  All Classes
+                </button>
+                {orderedClassOptions.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setDueClassFilter(c.id)}
+                    className={`px-3 py-1.5 min-h-[34px] rounded-[8px] text-xs font-medium whitespace-nowrap cursor-pointer ${
+                      dueClassFilter === c.id
+                        ? 'bg-[#0F2A4A] text-white dark:bg-[#0E7C86]'
+                        : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08]'
+                    }`}
+                  >
+                    {c.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
             <div className="flex flex-wrap gap-2">
               {['pending', 'paid', 'all'].map((st) => (
                 <button
@@ -847,7 +1275,7 @@ export const FinanceConsole = ({
                       : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08]'
                   }`}
                 >
-                  {st}
+                  {st === 'pending' ? 'Pending Only' : st}
                 </button>
               ))}
               {fees.length > 0 && (
@@ -857,6 +1285,7 @@ export const FinanceConsole = ({
                   className="px-3 py-1.5 min-h-[36px] rounded-[8px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-xs"
                 >
                   <option value="all">All fees</option>
+                  <option value="annual_subscription">Annual Union Subscription</option>
                   {fees.map((f) => (
                     <option key={f.id} value={f.id}>
                       {f.name}
@@ -870,17 +1299,29 @@ export const FinanceConsole = ({
               <EmptyState title="No dues matching filter" />
             ) : (
               <Card noPadding divided>
-                {filteredDues.slice(0, 40).map((d, idx) => (
+                {(dueClassFilter === 'all' ? filteredDues.slice(0, 150) : filteredDues).map((d, idx) => (
                   <ListRow
                     key={d.id || idx}
                     title={toTitleCase(d.studentName)}
-                    subtitle={`${d.feeName || 'Union fee'}${d.dueDate ? ` • Due ${d.dueDate}` : ''}`}
+                    subtitle={[
+                      d.cicNo ? `CIC ${d.cicNo}` : null,
+                      d.className,
+                      d.sectionName,
+                      d.feeName || 'Union fee',
+                      d.paidAmount > 0 ? `Paid: ₹${Number(d.paidAmount).toLocaleString('en-IN')}` : 'Paid: ₹0'
+                    ]
+                      .filter(Boolean)
+                      .join(' • ')}
                     statusBadge={
                       <Tag variant={d.status === 'paid' ? 'success' : 'warning'}>
-                        {d.status}
+                        {d.status === 'paid' ? 'paid' : `pending ₹${Number(d.pendingAmount ?? d.amount ?? 0).toLocaleString('en-IN')}`}
                       </Tag>
                     }
-                    trailingText={`₹${Number(d.amount || 0).toLocaleString('en-IN')}`}
+                    trailingText={
+                      d.status === 'paid'
+                        ? `₹${Number(d.paidAmount ?? d.amount ?? 0).toLocaleString('en-IN')}`
+                        : `Due ₹${Number(d.pendingAmount ?? d.amount ?? 0).toLocaleString('en-IN')}`
+                    }
                     showChevron={false}
                     action={
                       d.status === 'pending' ? (

@@ -167,10 +167,7 @@ export const WingProgramsScreen = ({
     commitCreateProgram();
   };
 
-  const hasSummitAccess =
-    selectedWingId !== 'all'
-      ? (wings || []).some((w) => w.id === selectedWingId && isFineArtsWing(w))
-      : Boolean(canAccessSummit);
+  const hasSummitAccess = Boolean(canAccessSummit);
   const effectiveMode = hasSummitAccess ? programMode : 'wing';
 
   return (
