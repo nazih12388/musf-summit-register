@@ -9,8 +9,11 @@ import {
   Medal,
   ArrowRightLeft,
   Wallet,
-  History
+  History,
+  BookOpen,
+  Printer
 } from 'lucide-react';
+import { printHtmlDocument } from '../../../utils/printHelper';
 import {
   Hero,
   Card,
@@ -52,6 +55,7 @@ export const ProfileScreen = ({
   const [confirmLogoutOpen, setConfirmLogoutOpen] = useState(false);
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
 
   const localDark = isDark !== undefined ? isDark : document.documentElement.classList.contains('dark');
 
@@ -333,6 +337,14 @@ export const ProfileScreen = ({
             />
 
             <ListRow
+              icon={BookOpen}
+              iconTone="teal"
+              title={tr('Student Dashboard Manual', 'സ്റ്റുഡന്റ് ഡാഷ്ബോർഡ് മാനുവൽ')}
+              subtitle={tr('Complete guide to Home, Wings, Programs, Prizes, Fees & Reports', 'എല്ലാ ഫീച്ചറുകളും ഉപയോഗിക്കേണ്ട വിധം')}
+              onClick={() => setManualOpen(true)}
+            />
+
+            <ListRow
               icon={LogOut}
               iconTone="red"
               title={tr('Sign out', 'ലോഗൗട്ട്')}
@@ -373,6 +385,95 @@ export const ProfileScreen = ({
             />
           ))}
         </Card>
+      </Sheet>
+
+      {/* Student Dashboard Manual Sheet */}
+      <Sheet
+        isOpen={manualOpen}
+        onClose={() => setManualOpen(false)}
+        title={tr('Student Dashboard Manual', 'സ്റ്റുഡന്റ് ഡാഷ്ബോർഡ് മാനുവൽ')}
+        subtitle={tr('Complete guide to every feature in your student portal', 'സ്റ്റുഡന്റ് പോർട്ടലിലെ എല്ലാ വിവരങ്ങളും')}
+        footer={
+          <button
+            type="button"
+            onClick={() => {
+              printHtmlDocument({
+                title: 'MUSF_Student_Dashboard_Manual',
+                orientation: 'portrait',
+                contentHtml: `
+                  <div style="font-family: system-ui, -apple-system, sans-serif; color: #0f172a; padding: 18px 22px; line-height: 1.5; font-size: 10pt;">
+                    <div style="border-bottom: 2px solid #0E7C86; padding-bottom: 10px; margin-bottom: 14px;">
+                      <div style="font-size: 14pt; font-weight: 800; color: #0F2A4A;">MUSF Union App — Student Dashboard Manual</div>
+                      <div style="font-size: 9pt; color: #475569;">Complete Student Guide • Home, Wings, Programs, Summit, Prizes, Fees & Reports</div>
+                    </div>
+                    <h3 style="color:#0E7C86; margin:10px 0 4px;">1. Bottom Navigation (5 Tabs)</h3>
+                    <p style="margin:0 0 8px;"><strong>Home:</strong> Greeting, next program, posters, live summit attendance, upcoming events, and union leaders.<br/>
+                    <strong>Wings:</strong> Browse all Union Wings, request to join, and contact Union Leaders (Call / WhatsApp).<br/>
+                    <strong>Programs:</strong> Register for Wing programs, view My Programs, and track Fine Arts Summit & House Standings.<br/>
+                    <strong>Prizes:</strong> View won prizes/points and download PDF or PNG certificates.<br/>
+                    <strong>Me:</strong> Identity card, Student QR Pass, Fees & Receipts, Attendance Log, Summit History, Printable Report, Language/Theme, and Sign Out.</p>
+                    <h3 style="color:#0E7C86; margin:10px 0 4px;">2. Home Tab Details</h3>
+                    <p style="margin:0 0 8px;">• <strong>Top-right Wallet & Bell:</strong> Check pending union fees (amber dot) and notifications (unread badge).<br/>
+                    • <strong>Next Up Card:</strong> One-tap registration for the next upcoming campus event.<br/>
+                    • <strong>Summit Attendance & My Events:</strong> Live progress (0/0 Not Marked, 1st Attendance Taken, or 3/3 Attended) and active summit events.</p>
+                    <h3 style="color:#0E7C86; margin:10px 0 4px;">3. Programs & Fine Arts Summit</h3>
+                    <p style="margin:0 0 8px;">• <strong>Upcoming:</strong> Search by name/venue or filter by wing to register/cancel.<br/>
+                    • <strong>My Programs:</strong> Active wing registrations and upcoming summit competitions (past/attended ones auto-move to Summit History).<br/>
+                    • <strong>Summit:</strong> View House Standings comparison graphs (Points, Performance %, Attendance %) across Team A, B, and C.</p>
+                    <h3 style="color:#0E7C86; margin:10px 0 4px;">4. Prizes & Certificates</h3>
+                    <p style="margin:0 0 8px;">• View 1st/2nd/3rd prize totals and house points earned.<br/>
+                    • Download official Merit and Participation certificates as <strong>PDF</strong> or <strong>PNG</strong>.</p>
+                    <h3 style="color:#0E7C86; margin:10px 0 4px;">5. Me, Fees, Attendance & Reports</h3>
+                    <p style="margin:0 0 8px;">• <strong>Student QR Pass:</strong> Show at spot desks or attendance check-in.<br/>
+                    • <strong>Fees & Pending Balance:</strong> Track your ₹1,000 Annual Subscription and download Payment Receipt PDFs or Full Statement PDF.<br/>
+                    • <strong>Summit History & Participation Report:</strong> Print your 2-section A4 report (Section 1: Summit Attendance & Results, Section 2: Regular/Wing Programs).<br/>
+                    • <strong>Preferences:</strong> Switch between English & മലയാളം, Light & Dark mode, Reduce Animations, or switch roles if you are also a Team Leader / Office Bearer.</p>
+                  </div>
+                `
+              });
+            }}
+            className="w-full py-2.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Printer className="w-4 h-4" />
+            <span>{tr('Print / Save Manual PDF', 'മാനുവൽ പ്രിന്റ് / PDF')}</span>
+          </button>
+        }
+      >
+        <div className="space-y-4 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+          <div className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200/70 dark:border-teal-800/50 space-y-1">
+            <p className="font-bold text-[#0F2A4A] dark:text-teal-200">1. Bottom Navigation Bar (5 Tabs)</p>
+            <p><strong>Home:</strong> Overview, Next Up registration, Posters, Live Summit Attendance, and Union Leaders.</p>
+            <p><strong>Wings:</strong> Explore Union Wings, tap <em>Request to Join</em>, and view Leaders with Call/WhatsApp.</p>
+            <p><strong>Programs:</strong> Search & register for Wing events, manage <em>My Programs</em>, and view <em>Summit</em> House Standings.</p>
+            <p><strong>Prizes:</strong> Track total points, 1st/2nd/3rd wins, and download PDF/PNG certificates.</p>
+            <p><strong>Me:</strong> Academic ID, QR Pass, Fees & Receipts, Attendance Log, Summit History, Printable Report, and Settings.</p>
+          </div>
+
+          <div className="p-3 rounded-xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] space-y-1">
+            <p className="font-bold text-[#0F2A4A] dark:text-white">2. Home Screen & Notifications</p>
+            <p><strong>Top-Right Icons:</strong> Tap the <strong>Wallet</strong> icon for Fees & Receipts (amber dot = pending balance) or the <strong>Bell</strong> icon for targeted alerts and announcements.</p>
+            <p><strong>Summit Attendance:</strong> Shows <em>Not Marked (0/0)</em>, <em>1st Attendance Taken</em>, or <em>3/3 Attended</em> in real time as officials mark attendance.</p>
+          </div>
+
+          <div className="p-3 rounded-xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] space-y-1">
+            <p className="font-bold text-[#0F2A4A] dark:text-white">3. Programs, Summit & History</p>
+            <p><strong>Upcoming:</strong> Filter by Wing or search by venue/title to register in one tap.</p>
+            <p><strong>Summit:</strong> View live House Standings comparison graphs (House Points, Performance %, and Team Attendance %) across Team A, B, and C.</p>
+            <p><strong>Auto History:</strong> Once a summit program is attended or its scheduled time passes, it moves cleanly to <strong>Summit History</strong>.</p>
+          </div>
+
+          <div className="p-3 rounded-xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] space-y-1">
+            <p className="font-bold text-[#0F2A4A] dark:text-white">4. Fees, QR Pass & Printable Reports</p>
+            <p><strong>Student QR Pass:</strong> Present your QR code in <strong>Me</strong> for fast spot registration & attendance.</p>
+            <p><strong>Fees & Receipts:</strong> Download individual Receipt PDFs or your complete Statement PDF.</p>
+            <p><strong>Monthly Participation Report:</strong> Print your A4 report with <strong>Section 1 (Summit Attendance & Results)</strong> and <strong>Section 2 (Regular / Wing Programs)</strong>.</p>
+          </div>
+
+          <div className="p-3 rounded-xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.08] space-y-1">
+            <p className="font-bold text-[#0F2A4A] dark:text-white">5. Role Switcher & Preferences</p>
+            <p>If you are also a <strong>Team Leader</strong> or <strong>Office Bearer</strong>, use <strong>Switch dashboard role</strong> at the top or in <strong>Me</strong>. You can also toggle <strong>English / മലയാളം</strong>, <strong>Light / Dark mode</strong>, and <strong>Reduce animations</strong>.</p>
+          </div>
+        </div>
       </Sheet>
 
       <ConfirmDialog
