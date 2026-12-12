@@ -102,18 +102,22 @@ function resolveParticipantDetails(prog, teamId, entries, students, classesMap, 
 
   progEntries.forEach((entry) => {
     const members = resolvePrintMembers(entry);
+    const topicBadge = entry.topic
+      ? ` <span style="display:inline-block;margin-left:4px;padding:1px 5px;border-radius:4px;background:#E6F4F1;color:#0E7C86;font-size:8pt;font-weight:700;">Topic: ${esc(entry.topic)}</span>`
+      : '';
     if (members.length > 0) {
       members.forEach((m, idx) => {
         const cic = m.cicNo ? ` <span style="color:#64748b;font-size:9pt;">(${esc(m.cicNo)})</span>` : '';
         const prefix = members.length > 1 ? `${idx + 1}. ` : '';
-        nameLines.push(`${prefix}${esc(m.name || 'Student')}${cic}`);
+        const badgeSuffix = idx === 0 ? topicBadge : '';
+        nameLines.push(`${prefix}${esc(m.name || 'Student')}${cic}${badgeSuffix}`);
         const derived = deriveClassAndSection(m, entry.className, classesMap, sections);
         if (derived.classNum < minClassNum) minClassNum = derived.classNum;
         classLines.push(esc(derived.label));
       });
     } else if (!isPlaceholderName(entry.studentName || entry.participantName || entry.groupName)) {
       const stName = entry.studentName || entry.participantName || 'Student';
-      nameLines.push(esc(stName));
+      nameLines.push(`${esc(stName)}${topicBadge}`);
       const derived = deriveClassAndSection(null, entry.className, classesMap, sections);
       if (derived.classNum < minClassNum) minClassNum = derived.classNum;
       classLines.push(esc(derived.label));
@@ -231,10 +235,13 @@ export function printTeamLeaderProgramList({
     .map(({ prog, details }, idx) => {
       const { namesHtml, classSectionHtml } = details;
       const summit = summitsMap[prog.summitId];
-      const stage = prog.stage || prog.venue || 'Main Stage';
+      const stage = prog.location || prog.stage || prog.venue || 'Main Stage';
       const schedule = [prog.date || summit?.date, prog.time].filter(Boolean).join(' • ') || 'TBD';
       const status = prog.status === 'completed' || prog.resultsPublished ? 'Completed' : prog.registrationLocked ? 'Locked' : 'Scheduled';
       const secLabel = prog.sectionId === 'both' ? 'All Sections' : getSectionDisplayName(prog.sectionId, sections);
+      const progTopicHtml = prog.topic
+        ? `<div style="font-size:8pt;color:#0E7C86;font-weight:700;margin-top:2px;">Topic: ${esc(prog.topic)}</div>`
+        : '';
 
       return `
         <tr class="print-no-break">
@@ -242,6 +249,7 @@ export function printTeamLeaderProgramList({
           <td>
             <strong>${esc(prog.name)}</strong><br/>
             <span style="font-size:8.5pt;color:#64748b;">${esc(secLabel)} • ${esc(prog.type || 'individual')}</span>
+            ${progTopicHtml}
           </td>
           <td>${namesHtml}</td>
           <td>${classSectionHtml}</td>
@@ -321,7 +329,7 @@ export function printTeamLeaderProgramList({
           <th>Program Name</th>
           <th>Assigned Participants / Students</th>
           <th>Class &amp; Section</th>
-          <th>Stage / Schedule / Status</th>
+          <th>Location / Schedule / Status</th>
         </tr>
       </thead>
       <tbody>
@@ -375,10 +383,13 @@ export function printFineArtsProgramList({
 
   const renderProgramRow = (prog, idx, targetTeamId = null) => {
     const summit = summitsMap[prog.summitId];
-    const stage = prog.stage || prog.venue || 'Main Stage';
+    const stage = prog.location || prog.stage || prog.venue || 'Main Stage';
     const schedule = [prog.date || summit?.date, prog.time].filter(Boolean).join(' • ') || 'TBD';
     const status = prog.status === 'completed' || prog.resultsPublished ? 'Completed' : prog.registrationLocked ? 'Locked' : 'Open';
     const secLabel = prog.sectionId === 'both' ? 'All Sections' : getSectionDisplayName(prog.sectionId, sections);
+    const progTopicHtml = prog.topic
+      ? `<div style="font-size:8pt;color:#0E7C86;font-weight:700;margin-top:2px;">Topic: ${esc(prog.topic)}</div>`
+      : '';
 
     let participantsCell = '';
     let classCell = '';
@@ -412,6 +423,7 @@ export function printFineArtsProgramList({
         <td>
           <strong>${esc(prog.name || prog.title)}</strong><br/>
           <span style="font-size:8.5pt;color:#64748b;">${esc(secLabel)} • ${esc(prog.type || 'individual')}</span>
+          ${progTopicHtml}
         </td>
         <td>${participantsCell}</td>
         <td>${classCell}</td>
@@ -454,7 +466,7 @@ export function printFineArtsProgramList({
                 <th>Program Name</th>
                 <th>Assigned Participants</th>
                 <th>Class &amp; Section</th>
-                <th>Stage / Schedule / Status</th>
+                <th>Location / Schedule / Status</th>
               </tr>
             </thead>
             <tbody>
@@ -491,7 +503,7 @@ export function printFineArtsProgramList({
                 <th>Program Name</th>
                 <th>Assigned Participants (By Team)</th>
                 <th>Class &amp; Section</th>
-                <th>Stage / Schedule / Status</th>
+                <th>Location / Schedule / Status</th>
               </tr>
             </thead>
             <tbody>
@@ -511,7 +523,7 @@ export function printFineArtsProgramList({
             <th>Program Name</th>
             <th>Assigned Participants (By Team)</th>
             <th>Class &amp; Section</th>
-            <th>Stage / Schedule / Status</th>
+            <th>Location / Schedule / Status</th>
           </tr>
         </thead>
         <tbody>

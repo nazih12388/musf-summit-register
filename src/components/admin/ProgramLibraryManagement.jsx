@@ -69,6 +69,7 @@ export const ProgramLibraryManagement = () => {
     type: 'individual',
     maxMarks: 10,
     defaultAllowedPerTeam: 1,
+    location: '',
     description: '',
     rules: ''
   });
@@ -124,6 +125,7 @@ export const ProgramLibraryManagement = () => {
       type: 'individual',
       maxMarks: 10,
       defaultAllowedPerTeam: 1,
+      location: '',
       description: '',
       rules: ''
     });
@@ -139,6 +141,7 @@ export const ProgramLibraryManagement = () => {
       type: prog.type,
       maxMarks: prog.maxMarks || 10,
       defaultAllowedPerTeam: prog.defaultAllowedPerTeam || 1,
+      location: prog.location || prog.stage || prog.venue || '',
       description: prog.description || '',
       rules: prog.rules || ''
     });
@@ -673,6 +676,19 @@ export const ProgramLibraryManagement = () => {
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold font-mono"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                Location / Venue (Optional)
+              </label>
+              <input
+                type="text"
+                value={programForm.location || ''}
+                onChange={(e) => setProgramForm(prev => ({ ...prev, location: e.target.value }))}
+                placeholder="e.g., Communication Hall, Auditorium Stage..."
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
+              />
             </div>
 
             <div>

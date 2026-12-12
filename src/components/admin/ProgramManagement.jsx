@@ -403,7 +403,9 @@ export const ProgramManagement = () => {
           type: libProg.type,
           maxMarks: libProg.maxMarks || 10,
           defaultAllowedPerTeam: Number(assignSlotCount) || libProg.defaultAllowedPerTeam || 1,
-          stage: addVenue || 'Auditorium Stage',
+          stage: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
+          location: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
+          venue: addVenue || libProg.venue || libProg.location || 'Auditorium Stage',
           date: activeSummit?.date,
           time: addTime || '10:00 AM',
           assignedJudges: addAssignedJudges,
@@ -475,7 +477,9 @@ export const ProgramManagement = () => {
         type: libProg.type,
         maxMarks: libProg.maxMarks || 10,
         defaultAllowedPerTeam: Number(assignSlotCount) || libProg.defaultAllowedPerTeam || 1,
-        stage: addVenue || 'Auditorium Stage',
+        stage: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
+        location: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
+        venue: addVenue || libProg.venue || libProg.location || 'Auditorium Stage',
         date: activeSummit?.date,
         time: addTime || '10:00 AM',
         assignedJudges: addAssignedJudges,
@@ -522,6 +526,8 @@ export const ProgramManagement = () => {
     assignProgramToSummit(selectedSummitId, {
       ...newCustomProg,
       stage: newCustomProg.stage || 'Auditorium Stage',
+      location: newCustomProg.stage || 'Auditorium Stage',
+      venue: newCustomProg.stage || 'Auditorium Stage',
       time: newCustomProg.time || '10:00 AM',
       assignedJudges: addAssignedJudges,
       sectionId: newCustomProg.sectionId || (assignSectionFilter !== 'all' ? assignSectionFilter : 'thamheediyya'),
@@ -577,7 +583,7 @@ export const ProgramManagement = () => {
     setEditProgForm({
       name: prog.name,
       fieldId: prog.fieldId || fields[0]?.id || '',
-      stage: prog.stage || 'Auditorium Stage',
+      stage: prog.location || prog.stage || prog.venue || 'Auditorium Stage',
       time: prog.time || '10:00 AM',
       maxMarks: prog.maxMarks || 10,
       defaultAllowedPerTeam: prog.defaultAllowedPerTeam || 1,
@@ -612,6 +618,8 @@ export const ProgramManagement = () => {
       name: editProgForm.name,
       fieldId: editProgForm.fieldId,
       stage: editProgForm.stage,
+      location: editProgForm.stage,
+      venue: editProgForm.stage,
       time: editProgForm.time,
       maxMarks: Number(editProgForm.maxMarks) || 10,
       defaultAllowedPerTeam: Number(editProgForm.defaultAllowedPerTeam) || 1,
@@ -1034,6 +1042,18 @@ export const ProgramManagement = () => {
                     </label>
 
                     <div className="flex items-center gap-1.5">
+                      <span className="font-semibold text-slate-500">Location:</span>
+                      <input
+                        type="text"
+                        value={addVenue}
+                        onChange={(e) => setAddVenue(e.target.value)}
+                        placeholder="e.g., Communication Hall..."
+                        className="w-40 sm:w-48 p-1.5 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-white"
+                        title="Type location/venue for newly assigned programs"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
                       <span className="font-semibold text-slate-500">Slots:</span>
                       <input
                         type="number"
@@ -1118,6 +1138,12 @@ export const ProgramManagement = () => {
                                 <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-slate-100 dark:bg-slate-800 text-[#0E7C86]">
                                   {lp.sectionId === 'aliya' ? 'Aliya' : lp.sectionId === 'thamheediyya' ? 'Thamheediyya' : 'All Sections'}
                                 </span>
+                                {(status.summitProg?.location || status.summitProg?.stage || lp.location) && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 inline-flex items-center gap-1">
+                                    <MapPin className="w-2.5 h-2.5" />
+                                    <span>{status.summitProg?.location || status.summitProg?.stage || lp.location}</span>
+                                  </span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -1431,6 +1457,29 @@ export const ProgramManagement = () => {
                   value={newCustomProg.defaultAllowedPerTeam}
                   onChange={(e) => setNewCustomProg(prev => ({ ...prev, defaultAllowedPerTeam: Number(e.target.value) || 1 }))}
                   className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Location / Venue *</label>
+                <input
+                  type="text"
+                  value={newCustomProg.stage}
+                  onChange={(e) => setNewCustomProg(prev => ({ ...prev, stage: e.target.value }))}
+                  placeholder="e.g., Communication Hall, Auditorium Stage..."
+                  className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-xs"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Scheduled Time</label>
+                <input
+                  type="text"
+                  value={newCustomProg.time}
+                  onChange={(e) => setNewCustomProg(prev => ({ ...prev, time: e.target.value }))}
+                  placeholder="e.g., 10:00 AM"
+                  className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-xs"
                 />
               </div>
             </div>
@@ -2248,14 +2297,14 @@ export const ProgramManagement = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Venue / Stage Assignment</label>
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Location / Venue</label>
                 <div className="relative">
                   <input
                     type="text"
                     required
                     value={editProgForm.stage}
                     onChange={(e) => setEditProgForm(prev => ({ ...prev, stage: e.target.value }))}
-                    placeholder="e.g. Auditorium Stage A, Seminar Room 1"
+                    placeholder="e.g., Communication Hall, Auditorium Stage..."
                     className="w-full p-2.5 pl-8 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
                   />
                   <MapPin className="w-4 h-4 text-slate-400 absolute left-2.5 top-3" />

@@ -492,7 +492,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           ? getSectionDisplayName(prog.sectionId, sections)
           : prog.division || 'All';
         const cleanTime = prog.time && !/^nill$/i.test(String(prog.time).trim()) ? String(prog.time).trim() : '';
-        const rawStage = prog.stage || prog.venue || '';
+        const rawStage = prog.location || prog.stage || prog.venue || '';
         const cleanStage = rawStage && !/^nill$/i.test(String(rawStage).trim()) ? String(rawStage).trim() : '';
         const timeVenue = [cleanTime, cleanStage].filter(Boolean).join(' • ') || 'Schedule TBD';
         const teamMembers = Array.isArray(myEntry.memberIds) && myEntry.memberIds.length > 0
