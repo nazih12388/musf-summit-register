@@ -3737,14 +3737,35 @@ export const AppProvider = ({ children }) => {
     };
 
     // SETTINGS
-    const updateSettings = (updates, actor) => {
-      setSettings(prev => {
-        const next = { ...prev, ...updates };
-        if (activeUser?.role === 'admin') {
-          saveDoc(COLLECTIONS.SETTINGS, 'general', next);
+    const updateSettings = async (updates, actor) => {
+      const next = { ...settings, ...updates };
+      setSettings(next);
+      if (['admin', 'executive', 'convener'].includes(activeUser?.role)) {
+        if (db && auth) {
+          let fbUser = auth.currentUser;
+          if (!fbUser) {
+            try {
+              const cred = await signInAnonymously(auth);
+              fbUser = cred?.user || null;
+            } catch (_) {}
+          }
+          if (fbUser?.uid) {
+            await setDoc(
+              doc(db, COLLECTIONS.USERS, fbUser.uid),
+              {
+                uid: fbUser.uid,
+                role: activeUser.role,
+                positionId: activeUser.positionId || null,
+                assignedWingId: activeUser.assignedWingId || null,
+                assignedWingIds: Array.isArray(activeUser.assignedWingIds) ? activeUser.assignedWingIds : [],
+                updatedAt: new Date().toISOString()
+              },
+              { merge: true }
+            ).catch(() => {});
+          }
         }
-        return next;
-      });
+        await saveDoc(COLLECTIONS.SETTINGS, 'general', next);
+      }
       addAuditLog(actor, 'UPDATE_SETTINGS', `Updated settings: ${Object.keys(updates).join(', ')}`);
     };
 
