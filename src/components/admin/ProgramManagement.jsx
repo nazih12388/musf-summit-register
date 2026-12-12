@@ -722,6 +722,42 @@ export const ProgramManagement = () => {
     }
   };
 
+  // Shared helper: render common & participant-specific topic badges on program cards/rows
+  const renderProgramTopicsSummary = (prog, progEntries = []) => {
+    const topicEntries = (progEntries || []).filter((e) => e?.topic && String(e.topic).trim());
+    const hasCommon = Boolean(prog?.topic && String(prog.topic).trim());
+    if (!hasCommon && topicEntries.length === 0) return null;
+
+    return (
+      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+        {hasCommon && (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold">
+            <Tag className="w-2.5 h-2.5 shrink-0" />
+            <span>Topic: {prog.topic}</span>
+          </span>
+        )}
+        {topicEntries.map((e) => {
+          const tm = teams.find((t) => t.id === e.teamId);
+          const st = students.find((s) => s.id === e.studentId);
+          const who = tm?.name || st?.name || e.groupName || 'Entry';
+          const participantLabel = st?.name ? `${tm?.name ? `${tm.name} • ` : ''}${st.name}` : who;
+          return (
+            <span
+              key={e.id}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/40 border border-amber-300/70 text-amber-800 dark:text-amber-300 text-[10px] font-semibold"
+              title={`${participantLabel} — Topic: ${e.topic}`}
+            >
+              <Tag className="w-2.5 h-2.5 shrink-0" />
+              <span className="truncate max-w-[220px]">
+                {participantLabel}: {e.topic}
+              </span>
+            </span>
+          );
+        })}
+      </div>
+    );
+  };
+
   // REDESIGNED SKILL-BASED ASSIGN VIEW WITH RADIO TEAMS & ASSIGNED SIDE PANEL
   if (isAddProgramOpen) {
     return (
@@ -1769,6 +1805,7 @@ export const ProgramManagement = () => {
                               </span>
                               <span>• Max: {prog.maxMarks || 10} pts</span>
                             </div>
+                            {renderProgramTopicsSummary(prog, progEntries)}
                           </td>
 
                           <td className="py-3 px-4">
@@ -1781,7 +1818,7 @@ export const ProgramManagement = () => {
                             <div className="font-mono font-semibold text-slate-800 dark:text-slate-200">{prog.time || '10:00 AM'}</div>
                             <div className="text-slate-500 font-sans text-[11px] flex items-center gap-1 mt-0.5">
                               <MapPin className="w-3 h-3 text-[#0E7C86] shrink-0" />
-                              <span className="font-medium text-slate-700 dark:text-slate-300">{prog.stage || 'Main Hall'}</span>
+                              <span className="font-medium text-slate-700 dark:text-slate-300">{prog.location || prog.stage || prog.venue || 'Main Hall'}</span>
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-1">
                               {(() => {
@@ -1951,9 +1988,10 @@ export const ProgramManagement = () => {
                                 <span>• {prog.time || '10:00 AM'}</span>
                                 <span className="flex items-center gap-0.5 text-slate-500 font-medium">
                                   <MapPin className="w-2.5 h-2.5 text-[#0E7C86]" />
-                                  <span>{prog.stage || 'Auditorium'}</span>
+                                  <span>{prog.location || prog.stage || prog.venue || 'Auditorium'}</span>
                                 </span>
                               </div>
+                              {renderProgramTopicsSummary(prog, progEntries)}
                               {/* Judges pill list */}
                               <div className="mt-1 flex flex-wrap items-center gap-1">
                                 {(() => {
@@ -2175,9 +2213,11 @@ export const ProgramManagement = () => {
                         <span>•</span>
                         <span className="flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
                           <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
-                          <span>{prog.stage || 'Auditorium'}</span>
+                          <span>{prog.location || prog.stage || prog.venue || 'Auditorium'}</span>
                         </span>
                       </div>
+
+                      {renderProgramTopicsSummary(prog, progEntries)}
 
                       {/* Evaluator Judges badges */}
                       <div className="flex items-center flex-wrap gap-1 pt-1">
