@@ -308,22 +308,34 @@ export const AuthProvider = ({ children }) => {
           }
           if (!fbUser?.uid) return;
           const userDocRef = doc(db, COLLECTIONS.USERS, fbUser.uid);
-          await setDoc(
-            userDocRef,
-            {
-              uid: fbUser.uid,
-              id: currentUser.id || fbUser.uid,
-              role: currentUser.role || 'student',
-              positionId: currentUser.positionId || null,
-              studentId: currentUser.studentId || null,
-              assignedWingId: currentUser.assignedWingId || null,
-              assignedWingIds: Array.isArray(currentUser.assignedWingIds) ? currentUser.assignedWingIds : [],
-              username: currentUser.username || '',
-              name: currentUser.name || '',
-              updatedAt: new Date().toISOString()
-            },
-            { merge: true }
-          );
+          const payload = {
+            uid: fbUser.uid,
+            id: currentUser.id || fbUser.uid,
+            role: currentUser.role || 'student',
+            positionId: currentUser.positionId || null,
+            studentId: currentUser.studentId || null,
+            assignedWingId: currentUser.assignedWingId || null,
+            assignedWingIds: Array.isArray(currentUser.assignedWingIds) ? currentUser.assignedWingIds : [],
+            username: currentUser.username || '',
+            name: currentUser.name || '',
+            updatedAt: new Date().toISOString()
+          };
+          try {
+            await setDoc(userDocRef, payload, { merge: true });
+          } catch (syncErr) {
+            if (payload.role !== 'student') {
+              await setDoc(
+                userDocRef,
+                {
+                  ...payload,
+                  role: 'student'
+                },
+                { merge: true }
+              ).catch(() => {});
+            } else {
+              throw syncErr;
+            }
+          }
         } catch (err) {
           console.warn('[Auth] Sync /users/{uid} notice:', err?.message || err);
         }

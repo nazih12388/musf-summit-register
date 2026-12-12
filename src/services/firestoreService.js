@@ -230,6 +230,14 @@ export const resetCloudUsage = () => {
 const handleWriteFailure = (err, operation) => {
   const msg = err?.message || String(err);
   const is429 = msg.includes('RESOURCE_EXHAUSTED') || msg.includes('Quota exceeded') || err?.code === 'resource-exhausted';
+  const isPermissionDenied =
+    err?.code === 'permission-denied' ||
+    msg.includes('Missing or insufficient permissions');
+
+  if (isPermissionDenied && (operation?.collectionName === 'notifications' || operation?.collectionName === 'sync_metadata')) {
+    console.warn(`[Firestore] Skipped restricted write (${operation.collectionName}/${operation.id}):`, msg);
+    return;
+  }
 
   if (is429) {
     isQuotaExhausted = true;

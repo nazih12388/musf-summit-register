@@ -851,8 +851,11 @@ export const AppProvider = ({ children }) => {
       metadata: metadata || {},
       timestamp: new Date().toISOString()
     };
-    saveDoc(COLLECTIONS.NOTIFICATIONS, newNotif.id, newNotif);
-    touchSyncModule('notifications').catch(() => {});
+    const canCloudWriteNotif = ['admin', 'executive', 'convener'].includes(activeUser?.role);
+    if (canCloudWriteNotif) {
+      saveDoc(COLLECTIONS.NOTIFICATIONS, newNotif.id, newNotif);
+      touchSyncModule('notifications').catch(() => {});
+    }
     setNotifications(prev => [newNotif, ...prev]);
     return newNotif;
   };
@@ -864,12 +867,13 @@ export const AppProvider = ({ children }) => {
           const currentReadBy = Array.isArray(n.readBy) ? n.readBy : [];
           const nextReadBy = userId && !currentReadBy.includes(userId) ? [...currentReadBy, userId] : currentReadBy;
           const isBroadcast = !n.userId || n.userId === 'all' || n.userId === 'students' || n.userId === 'leaders' || n.userId === 'judges';
+          const nextRead = isBroadcast ? Boolean(n.read) : true;
           const upd = {
             ...n,
             readBy: nextReadBy,
-            read: isBroadcast ? n.read : true
+            read: nextRead
           };
-          saveDoc(COLLECTIONS.NOTIFICATIONS, notifId, upd);
+          saveDoc(COLLECTIONS.NOTIFICATIONS, notifId, { readBy: nextReadBy, read: nextRead });
           return upd;
         }
         return n;
@@ -896,21 +900,30 @@ export const AppProvider = ({ children }) => {
 
   const deleteNotification = (notifId, actor = 'admin') => {
     setNotifications(prev => prev.filter(n => n.id !== notifId));
-    removeDoc(COLLECTIONS.NOTIFICATIONS, notifId);
-    touchSyncModule('notifications').catch(() => {});
+    if (['admin', 'executive', 'convener'].includes(activeUser?.role)) {
+      removeDoc(COLLECTIONS.NOTIFICATIONS, notifId);
+      touchSyncModule('notifications').catch(() => {});
+    }
     addAuditLog(actor, 'DELETE_NOTIFICATION', `Deleted notification ID: ${notifId}`);
   };
 
   const clearAllNotifications = (userId = null, actor = 'admin') => {
+    const canCloudDeleteNotif = ['admin', 'executive', 'convener'].includes(activeUser?.role);
     if (userId && userId !== 'all') {
       const toRemove = notifications.filter(n => n.userId === userId || n.userId === 'all');
-      toRemove.forEach(n => removeDoc(COLLECTIONS.NOTIFICATIONS, n.id));
+      if (canCloudDeleteNotif) {
+        toRemove.forEach(n => removeDoc(COLLECTIONS.NOTIFICATIONS, n.id));
+      }
       setNotifications(prev => prev.filter(n => n.userId !== userId && n.userId !== 'all'));
     } else {
-      notifications.forEach(n => removeDoc(COLLECTIONS.NOTIFICATIONS, n.id));
+      if (canCloudDeleteNotif) {
+        notifications.forEach(n => removeDoc(COLLECTIONS.NOTIFICATIONS, n.id));
+      }
       setNotifications([]);
     }
-    touchSyncModule('notifications').catch(() => {});
+    if (canCloudDeleteNotif) {
+      touchSyncModule('notifications').catch(() => {});
+    }
     addAuditLog(actor, 'CLEAR_NOTIFICATIONS', `Cleared ${userId ? `notifications for ${userId}` : 'all notifications'}`);
   };
 
