@@ -303,36 +303,21 @@ export const ProgramsScreen = ({
 
             {studentAttendanceSummary && (
               <Card className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
-                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      {tr('Summit Attendance Progress', 'സമ്മിറ്റ് ഹാജർ നില')}
-                    </p>
-                    <p className="text-sm font-bold text-[#0F2A4A] dark:text-white mt-0.5">
-                      {studentAttendanceSummary.summitPresent}/{studentAttendanceSummary.summitTotal}{' '}
-                      {tr('Attended', 'ഹാജരായി')} &middot; {studentAttendanceSummary.summitPercentage}%
-                    </p>
-                  </div>
-                  <Tag
-                    variant={studentAttendanceSummary.firstAttendanceTaken ? 'success' : 'grey'}
-                    showDot={studentAttendanceSummary.firstAttendanceTaken}
-                  >
-                    {studentAttendanceSummary.allSessionsCompleted
-                      ? tr(
-                          `${studentAttendanceSummary.summitPresent}/${studentAttendanceSummary.summitTotal} Attended`,
-                          `${studentAttendanceSummary.summitPresent}/${studentAttendanceSummary.summitTotal} ഹാജർ പൂർത്തിയായി`
-                        )
-                      : studentAttendanceSummary.firstAttendanceTaken
-                        ? tr('1st Attendance Taken', 'ഒന്നാം ഹാജർ രേഖപ്പെടുത്തി')
-                        : tr('Awaiting 1st Attendance', 'ഹാജർ രേഖപ്പെടുത്തിയിട്ടില്ല')}
-                  </Tag>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    {tr('Summit Attendance', 'സമ്മിറ്റ് ഹാജർ')}
+                  </p>
+                  <span className="text-xs font-bold text-[#0F2A4A] dark:text-white tabular-nums">
+                    {tr('Total', 'ആകെ')}: {studentAttendanceSummary.summitPresent}/3 (
+                    {studentAttendanceSummary.summitPctDisplay || (studentAttendanceSummary.summitPresent > 0 ? `${studentAttendanceSummary.summitPercentage}%` : '-')})
+                  </span>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2 text-[11px]">
                   {[
-                    { key: 'START', label: '1st (Start)' },
-                    { key: 'MID', label: '2nd (Mid)' },
-                    { key: 'END', label: '3rd (End)' }
+                    { key: 'START', label: '1st Attendance' },
+                    { key: 'MID', label: '2nd Attendance' },
+                    { key: 'END', label: '3rd Attendance' }
                   ].map((ses) => {
                     const st = studentAttendanceSummary.sessionStatusMap?.[ses.key];
                     const isMarked = Boolean(st);
@@ -349,7 +334,7 @@ export const ProgramsScreen = ({
                         }`}
                       >
                         <div>{ses.label}</div>
-                        <div className="text-[10px] font-bold mt-0.5">{st || 'Pending'}</div>
+                        <div className="text-[10px] font-bold mt-0.5">{st || '-'}</div>
                       </div>
                     );
                   })}

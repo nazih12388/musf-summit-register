@@ -87,11 +87,12 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
           else if (checkWinner(p.winners.thirdPlace)) studentPlace = '3rd Place';
         }
 
-        // Matching certificate
+        // Matching certificate (ONLY if explicitly allocated by Admin / Office Bearer)
         const cert = (certificates || []).find(c =>
-          (c.studentId === student.id || c.cicNo === student.cicNo) &&
-          (c.programId === p.id || c.title === p.title)
-        );
+          c.isPublished !== false &&
+          (c.studentId === student.id || (student.cicNo && c.cicNo === student.cicNo)) &&
+          (c.programId === p.id || c.title === p.title || c.programTitle === p.title)
+        ) || null;
 
         list.push({
           id: p.id,
@@ -110,13 +111,7 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
           secondPlaceWinner: p.winners?.secondPlace ? p.winners.secondPlace.name : null,
           thirdPlaceWinner: p.winners?.thirdPlace ? p.winners.thirdPlace.name : null,
           studentPlace,
-          certificate: cert || (studentPlace ? {
-            title: p.title,
-            awardTitle: `${studentPlace} - ${p.title}`,
-            wingName: wing?.name || 'Union Wing',
-            place: studentPlace,
-            issueDate: p.date
-          } : null)
+          certificate: cert
         });
       }
     });
@@ -130,28 +125,28 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
         const results = programResultsMap[p.id] || [];
         const res = results.find(r => r.studentId === student.id || (r.memberIds && r.memberIds.includes(student.id)));
         const firstResult = results.find(r => r.rank === 1 || r.position === '1st');
+        const progLabel = p.name || p.title || 'Summit Competition';
+        const cert = (certificates || []).find(c =>
+          c.isPublished !== false &&
+          (c.studentId === student.id || (student.cicNo && c.cicNo === student.cicNo)) &&
+          (c.programId === p.id || c.title === progLabel || c.programTitle === progLabel)
+        ) || null;
 
         list.push({
           id: p.id,
-          title: p.title,
+          title: progLabel,
           organizer: 'Fine Arts Summit',
           type: 'Fine Arts Competition',
           isCompetition: true,
           date: p.date,
-          venue: 'Summit Auditorium',
+          venue: p.location || p.stage || p.venue || 'Summit Auditorium',
           registered: true,
-          attended: Boolean(res),
+          attended: Boolean(res && !res.isAbsent),
           totalParticipants: progEntries.length,
           participantsList: progEntries.map(e => e.studentName || e.chestNo || 'Participant'),
           firstPlaceWinner: firstResult ? (firstResult.studentName || '1st Place Winner') : 'Results Pending',
           studentPlace: res?.position || (res?.rank ? `${res.rank} Place` : null),
-          certificate: res ? {
-            title: p.title,
-            awardTitle: `${res.position || 'Merit'} - ${p.title}`,
-            wingName: 'Fine Arts Summit',
-            place: res.position,
-            issueDate: p.date
-          } : null
+          certificate: cert
         });
       }
     });
@@ -272,7 +267,7 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-center shadow-2xs">
           <span className="text-[11px] font-semibold text-[#0E7C86] dark:text-teal-400 block">Attendance Rate</span>
           <span className="text-xl font-black text-[#0E7C86] dark:text-teal-300 block mt-0.5 tabular-nums">
-            {attendanceRate}%
+            {totalPrograms > 0 && attendedCount > 0 ? `${attendanceRate}%` : '-'}
           </span>
           <span className="text-[10px] text-teal-600 dark:text-teal-400 block mt-0.5">
             {attendedCount} / {totalPrograms} attended
@@ -305,7 +300,7 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
             {totalCertificates}
           </span>
           <span className="text-[10px] text-purple-600 block mt-0.5">
-            ready for download
+            {totalCertificates > 0 ? 'Allocated • Ready' : 'Only if allocated by Admin'}
           </span>
         </div>
       </div>

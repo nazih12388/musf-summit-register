@@ -1098,7 +1098,7 @@ export const ReportsAnalytics = () => {
                               <td className="p-2 text-center font-mono font-semibold">{st.totalProgramsPerformed}</td>
                               <td className="p-2 text-center font-bold text-[#0E7C86] font-mono">{st.totalMarksObtained.toFixed(1)} / {st.totalMaxMarks}</td>
                               <td className="p-2 text-center font-mono font-bold text-emerald-600">{st.overallMarksPercentage.toFixed(1)}%</td>
-                              <td className="p-2 text-center font-mono">{st.overallAttendancePercentage.toFixed(0)}%</td>
+                              <td className="p-2 text-center font-mono">{st.overallHasMarkedAttendance && st.totalSessionsPresent > 0 ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</td>
                               <td className="p-2 text-center font-bold">#{st.overallSectionRank}</td>
                               <td className="p-2 text-right">
                                 <button
@@ -1216,7 +1216,7 @@ export const ReportsAnalytics = () => {
                             <td className="p-2 text-slate-500">{st.className}</td>
                             <td className="p-2 font-bold text-[#0E7C86]">{st.totalMarksObtained.toFixed(1)} / {st.totalMaxMarks}</td>
                             <td className="p-2">{st.overallMarksPercentage.toFixed(1)}%</td>
-                            <td className="p-2">{st.overallAttendancePercentage.toFixed(0)}%</td>
+                            <td className="p-2">{st.overallHasMarkedAttendance && st.totalSessionsPresent > 0 ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</td>
                             <td className="p-2 font-bold">#{st.overallSectionRank}</td>
                             <td className="p-2 text-right">
                               <button
@@ -1385,7 +1385,7 @@ export const ReportsAnalytics = () => {
                           {st.totalMarksObtained.toFixed(1)} / {st.totalMaxMarks}
                         </td>
                         <td className="p-2.5 text-center font-semibold">{st.overallMarksPercentage.toFixed(1)}%</td>
-                        <td className="p-2.5 text-center font-semibold">{st.overallAttendancePercentage.toFixed(0)}%</td>
+                        <td className="p-2.5 text-center font-semibold">{st.overallHasMarkedAttendance && st.totalSessionsPresent > 0 ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</td>
                         <td className="p-2.5 text-center text-slate-500 text-[11px]">
                           #{st.classRank} / #{st.teamRank}
                         </td>
@@ -1427,7 +1427,7 @@ export const ReportsAnalytics = () => {
                         <span>Class: <strong>#{st.classRank}</strong></span>
                         <span>Team: <strong>#{st.teamRank}</strong></span>
                         <span>Total: <strong className="text-emerald-600">{st.totalMarksObtained.toFixed(1)} pts</strong> ({st.overallGrade})</span>
-                        <span>Att: <strong>{st.overallAttendancePercentage.toFixed(0)}%</strong></span>
+                        <span>Att: <strong>{st.overallHasMarkedAttendance && st.totalSessionsPresent > 0 ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</strong></span>
                       </div>
 
                       <button
@@ -1453,7 +1453,7 @@ export const ReportsAnalytics = () => {
                               {sp.runningLabel} ({sp.summitDate})
                             </span>
                             <span className="text-[11px] font-mono text-slate-500">
-                              Att (S/M/E): [{sp.attendance.start.slice(0, 1)}/{sp.attendance.mid.slice(0, 1)}/{sp.attendance.end.slice(0, 1)}] ({sp.attendance.percentage.toFixed(0)}%)
+                              Att (S/M/E): [{sp.attendance.start.slice(0, 1)}/{sp.attendance.mid.slice(0, 1)}/{sp.attendance.end.slice(0, 1)}] ({sp.attendance.hasMarkedAttendance && sp.attendance.sessionsPresent > 0 ? `${sp.attendance.percentage.toFixed(0)}%` : '-'})
                             </span>
                           </div>
 
@@ -2086,7 +2086,7 @@ export const ReportsAnalytics = () => {
                                   <td className="p-2 border-r border-slate-200">{st.className}</td>
                                   <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-[#0E7C86]">{st.totalMarksObtained.toFixed(1)}</td>
                                   <td className="p-2 border-r border-slate-200 text-center font-mono font-bold">{st.overallMarksPercentage.toFixed(1)}%</td>
-                                  <td className="p-2 text-center font-mono">{st.overallAttendancePercentage.toFixed(0)}%</td>
+                                  <td className="p-2 text-center font-mono">{st.overallHasMarkedAttendance && st.totalSessionsPresent > 0 ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</td>
                                 </tr>
                               ))}
                             </tbody>

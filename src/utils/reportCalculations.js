@@ -133,10 +133,11 @@ export function computeComprehensiveReport({
     const secId = cl?.sectionId || st.sectionId || 'thamheediyya';
     const secName = secId === 'aliya' ? 'Aliya' : 'Thamheediyya';
 
-    let totalMarksObtained = 0;
-    let totalMaxMarks = 0;
-    let totalProgramsPerformed = 0;
-    let totalSessionsPresent = 0;
+      let totalMarksObtained = 0;
+      let totalMaxMarks = 0;
+      let totalProgramsPerformed = 0;
+      let totalSessionsPresent = 0;
+      let totalMarkedSessions = 0;
 
     // Summit-by-summit detailed performance
     const summitPerformances = activePeriodSummits.map(sm => {
@@ -204,8 +205,8 @@ export function computeComprehensiveReport({
       // Summit attendance (Start, Mid, End)
       const smAttRecords = attendance.filter(a => a.summitId === sm.id && a.studentId === st.id);
       const getSessionStatus = (sess) => {
-        const rec = smAttRecords.find(r => r.session === sess);
-        return rec ? rec.status : 'Present'; // default to Present if not recorded
+        const rec = smAttRecords.find(r => String(r.session || '').toUpperCase() === sess);
+        return rec ? rec.status : 'Not Marked';
       };
 
       const startStatus = getSessionStatus('START');
@@ -213,22 +214,28 @@ export function computeComprehensiveReport({
       const endStatus = getSessionStatus('END');
 
       const isSessPresent = (status) => {
-        if (!status) return true;
-        const s = status.toLowerCase();
+        if (!status) return false;
+        const s = String(status).toLowerCase();
+        if (s === 'not marked') return false;
         if (s === 'present') return true;
         if (s === 'late' && settings.lateCountsAsPresent !== false) return true;
         if (s === 'excused' && settings.excusedCountsAsPresent !== false) return true;
         return false;
       };
 
-      const smSessionsPresent = [startStatus, midStatus, endStatus].filter(isSessPresent).length;
-      const smAttendancePercentage = (smSessionsPresent / 3) * 100;
+      const markedSessions = [startStatus, midStatus, endStatus].filter(
+        (status) => status && String(status).toLowerCase() !== 'not marked'
+      );
+      const smSessionsPresent = markedSessions.filter(isSessPresent).length;
+      const smHasMarkedAttendance = markedSessions.length > 0;
+      const smAttendancePercentage = smHasMarkedAttendance ? (smSessionsPresent / markedSessions.length) * 100 : 0;
 
       // Accumulate totals
       totalMarksObtained += smObtainedMarks;
       totalMaxMarks += smMaxMarks;
       totalProgramsPerformed += programDetails.length;
       totalSessionsPresent += smSessionsPresent;
+      totalMarkedSessions += markedSessions.length;
 
       return {
         summitId: sm.id,
@@ -246,13 +253,16 @@ export function computeComprehensiveReport({
           mid: midStatus,
           end: endStatus,
           sessionsPresent: smSessionsPresent,
+          sessionsMarkedCount: markedSessions.length,
+          hasMarkedAttendance: smHasMarkedAttendance,
           percentage: smAttendancePercentage
         }
       };
     });
 
-    const totalPossibleSessions = Math.max(1, activePeriodSummits.length * 3);
-    const overallAttendancePercentage = (totalSessionsPresent / totalPossibleSessions) * 100;
+    const totalPossibleSessions = totalMarkedSessions;
+    const overallHasMarkedAttendance = totalMarkedSessions > 0;
+    const overallAttendancePercentage = overallHasMarkedAttendance ? (totalSessionsPresent / totalMarkedSessions) * 100 : 0;
     const overallMarksPercentage = totalMaxMarks > 0 ? (totalMarksObtained / totalMaxMarks) * 100 : 0;
     const overallGrade = getGradeFromScore(overallMarksPercentage, 100, settings.gradeRanges);
 
@@ -290,6 +300,8 @@ export function computeComprehensiveReport({
       overallGrade,
       totalSessionsPresent,
       totalPossibleSessions,
+      totalMarkedSessions,
+      overallHasMarkedAttendance,
       overallAttendancePercentage,
       monthWiseMarks,
       // Positions will be populated in next step
@@ -365,7 +377,7 @@ export function computeComprehensiveReport({
     const avgPerStudent = count > 0 ? totalMarks / count : 0;
 
     const totalSessions = clStudents.reduce((acc, s) => acc + s.totalSessionsPresent, 0);
-    const possibleSessions = count * Math.max(1, activePeriodSummits.length * 3);
+    const possibleSessions = clStudents.reduce((acc, s) => acc + (s.totalMarkedSessions || 0), 0);
     const attendancePct = possibleSessions > 0 ? (totalSessions / possibleSessions) * 100 : 0;
 
     // Top 3 students in this class
@@ -390,6 +402,7 @@ export function computeComprehensiveReport({
       marksPercentage: marksPct,
       averagePerStudent: avgPerStudent,
       attendancePercentage: attendancePct,
+      hasMarkedAttendance: possibleSessions > 0,
       top3,
       students: clStudents,
       monthWiseMarks,
@@ -422,7 +435,7 @@ export function computeComprehensiveReport({
     const avgPerMember = count > 0 ? totalMarks / count : 0;
 
     const totalSessions = tmStudents.reduce((acc, s) => acc + s.totalSessionsPresent, 0);
-    const possibleSessions = count * Math.max(1, activePeriodSummits.length * 3);
+    const possibleSessions = tmStudents.reduce((acc, s) => acc + (s.totalMarkedSessions || 0), 0);
     const attendancePct = possibleSessions > 0 ? (totalSessions / possibleSessions) * 100 : 0;
 
     // Top 3 members in this team
@@ -464,6 +477,7 @@ export function computeComprehensiveReport({
       marksPercentage: marksPct,
       averagePerMember: avgPerMember,
       attendancePercentage: attendancePct,
+      hasMarkedAttendance: possibleSessions > 0,
       fieldTotals,
       top3,
       members: tmStudents,
@@ -499,8 +513,9 @@ export function computeComprehensiveReport({
   const collegeTotalMarks = studentReports.reduce((acc, s) => acc + s.totalMarksObtained, 0);
   const collegeTotalMax = studentReports.reduce((acc, s) => acc + s.totalMaxMarks, 0);
   const collegeAvgMarksPct = collegeTotalMax > 0 ? (collegeTotalMarks / collegeTotalMax) * 100 : 0;
-  const collegeAvgAttendancePct = studentReports.length > 0
-    ? studentReports.reduce((acc, s) => acc + s.overallAttendancePercentage, 0) / studentReports.length
+  const markedAttStudents = studentReports.filter((s) => s.overallHasMarkedAttendance);
+  const collegeAvgAttendancePct = markedAttStudents.length > 0
+    ? markedAttStudents.reduce((acc, s) => acc + s.overallAttendancePercentage, 0) / markedAttStudents.length
     : 0;
 
   // 9. Summit-Wise Breakdown (Summit 1 to 5 with team totals)

@@ -573,7 +573,7 @@ export function generateComprehensiveAcademicReportPDF({
       doc.setFont('times', 'bold');
       doc.setFontSize(8);
       doc.setTextColor(...COLORS.teal);
-      const posText = `Sec Rank: #${st.overallSectionRank}  |  Class Rank: #${st.classRank}  |  Team Rank: #${st.teamRank}  |  Total: ${st.totalMarksObtained.toFixed(1)} / ${st.totalMaxMarks} (${st.overallMarksPercentage.toFixed(1)}%, Grade ${st.overallGrade})  |  Att: ${st.overallAttendancePercentage.toFixed(0)}%`;
+      const posText = `Sec Rank: #${st.overallSectionRank}  |  Class Rank: #${st.classRank}  |  Team Rank: #${st.teamRank}  |  Total: ${st.totalMarksObtained.toFixed(1)} / ${st.totalMaxMarks} (${st.overallMarksPercentage.toFixed(1)}%, Grade ${st.overallGrade})  |  Att: ${st.overallHasMarkedAttendance && st.totalSessionsPresent > 0 ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}`;
       doc.text(posText, width - 17, y + 7, { align: 'right' });
 
       y += 14;
@@ -589,7 +589,7 @@ export function generateComprehensiveAcademicReportPDF({
         doc.setFontSize(7.5);
         doc.setTextColor(...COLORS.slate);
         doc.text(
-          `${sp.runningLabel} (${sp.summitDate}) \u2022 Score: ${sp.obtainedMarks.toFixed(1)}/${sp.maxMarks} (${sp.marksPercentage.toFixed(1)}%) \u2022 Att (S/M/E): [${sp.attendance.start.slice(0, 1)}/${sp.attendance.mid.slice(0, 1)}/${sp.attendance.end.slice(0, 1)}] (${sp.attendance.percentage.toFixed(0)}%)`,
+          `${sp.runningLabel} (${sp.summitDate}) \u2022 Score: ${sp.obtainedMarks.toFixed(1)}/${sp.maxMarks} (${sp.marksPercentage.toFixed(1)}%) \u2022 Att (S/M/E): [${sp.attendance.start.slice(0, 1)}/${sp.attendance.mid.slice(0, 1)}/${sp.attendance.end.slice(0, 1)}] (${sp.attendance.hasMarkedAttendance && sp.attendance.sessionsPresent > 0 ? `${sp.attendance.percentage.toFixed(0)}%` : '-'})`,
           20,
           y
         );
@@ -760,7 +760,7 @@ export function generateIndividualStudentReportCardPDF({
       doc.text(prog.grade, 160, y + 4.5);
 
       if (pIdx === 0) {
-        const attStr = `${sp.attendance.start.slice(0, 1)}/${sp.attendance.mid.slice(0, 1)}/${sp.attendance.end.slice(0, 1)} (${sp.attendance.percentage.toFixed(0)}%)`;
+        const attStr = `${sp.attendance.start.slice(0, 1)}/${sp.attendance.mid.slice(0, 1)}/${sp.attendance.end.slice(0, 1)} (${sp.attendance.hasMarkedAttendance && sp.attendance.sessionsPresent > 0 ? `${sp.attendance.percentage.toFixed(0)}%` : '-'})`;
         doc.text(attStr, 175, y + 4.5);
       }
 

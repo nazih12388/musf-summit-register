@@ -190,28 +190,53 @@ export const ProfileScreen = ({
             <ListRow
               icon={History}
               iconTone="teal"
-              title={tr('Attendance Summary & Log', 'ഹാജർ നിലയും ചരിത്രവും')}
-              subtitle={
-                studentAttendanceSummary.total > 0
-                  ? `${studentAttendanceSummary.present} of ${studentAttendanceSummary.total} sessions attended (${studentAttendanceSummary.percentage}%)`
-                  : tr('No attendance sessions recorded yet', 'ഹാജർ രേഖപ്പെടുത്തിയിട്ടില്ല')
+              title={tr('Summit Attendance', 'സമ്മിറ്റ് ഹാജർ')}
+              subtitle={tr(
+                `Total: ${studentAttendanceSummary.summitPresent ?? 0} / 3`,
+                `ആകെ: ${studentAttendanceSummary.summitPresent ?? 0} / 3`
+              )}
+              trailingText={
+                studentAttendanceSummary.summitPctDisplay ||
+                (studentAttendanceSummary.summitPresent > 0 ? `${studentAttendanceSummary.summitPercentage}%` : '-')
               }
-              trailingText={studentAttendanceSummary.total > 0 ? `${studentAttendanceSummary.percentage}%` : undefined}
               onClick={() => setAttendanceOpen((prev) => !prev)}
             />
-            {attendanceOpen && studentAttendanceSummary.logs.length > 0 && (
-              <div className="px-4 py-3 bg-slate-50/70 dark:bg-white/[0.02] space-y-2 max-h-60 overflow-y-auto">
-                {studentAttendanceSummary.logs.map((log, i) => (
-                  <div key={log.id || i} className="flex items-center justify-between gap-2 text-xs">
-                    <div className="min-w-0">
-                      <p className="font-semibold text-[#0F2A4A] dark:text-white truncate">{log.title}</p>
-                      <p className="text-[11px] text-slate-500">{log.date || 'Scheduled'}</p>
+            {attendanceOpen && (
+              <div className="px-4 py-3 bg-slate-50/70 dark:bg-white/[0.02] space-y-2">
+                <div className="grid grid-cols-4 gap-2 text-[11px]">
+                  {[
+                    { key: 'START', label: '1st' },
+                    { key: 'MID', label: '2nd' },
+                    { key: 'END', label: '3rd' }
+                  ].map((ses) => {
+                    const st = studentAttendanceSummary.sessionStatusMap?.[ses.key];
+                    const isMarked = Boolean(st);
+                    const isPres = st && String(st).toLowerCase() !== 'absent';
+                    return (
+                      <div
+                        key={ses.key}
+                        className={`px-2 py-1.5 rounded-xl border text-center font-semibold ${
+                          isMarked
+                            ? isPres
+                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                            : 'bg-white dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] text-slate-500'
+                        }`}
+                      >
+                        <div>{ses.label}</div>
+                        <div className="text-[10px] font-bold mt-0.5">{st || '-'}</div>
+                      </div>
+                    );
+                  })}
+                  <div className="px-2 py-1.5 rounded-xl border bg-teal-50/70 dark:bg-teal-950/30 border-[#0E7C86]/30 text-center font-bold text-[#0F2A4A] dark:text-white">
+                    <div>Total</div>
+                    <div className="text-[10px] text-[#0E7C86] dark:text-teal-300 mt-0.5">
+                      {studentAttendanceSummary.summitPresent ?? 0}/3 (
+                      {studentAttendanceSummary.summitPctDisplay ||
+                        (studentAttendanceSummary.summitPresent > 0 ? `${studentAttendanceSummary.summitPercentage}%` : '-')})
                     </div>
-                    <Tag variant={log.status === 'Present' ? 'success' : log.status === 'Absent' ? 'danger' : 'warning'}>
-                      {log.status}
-                    </Tag>
                   </div>
-                ))}
+                </div>
               </div>
             )}
             <ListRow

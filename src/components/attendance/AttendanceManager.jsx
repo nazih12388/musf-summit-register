@@ -594,7 +594,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center justify-between">
                         <span>Mark for {selectedSession} Session:</span>
                         <span className="font-mono text-[#0E7C86]">
-                          Summit: {hasRecordedInSummit ? `${summitAttPct.toFixed(0)}%` : '0% (Not Marked)'}
+                          Summit: {hasRecordedInSummit && (summitAttData?.present || 0) > 0 ? `${summitAttPct.toFixed(0)}%` : '-'}
                         </span>
                       </div>
 
@@ -804,13 +804,13 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                           </td>
 
                           <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-800 dark:text-slate-200">
-                            {hasRecordedInSummit ? `${summitAttPct.toFixed(0)}%` : '0%'}
+                            {hasRecordedInSummit && (summitAttData?.present || 0) > 0 ? `${summitAttPct.toFixed(0)}%` : '-'}
                           </td>
 
                           <td className="py-2.5 px-4 text-center">
                             <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${isLow ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : 'text-slate-800 dark:text-slate-200'
                               }`}>
-                              {(attData?.totalSessions || 0) > 0 ? `${overallAttPct.toFixed(0)}%` : '0%'}
+                              {(attData?.totalSessions || 0) > 0 && (attData?.presentSessions || 0) > 0 ? `${overallAttPct.toFixed(0)}%` : '-'}
                             </span>
                           </td>
 

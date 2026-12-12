@@ -550,6 +550,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         summitPresent: 0,
         summitTotal: 3,
         summitPercentage: 0,
+        summitPctDisplay: '-',
+        overallPctDisplay: '-',
+        hasMarkedSummitSession: false,
         firstAttendanceTaken: false,
         sessionStatusMap: {},
         logs: []
@@ -593,30 +596,35 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     };
 
     const sessionMarkedPresent = sessionKeys.filter((k) => isPresentLike(sessionStatusMap[k])).length;
+    const hasMarkedSummitSession =
+      sessionKeys.some((k) => Boolean(sessionStatusMap[k])) || activeSummitAtt.length > 0;
     const fallbackPresent = activeSummitAtt.filter((a) => isPresentLike(a.status)).length;
     const summitPresent = sessionMarkedPresent > 0 ? sessionMarkedPresent : fallbackPresent;
-    const summitTotal = activeSummitAtt.length > 0 ? Math.max(3, activeSummitAtt.length) : 0;
-    const summitPercentage = summitTotal > 0 ? Math.round((summitPresent / summitTotal) * 100) : 0;
+    const summitTotal = 3;
+    const summitPercentage = hasMarkedSummitSession ? Math.round((summitPresent / summitTotal) * 100) : 0;
+    const summitPctDisplay = hasMarkedSummitSession && summitPresent > 0 ? `${summitPercentage}%` : '-';
 
     const total = stat?.totalSessions ?? logs.length;
     const present = stat?.presentSessions ?? logs.filter((l) => isPresentLike(l.status)).length;
     const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
-    const allSessionsCompleted = summitTotal > 0 && summitPresent >= summitTotal;
+    const overallPctDisplay = total > 0 && present > 0 ? `${percentage}%` : '-';
+    const allSessionsCompleted = hasMarkedSummitSession && summitPresent >= summitTotal;
     const attendanceStatusLabel = allSessionsCompleted
       ? 'Attended'
       : summitPresent >= 1 || present >= 1
-        ? '1st Attendance Taken'
-        : total > 0
-          ? 'Awaiting 1st Attendance'
-          : 'Not Marked';
+        ? `${summitPresent}/3`
+        : '-';
 
     return {
       percentage,
+      overallPctDisplay,
       present,
       total,
       summitPresent,
       summitTotal,
       summitPercentage,
+      summitPctDisplay,
+      hasMarkedSummitSession,
       allSessionsCompleted,
       attendanceStatusLabel,
       firstAttendanceTaken: summitPresent >= 1 || present >= 1,

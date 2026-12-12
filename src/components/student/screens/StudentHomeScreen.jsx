@@ -437,24 +437,42 @@ export const StudentHomeScreen = ({
             />
             <Card className="space-y-3">
               {studentAttendanceSummary && (
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
                     <p className="text-xs font-bold text-[#0F2A4A] dark:text-white">
                       {studentAttendanceSummary.activeSummitName || 'Summit Attendance'}
                     </p>
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                      {studentAttendanceSummary.summitPresent}/{studentAttendanceSummary.summitTotal}{' '}
-                      {tr('Attended', 'ഹാജരായി')} &middot; {studentAttendanceSummary.summitPercentage}%
-                    </p>
+                    <span className="text-xs font-bold text-[#0E7C86] dark:text-teal-300 tabular-nums">
+                      {tr('Total', 'ആകെ')}: {studentAttendanceSummary.summitPresent}/3 (
+                      {studentAttendanceSummary.summitPctDisplay || (studentAttendanceSummary.summitPresent > 0 ? `${studentAttendanceSummary.summitPercentage}%` : '-')})
+                    </span>
                   </div>
-                  <Tag
-                    variant={studentAttendanceSummary.firstAttendanceTaken ? 'success' : 'grey'}
-                    showDot={studentAttendanceSummary.firstAttendanceTaken}
-                  >
-                    {studentAttendanceSummary.allSessionsCompleted
-                      ? `${studentAttendanceSummary.summitPresent}/${studentAttendanceSummary.summitTotal} Attended`
-                      : studentAttendanceSummary.attendanceStatusLabel || '1st Attendance Taken'}
-                  </Tag>
+                  <div className="grid grid-cols-3 gap-2 text-[11px]">
+                    {[
+                      { key: 'START', label: '1st' },
+                      { key: 'MID', label: '2nd' },
+                      { key: 'END', label: '3rd' }
+                    ].map((ses) => {
+                      const st = studentAttendanceSummary.sessionStatusMap?.[ses.key];
+                      const isMarked = Boolean(st);
+                      const isPres = st && String(st).toLowerCase() !== 'absent';
+                      return (
+                        <div
+                          key={ses.key}
+                          className={`px-2 py-1.5 rounded-xl border text-center font-semibold ${
+                            isMarked
+                              ? isPres
+                                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                                : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                              : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] text-slate-500'
+                          }`}
+                        >
+                          <span>{ses.label}: </span>
+                          <strong>{st || '-'}</strong>
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
               )}
 

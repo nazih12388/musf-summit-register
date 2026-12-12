@@ -119,6 +119,7 @@ export function buildStudentReportData({
 
   const markedSummits = summitsAttended + summitsAbsent;
   const attendancePct = markedSummits > 0 ? Math.round((summitsAttended / markedSummits) * 100) : 0;
+  const attendancePctDisplay = markedSummits > 0 && summitsAttended > 0 ? `${attendancePct}%` : '-';
 
   // Section 2: Non-summit Wing Programs & General Activities
   const regularActivities = [];
@@ -154,7 +155,9 @@ export function buildStudentReportData({
       totalSummits: summitRows.length,
       summitsAttended,
       summitsAbsent,
+      markedSummits,
       attendancePct,
+      attendancePctDisplay,
       summitRows
     },
     regularActivities
@@ -310,7 +313,7 @@ export function printSingleStudentReport(params) {
       </div>
       <div class="sr-kpi">
         <div class="sr-kpi-label">Summit Attendance %</div>
-        <div class="sr-kpi-val" style="color:#0E7C86;">${summitSummary.attendancePct}%</div>
+        <div class="sr-kpi-val" style="color:#0E7C86;">${summitSummary.attendancePctDisplay || '-'}</div>
       </div>
     </div>
 

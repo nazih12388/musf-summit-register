@@ -423,7 +423,7 @@ export function exportComprehensiveReportExcel(reportData, periodTitle, reportTy
           "Score": "-",
           "Grade": "-",
           "Summit Attendance (S/M/E)": `${sp.attendance.start}/${sp.attendance.mid}/${sp.attendance.end}`,
-          "Summit Attendance %": `${sp.attendance.percentage.toFixed(0)}%`
+          "Summit Attendance %": sp.attendance.hasMarkedAttendance && sp.attendance.sessionsPresent > 0 ? `${sp.attendance.percentage.toFixed(0)}%` : "-"
         });
       } else {
         sp.programs.forEach(prog => {
@@ -439,7 +439,7 @@ export function exportComprehensiveReportExcel(reportData, periodTitle, reportTy
             "Score": prog.statusText,
             "Grade": prog.grade,
             "Summit Attendance (S/M/E)": `${sp.attendance.start}/${sp.attendance.mid}/${sp.attendance.end}`,
-            "Summit Attendance %": `${sp.attendance.percentage.toFixed(0)}%`
+            "Summit Attendance %": sp.attendance.hasMarkedAttendance && sp.attendance.sessionsPresent > 0 ? `${sp.attendance.percentage.toFixed(0)}%` : "-"
           });
         });
       }

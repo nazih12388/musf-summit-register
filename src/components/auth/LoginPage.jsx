@@ -90,7 +90,7 @@ export const LoginPage = ({ isDark, setIsDark }) => {
   };
 
   return (
-    <div className="min-h-[100dvh] h-[100dvh] w-full overflow-y-auto md:overflow-hidden relative flex flex-col justify-between bg-gradient-to-br from-[#E2EDFD] via-[#ECF3FE] to-[#D5E6FC] dark:from-[#081220] dark:via-[#0C1B30] dark:to-[#07101C] text-slate-800 dark:text-slate-100 font-sans select-none selection:bg-[#07244C] selection:text-white">
+    <div className="min-h-[100dvh] md:h-[100dvh] w-full overflow-y-auto md:overflow-hidden relative flex flex-col justify-between bg-gradient-to-br from-[#E2EDFD] via-[#ECF3FE] to-[#D5E6FC] dark:from-[#081220] dark:via-[#0C1B30] dark:to-[#07101C] text-slate-800 dark:text-slate-100 font-sans select-none selection:bg-[#07244C] selection:text-white">
       
       {/* ========================================================================= */}
       {/* 1. DEDICATED MOBILE FULL-SCREEN BACKGROUND (Reference: Image Mockup)      */}
@@ -426,9 +426,9 @@ export const LoginPage = ({ isDark, setIsDark }) => {
       </main>
 
       {/* ========================================================================= */}
-      {/* 5. INSTITUTIONAL BOTTOM FOOTER & BATCH 7 DEDICATION (Desktop Clean)       */}
+      {/* 5. INSTITUTIONAL BOTTOM FOOTER & BATCH 7 DEDICATION (Mobile + Desktop)    */}
       {/* ========================================================================= */}
-      <footer className="hidden md:flex shrink-0 relative z-20 w-full max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-6 pb-2.5 sm:pb-3 flex-row items-center justify-between gap-2 text-[10px] sm:text-xs text-[#5D779B] dark:text-slate-400">
+      <footer className="flex shrink-0 relative z-20 w-full max-w-4xl lg:max-w-5xl mx-auto px-4 sm:px-6 pt-1 pb-4 sm:pb-3 flex-col-reverse sm:flex-row items-center justify-between gap-2 text-[10px] sm:text-xs text-[#5D779B] dark:text-slate-400">
         <div className="flex items-center gap-1.5 truncate max-w-[50%] sm:max-w-none">
           <span className="truncate">&copy; {new Date().getFullYear()} Majlis Umariyya Wafy College &bull; Puramannur</span>
         </div>

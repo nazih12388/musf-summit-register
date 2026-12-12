@@ -159,26 +159,13 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
         }
       });
 
-      // Certificates Earned
+      // Certificates Earned (ONLY explicitly allocated & published by Admin / Office Bearer)
       const studentCerts = (certificates || []).filter(c => {
         const matchesStudent = c.studentId === student.id || (student.cicNo && c.cicNo === student.cicNo);
-        if (!matchesStudent) return false;
+        if (!matchesStudent || c.isPublished === false) return false;
         if (selectedMonth === 'all') return true;
         const dateStr = c.issueDate || c.issuedDate || c.createdAt;
         return dateStr && dateStr.startsWith(selectedMonth);
-      });
-
-      // Also add derived wing certificates
-      competitionWins.forEach(win => {
-        if (!studentCerts.some(c => c.title === win.programTitle || c.programTitle === win.programTitle)) {
-          studentCerts.push({
-            title: win.programTitle,
-            awardTitle: `${win.place} - ${win.programTitle}`,
-            wingName: win.wingName,
-            place: win.place,
-            issueDate: win.date
-          });
-        }
       });
 
       return {
@@ -188,6 +175,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
         totalPrograms: allRegistered.length,
         attendedCount,
         attendancePercent,
+        attendancePercentDisplay: allRegistered.length > 0 && attendedCount > 0 ? `${attendancePercent}%` : '-',
         registeredPrograms: allRegistered,
         competitionWins,
         firstPlaceWins: competitionWins.filter(w => w.place.includes('1st')).length,
@@ -213,14 +201,15 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
       totalCerts += sr.certificates.length;
     });
 
-    const avgAttendance = totalProgramEngagements > 0
+    const avgAttendance = totalProgramEngagements > 0 && totalAttendedEngagements > 0
       ? Math.round((totalAttendedEngagements / totalProgramEngagements) * 100)
-      : 0;
+      : null;
 
     return {
       totalStudents,
       totalProgramEngagements,
       avgAttendance,
+      avgAttendanceDisplay: avgAttendance !== null ? `${avgAttendance}%` : '-',
       totalWins,
       totalFirstPlaces,
       totalCerts
@@ -307,7 +296,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
             <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">Program Engagements:</td>
             <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: 900; color: #002B7F;">${summaryMetrics.totalProgramEngagements}</td>
             <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">Average Attendance:</td>
-            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: 900; color: #002B7F;">${summaryMetrics.avgAttendance}%</td>
+            <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: 900; color: #002B7F;">${summaryMetrics.avgAttendanceDisplay}</td>
           </tr>
           <tr style="background: #ffffff;">
             <td style="border: 1px solid #cbd5e1; padding: 6px 10px; font-weight: bold;">Prizes &amp; Wins:</td>
@@ -355,7 +344,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
                 </td>
                 <td style="border: 1px solid #cbd5e1; padding: 6px 6px; text-align: center;">
                   <span style="color: ${sr.attendancePercent >= 75 ? '#16a34a' : '#d97706'}; font-weight: bold;">
-                    ${sr.attendedCount} / ${sr.totalPrograms} (${sr.attendancePercent}%)
+                    ${sr.attendedCount} / ${sr.totalPrograms} (${sr.attendancePercentDisplay})
                   </span>
                 </td>
                 <td style="border: 1px solid #cbd5e1; padding: 6px 8px;">
@@ -455,7 +444,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
       "House Team": sr.teamName,
       "Total Registered Programs": sr.totalPrograms,
       "Total Attended": sr.attendedCount,
-      "Attendance %": `${sr.attendancePercent}%`,
+      "Attendance %": sr.attendancePercentDisplay,
       "1st Place Wins": sr.firstPlaceWins,
       "Total Prizes Won": sr.competitionWins.length,
       "Certificates Earned": sr.certificates.length,
@@ -493,7 +482,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
       "House Team": sr.teamName,
       "Total Registered Programs": sr.totalPrograms,
       "Total Attended": sr.attendedCount,
-      "Attendance %": `${sr.attendancePercent}%`,
+      "Attendance %": sr.attendancePercentDisplay,
       "1st Place Wins": sr.firstPlaceWins,
       "Total Prizes Won": sr.competitionWins.length,
       "Certificates Earned": sr.certificates.length
@@ -635,7 +624,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
             <div className="p-2.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/40 border border-teal-200/60 dark:border-teal-800/40">
               <span className="text-[#0E7C86] dark:text-teal-400 text-[11px] block font-semibold">Avg Attendance</span>
               <span className="text-base sm:text-lg font-black text-teal-700 dark:text-teal-300 tabular-nums leading-none">
-                {summaryMetrics.avgAttendance}%
+                {summaryMetrics.avgAttendanceDisplay}
               </span>
             </div>
 
@@ -733,7 +722,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
                         {/* Student Metrics Badges */}
                         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto text-xs">
                           <span className="px-2.5 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] dark:text-teal-300 font-bold border border-teal-200 dark:border-teal-800">
-                            {sr.attendedCount} / {sr.totalPrograms} Attended ({sr.attendancePercent}%)
+                            {sr.attendedCount} / {sr.totalPrograms} Attended ({sr.attendancePercentDisplay})
                           </span>
                           {sr.firstPlaceWins > 0 && (
                             <span className="px-2.5 py-1 rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 font-bold border border-amber-200 dark:border-amber-800 flex items-center gap-1">
