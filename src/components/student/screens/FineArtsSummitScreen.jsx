@@ -194,31 +194,22 @@ export const FineArtsSummitScreen = ({
             </Card>
           )}
 
-          <SectionHeader
-            title={tr('Registered summit programs', 'പങ്കെടുക്കുന്ന ഇനങ്ങൾ')}
-            count={registeredSummitPrograms.length}
-          />
-
-          {registeredSummitPrograms.length === 0 ? (
-            <EmptyState
-              icon={Award}
-              title={tr('No summit registrations recorded', 'സമ്മിറ്റ് മത്സരങ്ങളിൽ രജിസ്റ്റർ ചെയ്തിട്ടില്ല')}
-            />
-          ) : (
-            <Card noPadding divided>
-              {registeredSummitPrograms.map((item, idx) => {
-                const progTitle = item.programName || item.program?.name || item.program?.title || 'Summit Competition';
-                const detailsParts = [
-                  item.summitName,
-                  item.fieldName,
-                  item.division && item.format ? `${item.division} (${item.format})` : null,
-                  item.timeVenue
-                ].filter(Boolean);
-                const memberInfo = item.teamMembers?.length > 0
-                  ? ` • ${item.teamName || 'Team'}: ${item.teamMembers.join(', ')}`
-                  : '';
-                return (
-                  <React.Fragment key={item.program?.id || idx}>
+          {(() => {
+            const upcomingSummitItems = registeredSummitPrograms.filter((item) => !item.isCompletedOrPast);
+            const pastSummitItems = registeredSummitPrograms.filter((item) => item.isCompletedOrPast);
+            const renderSummitEventRow = (item, idx) => {
+              const progTitle = item.programName || item.program?.name || item.program?.title || 'Summit Competition';
+              const detailsParts = [
+                item.summitName,
+                item.fieldName,
+                item.division && item.format ? `${item.division} (${item.format})` : null,
+                item.timeVenue
+              ].filter(Boolean);
+              const memberInfo = item.teamMembers?.length > 0
+                ? ` • ${item.teamName || 'Team'}: ${item.teamMembers.join(', ')}`
+                : '';
+              return (
+                <React.Fragment key={item.program?.id || idx}>
                   <ListRow
                     icon={BookOpen}
                     iconTone={item.isPublished ? 'amber' : 'teal'}
@@ -234,9 +225,13 @@ export const FineArtsSummitScreen = ({
                         <Tag key="abs" variant="danger">
                           Registered • Absent
                         </Tag>
-                      ) : !item.isPublished && item.timeStatus === 'Live Now' ? (
+                      ) : item.timeStatus === 'Live Now' && !item.isPublished ? (
                         <Tag key="live" variant="success" showDot>
                           Live Now
+                        </Tag>
+                      ) : !item.isCompletedOrPast ? (
+                        <Tag key="up" variant="teal">
+                          Upcoming
                         </Tag>
                       ) : null,
                       !item.isAbsent && item.grade && item.grade !== '-' ? (
@@ -266,11 +261,50 @@ export const FineArtsSummitScreen = ({
                     index={idx}
                   />
                   {(item.program?.enableDriveUpload || item.program?.allowDriveUpload || item.program?.requiresDriveUpload) && <StudentDriveUploadCard item={item} />}
-                  </React.Fragment>
-                );
-              })}
-            </Card>
-          )}
+                </React.Fragment>
+              );
+            };
+
+            return (
+              <div className="space-y-4">
+                {upcomingSummitItems.length > 0 && (
+                  <div className="space-y-2.5">
+                    <SectionHeader
+                      title={tr('Upcoming Events', 'വരാനിരിക്കുന്ന മത്സരങ്ങൾ')}
+                      count={upcomingSummitItems.length}
+                    />
+                    <Card noPadding divided>
+                      {upcomingSummitItems.map(renderSummitEventRow)}
+                    </Card>
+                  </div>
+                )}
+
+                <SectionHeader
+                  title={
+                    upcomingSummitItems.length > 0
+                      ? tr('Completed & Evaluated Events', 'പൂർത്തിയാക്കിയ മത്സരങ്ങൾ')
+                      : tr('Registered summit programs', 'പങ്കെടുക്കുന്ന ഇനങ്ങൾ')
+                  }
+                  count={upcomingSummitItems.length > 0 ? pastSummitItems.length : registeredSummitPrograms.length}
+                />
+
+                {registeredSummitPrograms.length === 0 ? (
+                  <EmptyState
+                    icon={Award}
+                    title={tr('No summit registrations recorded', 'സമ്മിറ്റ് മത്സരങ്ങളിൽ രജിസ്റ്റർ ചെയ്തിട്ടില്ല')}
+                  />
+                ) : upcomingSummitItems.length > 0 && pastSummitItems.length === 0 ? (
+                  <p className="text-xs text-slate-400 italic px-1">
+                    {tr('All your registered events are listed under Upcoming Events above.', 'നിങ്ങളുടെ എല്ലാ മത്സരങ്ങളും മുകളിൽ വരാനിരിക്കുന്നവയിൽ ഉണ്ട്.')}
+                  </p>
+                ) : (
+                  <Card noPadding divided>
+                    {(upcomingSummitItems.length > 0 ? pastSummitItems : registeredSummitPrograms).map(renderSummitEventRow)}
+                  </Card>
+                )}
+              </div>
+            );
+          })()}
         </div>
       )}
     </div>

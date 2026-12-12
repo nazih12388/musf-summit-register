@@ -1006,7 +1006,9 @@ export const AppProvider = ({ children }) => {
             if (isConsideredPresent(rec.status)) {
               presentSessions++;
             }
-            if (summitStats[rec.summitId]) {
+            const sessKey = String(rec.session || '').trim().toUpperCase();
+            const isSummitSession = sessKey === 'START' || sessKey === 'MID' || sessKey === 'END';
+            if (rec.summitId && summitStats[rec.summitId] && (isSummitSession || !rec.programId)) {
               summitStats[rec.summitId].total++;
               if (isConsideredPresent(rec.status)) {
                 summitStats[rec.summitId].present++;
@@ -1015,13 +1017,22 @@ export const AppProvider = ({ children }) => {
           }
         });
 
+        let markedSummitCount = 0;
         Object.keys(summitStats).forEach(sId => {
           const item = summitStats[sId];
-          item.percentage = item.total > 0 ? (item.present / item.total) * 100 : 0;
+          if (item.total > 0) {
+            markedSummitCount++;
+            const expectedInSummit = Math.max(3, item.total);
+            item.percentage = (item.present / expectedInSummit) * 100;
+          } else {
+            item.percentage = 0;
+          }
         });
 
-        const percentage = totalSessions > 0 ? (presentSessions / totalSessions) * 100 : 0;
-        const isLowAttendance = percentage < (settings?.lowAttendanceThreshold || 75);
+        const expectedTotal =
+          markedSummitCount > 0 ? Math.max(markedSummitCount * 3, totalSessions) : totalSessions;
+        const percentage = expectedTotal > 0 ? (presentSessions / expectedTotal) * 100 : 0;
+        const isLowAttendance = expectedTotal > 0 && percentage < (settings?.lowAttendanceThreshold || 75);
 
         map[st.id] = {
           totalSessions,

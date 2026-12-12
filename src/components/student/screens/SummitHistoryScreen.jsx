@@ -154,6 +154,61 @@ export const SummitHistoryScreen = ({
                   )}
                 </div>
 
+                {/* 3 Attendance Boxes (1st, 2nd, 3rd) + Total */}
+                {(() => {
+                  const sessMap = item.summitSessionStatus || {};
+                  const isPresentSess = (st) => {
+                    const s = String(st || '').toLowerCase();
+                    return s === 'present' || s === 'late' || s === 'excused' || s === 'attended';
+                  };
+                  const sessList = [
+                    { key: 'START', label: '1st' },
+                    { key: 'MID', label: '2nd' },
+                    { key: 'END', label: '3rd' }
+                  ];
+                  const presentCount =
+                    typeof item.summitAttPresent === 'number'
+                      ? item.summitAttPresent
+                      : sessList.filter((s) => isPresentSess(sessMap[s.key])).length;
+                  const totalDisplay =
+                    item.summitAttPctDisplay ||
+                    (presentCount > 0 ? `${Math.round((presentCount / 3) * 100)}%` : '-');
+                  return (
+                    <div className="space-y-1.5 pt-1">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                          {tr('Summit Attendance', 'സമ്മിറ്റ് ഹാജർ')}
+                        </span>
+                        <span className="font-bold text-[#0F2A4A] dark:text-white tabular-nums">
+                          {tr('Total', 'ആകെ')}: {presentCount}/3 ({totalDisplay})
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-2 text-[11px]">
+                        {sessList.map((ses) => {
+                          const st = sessMap[ses.key];
+                          const isMarked = Boolean(st);
+                          const isPres = isMarked && isPresentSess(st);
+                          return (
+                            <div
+                              key={ses.key}
+                              className={`px-2 py-1.5 rounded-xl border text-center font-semibold ${
+                                isMarked
+                                  ? isPres
+                                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
+                                    : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
+                                  : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] text-slate-500'
+                              }`}
+                            >
+                              <div>{ses.label}</div>
+                              <div className="text-[10px] font-bold mt-0.5">{st || '-'}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-[#0E7C86]" />

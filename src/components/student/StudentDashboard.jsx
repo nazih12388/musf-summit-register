@@ -498,6 +498,24 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         const teamMembers = Array.isArray(myEntry.memberIds) && myEntry.memberIds.length > 0
           ? myEntry.memberIds.map((id) => (students || []).find((s) => s.id === id)?.name).filter(Boolean)
           : [];
+        const itemSummitId = prog.summitId || sm?.id || 'default';
+        const smAttForItem = (attendance || []).filter(
+          (a) => a.studentId === student?.id && a.summitId === itemSummitId
+        );
+        const summitSessionStatus = {
+          START: smAttForItem.find((a) => String(a.session || '').toUpperCase() === 'START')?.status || null,
+          MID: smAttForItem.find((a) => String(a.session || '').toUpperCase() === 'MID')?.status || null,
+          END: smAttForItem.find((a) => String(a.session || '').toUpperCase() === 'END')?.status || null
+        };
+        const isSessionPresentStatus = (st) => {
+          const s = String(st || '').toLowerCase();
+          return s === 'present' || s === 'late' || s === 'excused' || s === 'attended';
+        };
+        const summitAttPresent = ['START', 'MID', 'END'].filter((k) =>
+          isSessionPresentStatus(summitSessionStatus[k])
+        ).length;
+        const summitAttPctDisplay =
+          summitAttPresent > 0 ? `${Math.round((summitAttPresent / 3) * 100)}%` : '-';
 
         list.push({
           program: prog,
@@ -505,7 +523,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           entry: myEntry,
           topic: myEntry?.topic || prog.topic || '',
           chestNo: myEntry?.chestNo || '',
-          summitId: prog.summitId || sm?.id || 'default',
+          summitId: itemSummitId,
           summitName: sm?.name || 'Summit',
           summitDate: prog.date || sm?.date || '',
           timeVenue,
@@ -534,7 +552,10 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           position: isPublished && !isAbsentEntry ? (res?.position || '-') : '-',
           completionStatus,
           timeStatus,
-          isCompletedOrPast
+          isCompletedOrPast,
+          summitSessionStatus,
+          summitAttPresent,
+          summitAttPctDisplay
         });
       }
     });

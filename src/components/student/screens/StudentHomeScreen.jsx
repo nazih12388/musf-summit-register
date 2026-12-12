@@ -168,8 +168,10 @@ export const StudentHomeScreen = ({
 
   const nextProgram = allUpcomingPrograms[0] || null;
   const comingUpPreview = useMemo(() => {
-    if (allUpcomingPrograms.length <= 1) return allUpcomingPrograms.slice(0, 3);
-    return allUpcomingPrograms.slice(1, 4);
+    if (allUpcomingPrograms.length > 0) {
+      return allUpcomingPrograms.slice(0, 4);
+    }
+    return [];
   }, [allUpcomingPrograms]);
 
   const isStudentRegistered = (prog) => {

@@ -529,6 +529,17 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                 const overallAttPct = attData?.percentage || 0;
                 const isLow = attData?.isLowAttendance && (attData?.totalSessions || 0) > 0;
                 const currentStatus = statusMap[student.id];
+                const showSummitPct = Boolean(
+                  currentStatus &&
+                  currentStatus !== 'Absent' &&
+                  hasRecordedInSummit &&
+                  (summitAttData?.present || 0) > 0
+                ) || Boolean(
+                  !currentStatus &&
+                  hasRecordedInSummit &&
+                  (summitAttData?.present || 0) > 0 &&
+                  summitAttPct < 100
+                );
 
                 return (
                   <div
@@ -594,7 +605,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                       <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5 flex items-center justify-between">
                         <span>Mark for {selectedSession} Session:</span>
                         <span className="font-mono text-[#0E7C86]">
-                          Summit: {hasRecordedInSummit && (summitAttData?.present || 0) > 0 ? `${summitAttPct.toFixed(0)}%` : '-'}
+                          Summit: {showSummitPct ? `${summitAttPct.toFixed(0)}%` : '-'}
                         </span>
                       </div>
 
@@ -701,6 +712,14 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                       const overallAttPct = (attData?.totalSessions || 0) > 0 ? attData.percentage : 0;
                       const isLow = attData?.isLowAttendance && (attData?.totalSessions || 0) > 0;
                       const currentStatus = statusMap[student.id];
+                      const showSummitCellPct =
+                        (hasRecordedInSummit &&
+                          (summitAttData?.present || 0) > 0 &&
+                          (Boolean(currentStatus) || summitAttPct < 100));
+                      const showOverallCellPct =
+                        (attData?.totalSessions || 0) > 0 &&
+                        (attData?.presentSessions || 0) > 0 &&
+                        (Boolean(currentStatus) || overallAttPct < 100);
 
                       return (
                         <tr key={student.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 transition">
@@ -804,13 +823,13 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                           </td>
 
                           <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-800 dark:text-slate-200">
-                            {hasRecordedInSummit && (summitAttData?.present || 0) > 0 ? `${summitAttPct.toFixed(0)}%` : '-'}
+                            {showSummitCellPct ? `${summitAttPct.toFixed(0)}%` : '-'}
                           </td>
 
                           <td className="py-2.5 px-4 text-center">
                             <span className={`px-2 py-0.5 rounded text-xs font-mono font-bold ${isLow ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300' : 'text-slate-800 dark:text-slate-200'
                               }`}>
-                              {(attData?.totalSessions || 0) > 0 && (attData?.presentSessions || 0) > 0 ? `${overallAttPct.toFixed(0)}%` : '-'}
+                              {showOverallCellPct ? `${overallAttPct.toFixed(0)}%` : '-'}
                             </span>
                           </td>
 

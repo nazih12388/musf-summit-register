@@ -134,6 +134,46 @@ export const ProgramsScreen = ({
 
         {segment === 'upcoming' && (
           <div className="space-y-4">
+            {myProgramsList.length > 0 && (
+              <div className="space-y-2.5">
+                <SectionHeader
+                  title={tr('Upcoming Summit Events', 'വരാനിരിക്കുന്ന സമ്മിറ്റ് മത്സരങ്ങൾ')}
+                  count={myProgramsList.length}
+                />
+                <Card noPadding divided>
+                  {myProgramsList.map((item, idx) => {
+                    const progTitle = item.programName || item.program?.name || item.program?.title || 'Summit Event';
+                    return (
+                      <ListRow
+                        key={item.program?.id || idx}
+                        dateBlock={formatDateBadge(item.summitDate || item.program?.date)}
+                        title={progTitle}
+                        subtitle={[item.summitName, item.fieldName, item.timeVenue].filter(Boolean).join(' • ')}
+                        tags={[
+                          item.topic ? (
+                            <Tag key="topic" variant="teal">
+                              Topic: {item.topic}
+                            </Tag>
+                          ) : null,
+                          item.timeStatus === 'Live Now' ? (
+                            <Tag key="live" variant="success" showDot>
+                              Live Now
+                            </Tag>
+                          ) : (
+                            <Tag key="up" variant="teal">
+                              Upcoming
+                            </Tag>
+                          )
+                        ].filter(Boolean)}
+                        showChevron={false}
+                        index={idx}
+                      />
+                    );
+                  })}
+                </Card>
+              </div>
+            )}
+
             {/* Search & Wing Filter Pills */}
             <div className="space-y-2.5">
               <div className="relative">
