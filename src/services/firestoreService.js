@@ -296,6 +296,20 @@ export const retryPendingWrites = async () => {
   notifySyncStatus();
 };
 
+let beforeWriteHook = null;
+
+export const setBeforeCloudWriteHook = (fn) => {
+  beforeWriteHook = typeof fn === 'function' ? fn : null;
+};
+
+const runBeforeWriteHook = async (collectionName) => {
+  if (beforeWriteHook && collectionName !== COLLECTIONS.USERS) {
+    try {
+      await beforeWriteHook();
+    } catch (_) {}
+  }
+};
+
 /**
  * Atomic Single Document Write:
  * Only writes the single document that changed.
@@ -309,6 +323,8 @@ export const saveDoc = async (collectionName, id, data, merge = true) => {
   if (collectionName === COLLECTIONS.AUDIT_LOGS) {
     return true;
   }
+
+  await runBeforeWriteHook(collectionName);
 
   const cleanData = JSON.parse(JSON.stringify(data));
   cleanData.id = docId;
@@ -338,6 +354,8 @@ export const removeDoc = async (collectionName, id) => {
   if (!db || !collectionName || id === undefined || id === null) return;
   const docId = String(id);
 
+  await runBeforeWriteHook(collectionName);
+
   try {
     const docRef = doc(db, collectionName, docId);
     await deleteDoc(docRef);
@@ -360,6 +378,8 @@ export const removeDoc = async (collectionName, id) => {
  */
 export const batchSaveDocs = async (collectionName, items, chunkSize = 400) => {
   if (!db || !collectionName || !Array.isArray(items) || items.length === 0) return 0;
+
+  await runBeforeWriteHook(collectionName);
 
   let totalWritten = 0;
   const effectiveChunkSize = Math.min(chunkSize, 400);
@@ -401,6 +421,8 @@ export const batchSaveDocs = async (collectionName, items, chunkSize = 400) => {
  */
 export const batchRemoveDocs = async (collectionName, ids, chunkSize = 400) => {
   if (!db || !collectionName || !Array.isArray(ids) || ids.length === 0) return 0;
+
+  await runBeforeWriteHook(collectionName);
 
   let totalDeleted = 0;
   const effectiveChunkSize = Math.min(chunkSize, 400);

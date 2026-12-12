@@ -71,11 +71,11 @@ service cloud.firestore {
     }
 
     // Core union configuration & reference catalogs
-    match /classes/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /teams/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /sections/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /fields/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /categories/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /classes/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
+    match /teams/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
+    match /sections/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
+    match /fields/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
+    match /categories/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
     match /summits/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts'); }
     match /programs/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts'); }
     match /programLibrary/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts'); }
@@ -112,8 +112,9 @@ service cloud.firestore {
     // Students directory
     match /students/{studentId} {
       allow read: if isSignedIn();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (
+      allow create: if isAdmin() || isExecutive() || isConvener();
+      allow delete: if isAdmin() || isExecutive();
+      allow update: if isAdmin() || isExecutive() || isConvener() || (
         isOwnerStudent(studentId) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'cicNo', 'classId', 'teamId'])
       );

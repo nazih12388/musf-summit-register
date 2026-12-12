@@ -60,7 +60,8 @@ import {
   subscribeSyncStatus,
   getSyncStatus,
   getCloudUsage,
-  retryPendingWrites
+  retryPendingWrites,
+  setBeforeCloudWriteHook
 } from '../services/firestoreService';
 import { migrateLocalDataToCloud } from '../services/migrationService';
 import { touchSyncModule } from '../services/syncManager';
@@ -117,6 +118,8 @@ export const AppProvider = ({ children }) => {
 
   const [authUid, setAuthUid] = useState(() => auth?.currentUser?.uid || '');
   const [authReady, setAuthReady] = useState(() => !auth || Boolean(auth?.currentUser));
+  const lastSyncedRoleSigRef = useRef('');
+  const syncRolePromiseRef = useRef(null);
 
   useEffect(() => {
     if (!auth) {
@@ -1768,9 +1771,9 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
-    // Shared helper: ensure /users/{uid} has active role before role-restricted Firestore writes
+    // Shared helper: ensure /users/{uid} has active role before role-restricted Firestore writes (cached per role signature)
     const ensureAuthRoleDocSynced = async () => {
-      if (!db || !auth) return;
+      if (!db || !auth || !activeUser) return;
       let fbUser = auth.currentUser;
       if (!fbUser) {
         try {
@@ -1778,7 +1781,7 @@ export const AppProvider = ({ children }) => {
           fbUser = cred?.user || null;
         } catch (_) {}
       }
-      if (!fbUser?.uid || !activeUser) return;
+      if (!fbUser?.uid) return;
       const isTreasurerDesig = String(
         activeUser.designation || activeUser.unionOfficial?.designation || ''
       ).toLowerCase().includes('treasur');
@@ -1797,7 +1800,14 @@ export const AppProvider = ({ children }) => {
         wingIdsArr.push('fine_arts');
       }
 
-      await setDoc(
+      const sig = `${fbUser.uid}|${activeUser.role || 'student'}|${effectivePositionId || ''}|${activeUser.studentId || ''}|${activeUser.assignedWingId || ''}|${wingIdsArr.join(',')}`;
+      if (lastSyncedRoleSigRef.current === sig) return;
+      if (syncRolePromiseRef.current) {
+        await syncRolePromiseRef.current;
+        if (lastSyncedRoleSigRef.current === sig) return;
+      }
+
+      const promise = setDoc(
         doc(db, COLLECTIONS.USERS, fbUser.uid),
         {
           uid: fbUser.uid,
@@ -1812,8 +1822,22 @@ export const AppProvider = ({ children }) => {
           updatedAt: new Date().toISOString()
         },
         { merge: true }
-      ).catch(() => {});
+      )
+        .then(() => {
+          lastSyncedRoleSigRef.current = sig;
+        })
+        .catch(() => {})
+        .finally(() => {
+          syncRolePromiseRef.current = null;
+        });
+      syncRolePromiseRef.current = promise;
+      await promise;
     };
+
+    useEffect(() => {
+      setBeforeCloudWriteHook(() => ensureAuthRoleDocSynced());
+      return () => setBeforeCloudWriteHook(null);
+    }, [activeUser?.id, activeUser?.role, activeUser?.positionId, activeUser?.studentId, activeUser?.assignedWingId, authUid, wings?.length]);
 
     // SUMMIT-WISE PROGRAM ASSIGNMENT & MATRIX
     const assignProgramToSummit = (summitId, programData, actor, options = {}) => {
