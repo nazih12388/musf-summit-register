@@ -72,6 +72,7 @@ export const ProgramManagement = () => {
     toggleSummitRegistrationLock,
     nominateStudentForProgram,
     removeStudentEntry,
+    updateEntryTopic,
     updateProgram,
     updateEntrySubmission,
     duplicateProgram,
@@ -154,6 +155,9 @@ export const ProgramManagement = () => {
   const [participantSearch, setParticipantSearch] = useState('');
   const [selectedGroupMemberIds, setSelectedGroupMemberIds] = useState([]);
   const [groupNameInput, setGroupNameInput] = useState('');
+  const [participantTopicInput, setParticipantTopicInput] = useState('');
+  const [editingTopicEntryId, setEditingTopicEntryId] = useState(null);
+  const [editingTopicValue, setEditingTopicValue] = useState('');
   const [assignError, setAssignError] = useState('');
 
   // Cancel Program Confirm
@@ -637,6 +641,9 @@ export const ProgramManagement = () => {
     setParticipantSearch('');
     setSelectedGroupMemberIds([]);
     setGroupNameInput('');
+    setParticipantTopicInput('');
+    setEditingTopicEntryId(null);
+    setEditingTopicValue('');
     setAssignError('');
   };
 
@@ -650,7 +657,8 @@ export const ProgramManagement = () => {
         programId: managingProgram.id,
         memberIds: selectedGroupMemberIds,
         teamId: managingTeamId,
-        groupName: groupNameInput
+        groupName: groupNameInput,
+        topic: participantTopicInput
       }, currentUser?.username);
       if (!res.success) {
         setAssignError(res.error);
@@ -659,6 +667,7 @@ export const ProgramManagement = () => {
       setAssignError('');
       setSelectedGroupMemberIds([]);
       setGroupNameInput('');
+      setParticipantTopicInput('');
       setParticipantSearch('');
     } else {
       if (selectedStudentIds.length === 0) {
@@ -669,7 +678,8 @@ export const ProgramManagement = () => {
         const res = nominateStudentForProgram({
           programId: managingProgram.id,
           studentId: stId,
-          teamId: managingTeamId
+          teamId: managingTeamId,
+          topic: participantTopicInput
         }, currentUser?.username);
         if (!res.success) {
           setAssignError(res.error);
@@ -678,6 +688,7 @@ export const ProgramManagement = () => {
       }
       setAssignError('');
       setSelectedStudentIds([]);
+      setParticipantTopicInput('');
       setParticipantSearch('');
     }
   };
@@ -2451,22 +2462,79 @@ export const ProgramManagement = () => {
                     return (
                       <div key={entry.id} className="p-2.5 space-y-2 hover:bg-slate-50 dark:hover:bg-slate-800">
                         <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="font-bold text-slate-900 dark:text-white truncate">
-                              {displayTitle}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-bold text-slate-900 dark:text-white truncate flex items-center gap-1.5 flex-wrap">
+                              <span>{displayTitle}</span>
+                              {entry.chestNo && (
+                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                  #{entry.chestNo}
+                                </span>
+                              )}
                             </div>
                             <div className="text-[11px] text-slate-400 truncate">
                               {entry.memberIds ? `${memberStudents.length} members • ${displaySub}` : st?.cicNo}
                             </div>
+                            {entry.topic && editingTopicEntryId !== entry.id && (
+                              <div className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold">
+                                <span>Topic: {entry.topic}</span>
+                              </div>
+                            )}
                           </div>
 
-                          <button
-                            onClick={() => removeStudentEntry(entry.id, currentUser?.username)}
-                            className="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition shrink-0"
-                          >
-                            Remove
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTopicEntryId(entry.id);
+                                setEditingTopicValue(entry.topic || '');
+                              }}
+                              className="px-2 py-1 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 hover:bg-teal-100 text-[10px] font-bold transition"
+                            >
+                              {entry.topic ? 'Edit Topic' : '+ Topic'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => removeStudentEntry(entry.id, currentUser?.username)}
+                              className="px-2 py-1 rounded-lg text-rose-600 hover:bg-rose-50 text-[11px] font-semibold transition"
+                            >
+                              Remove
+                            </button>
+                          </div>
                         </div>
+                        {editingTopicEntryId === entry.id && (
+                          <div className="flex items-center gap-1.5 pt-1">
+                            <input
+                              type="text"
+                              value={editingTopicValue}
+                              onChange={(e) => setEditingTopicValue(e.target.value)}
+                              placeholder="Enter assigned topic / title..."
+                              className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                if (typeof updateEntryTopic === 'function') {
+                                  await updateEntryTopic(entry.id, editingTopicValue, currentUser?.username || 'fine_arts');
+                                }
+                                setEditingTopicEntryId(null);
+                                setEditingTopicValue('');
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#0E7C86] text-white text-[11px] font-bold"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTopicEntryId(null);
+                                setEditingTopicValue('');
+                              }}
+                              className="px-2 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        )}
                         {entrySub && (
                           <div className="space-y-1.5">
                             <div className="flex items-center justify-between gap-2">
@@ -2567,6 +2635,19 @@ export const ProgramManagement = () => {
                   </div>
                 );
               })()}
+
+              <div className="pt-1">
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                  Assigned Topic / Title (Optional)
+                </label>
+                <input
+                  type="text"
+                  value={participantTopicInput}
+                  onChange={(e) => setParticipantTopicInput(e.target.value)}
+                  placeholder="e.g. Modern Media Ethics / Contemporary Culture"
+                  className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+                />
+              </div>
 
               <button
                 type="submit"

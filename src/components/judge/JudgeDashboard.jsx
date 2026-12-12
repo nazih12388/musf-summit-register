@@ -1070,6 +1070,16 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                     );
                                   })}
                                   <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 flex items-center gap-2 flex-wrap">
+                                    {entry.chestNo && (
+                                      <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.08] text-[#0F2A4A] dark:text-slate-200">
+                                        {entry.chestNo}
+                                      </span>
+                                    )}
+                                    {entry.topic && (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px]">
+                                        Topic: {entry.topic}
+                                      </span>
+                                    )}
                                     <span>{tm?.name || 'House Team'} &middot; {entryMembers.length} {entryMembers.length === 1 ? 'member' : 'members'}</span>
                                     {isSavedClean && (
                                       <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1098,8 +1108,20 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                                    {tm?.name || 'House Team'} &middot; {st?.cicNo || entryMembers[0]?.cicNo || 'CIC'} &middot; {classLabel} &middot; {sectionLabel}
+                                  <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
+                                    {entry.chestNo && (
+                                      <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.08] text-[#0F2A4A] dark:text-slate-200 text-[10px]">
+                                        {entry.chestNo}
+                                      </span>
+                                    )}
+                                    {entry.topic && (
+                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px]">
+                                        Topic: {entry.topic}
+                                      </span>
+                                    )}
+                                    <span className="truncate">
+                                      {tm?.name || 'House Team'} &middot; {st?.cicNo || entryMembers[0]?.cicNo || 'CIC'} &middot; {classLabel} &middot; {sectionLabel}
+                                    </span>
                                   </p>
                                 </>
                               )}

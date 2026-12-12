@@ -306,8 +306,15 @@ export const AuthProvider = ({ children }) => {
               currentUser.unionOfficial?.positionId ||
               (isTreasurerDesig ? 'treasurer' : null);
             const wingIdsArr = Array.isArray(currentUser.assignedWingIds)
-              ? currentUser.assignedWingIds
+              ? [...currentUser.assignedWingIds]
               : (currentUser.assignedWingId && currentUser.assignedWingId !== 'all' ? [currentUser.assignedWingId] : []);
+            if (
+              (String(currentUser.assignedWingId || '').toLowerCase().includes('fine') ||
+                wingIdsArr.some(w => String(w || '').toLowerCase().includes('fine'))) &&
+              !wingIdsArr.includes('fine_arts')
+            ) {
+              wingIdsArr.push('fine_arts');
+            }
 
             const userDocRef = doc(db, COLLECTIONS.USERS, fbUser.uid);
             const payload = {

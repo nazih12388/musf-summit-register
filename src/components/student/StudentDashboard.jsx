@@ -503,6 +503,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           program: prog,
           programName: prog.name || prog.title || 'Summit Competition',
           entry: myEntry,
+          topic: myEntry?.topic || '',
+          chestNo: myEntry?.chestNo || '',
           summitId: prog.summitId || sm?.id || 'default',
           summitName: sm?.name || 'Summit',
           summitDate: prog.date || sm?.date || '',

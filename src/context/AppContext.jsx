@@ -1787,8 +1787,15 @@ export const AppProvider = ({ children }) => {
         activeUser.unionOfficial?.positionId ||
         (isTreasurerDesig ? 'treasurer' : null);
       const wingIdsArr = Array.isArray(activeUser.assignedWingIds)
-        ? activeUser.assignedWingIds
+        ? [...activeUser.assignedWingIds]
         : (activeUser.assignedWingId && activeUser.assignedWingId !== 'all' ? [activeUser.assignedWingId] : []);
+      const hasFineArtsRef =
+        String(activeUser.assignedWingId || '').toLowerCase().includes('fine') ||
+        wingIdsArr.some(w => String(w || '').toLowerCase().includes('fine')) ||
+        (wings || []).some(w => (w.id === activeUser.assignedWingId || wingIdsArr.includes(w.id)) && (w.isSummitModule || String(w.name || '').toLowerCase().includes('fine art')));
+      if (hasFineArtsRef && !wingIdsArr.includes('fine_arts')) {
+        wingIdsArr.push('fine_arts');
+      }
 
       await setDoc(
         doc(db, COLLECTIONS.USERS, fbUser.uid),
@@ -1998,11 +2005,20 @@ export const AppProvider = ({ children }) => {
     };
 
     // STUDENT NOMINATION / REGISTRATION (WITH SECTION, SLOT LIMIT & 2-LEADER ENFORCEMENT)
-    const nominateStudentForProgram = ({ programId, studentId, memberIds, teamId, groupName }, actor, actorUserId, actorTitle) => {
+    const nominateStudentForProgram = ({ programId, studentId, memberIds, teamId, groupName, topic }, actor, actorUserId, actorTitle) => {
       const prog = programs.find(p => p.id === programId);
       if (!prog) return { success: false, error: 'Program not found.' };
 
-      const isAdmin = actor === 'admin' || actor?.role === 'admin' || actor?.includes?.('admin') || actor?.includes?.('convener') || actor?.role === 'convener' || actor?.includes?.('secretary') || actor?.includes?.('chairman') || actor?.role === 'executive';
+      const isAdmin =
+        ['admin', 'executive', 'convener'].includes(activeUser?.role) ||
+        actor === 'admin' ||
+        actor?.role === 'admin' ||
+        actor?.includes?.('admin') ||
+        actor?.includes?.('convener') ||
+        actor?.role === 'convener' ||
+        actor?.includes?.('secretary') ||
+        actor?.includes?.('chairman') ||
+        actor?.role === 'executive';
       const summit = summitsMap[prog.summitId];
       if ((prog.registrationLocked || summit?.registrationLocked) && !isAdmin) {
         return { success: false, error: 'Registration is locked for this summit/program. Only administrators can make modifications.' };
@@ -2083,13 +2099,17 @@ export const AppProvider = ({ children }) => {
           memberIds,
           teamId,
           chestNo,
+          topic: String(topic || '').trim(),
           nominatedBy: displayActor,
           nominatedByUsername: actor,
           nominatedAt: new Date().toISOString()
         };
 
-        saveDoc(COLLECTIONS.ENTRIES, newEntry.id, newEntry);
         setEntries(prev => [...prev, newEntry]);
+        (async () => {
+          await ensureAuthRoleDocSynced();
+          await saveDoc(COLLECTIONS.ENTRIES, newEntry.id, newEntry);
+        })();
         memberIds.forEach(mid => {
           sendNotification(mid, 'Program Nomination', `You were registered for group event in "${prog.name}" by ${displayActor}`, 'assignment');
         });
@@ -2160,13 +2180,17 @@ export const AppProvider = ({ children }) => {
           studentId,
           teamId: st.teamId,
           chestNo: st.chestNo || `C-${100 + entries.length + 1}`,
+          topic: String(topic || '').trim(),
           nominatedBy: displayActor,
           nominatedByUsername: actor,
           nominatedAt: new Date().toISOString()
         };
 
-        saveDoc(COLLECTIONS.ENTRIES, newEntry.id, newEntry);
         setEntries(prev => [...prev, newEntry]);
+        (async () => {
+          await ensureAuthRoleDocSynced();
+          await saveDoc(COLLECTIONS.ENTRIES, newEntry.id, newEntry);
+        })();
         sendNotification(studentId, 'Program Nomination', `You were nominated for "${prog.name}" by ${displayActor}`, 'assignment');
 
         // Synchronize & notify Co-Leader & Admin
@@ -2189,7 +2213,16 @@ export const AppProvider = ({ children }) => {
 
       const prog = programs.find(p => p.id === entry.programId);
       const summit = summitsMap[prog?.summitId];
-      const isAdmin = actor === 'admin' || actor?.role === 'admin' || actor?.includes?.('admin') || actor?.includes?.('convener') || actor?.role === 'convener' || actor?.includes?.('secretary') || actor?.includes?.('chairman') || actor?.role === 'executive';
+      const isAdmin =
+        ['admin', 'executive', 'convener'].includes(activeUser?.role) ||
+        actor === 'admin' ||
+        actor?.role === 'admin' ||
+        actor?.includes?.('admin') ||
+        actor?.includes?.('convener') ||
+        actor?.role === 'convener' ||
+        actor?.includes?.('secretary') ||
+        actor?.includes?.('chairman') ||
+        actor?.role === 'executive';
 
       if ((prog?.registrationLocked || summit?.registrationLocked) && !isAdmin) {
         return { success: false, error: 'Registration is locked for this summit. Only administrators can remove entries.' };
@@ -2213,6 +2246,24 @@ export const AppProvider = ({ children }) => {
 
       addAuditLog(actor, 'REMOVE_ENTRY', `[${displayActor}] Removed nomination entry for ${st?.name || 'group'} in ${prog?.name}`);
       return { success: true };
+    };
+
+    const updateEntryTopic = async (entryId, topic, actor = 'fine_arts') => {
+      if (!entryId) return false;
+      const nowIso = new Date().toISOString();
+      const cleanTopic = String(topic || '').trim();
+      const existingEntry = (entries || []).find(e => e.id === entryId);
+      if (!existingEntry) return false;
+      const updatedDoc = {
+        ...existingEntry,
+        topic: cleanTopic,
+        updatedAt: nowIso
+      };
+      setEntries(prev => prev.map(e => (e.id === entryId ? updatedDoc : e)));
+      await ensureAuthRoleDocSynced();
+      const ok = await saveDoc(COLLECTIONS.ENTRIES, entryId, updatedDoc);
+      addAuditLog(actor, 'UPDATE_ENTRY_TOPIC', `Updated topic for entry ${entryId} to "${cleanTopic}"`);
+      return ok;
     };
 
     const updateEntrySubmission = async (entryId, submissionData, actor = 'student') => {
@@ -5511,6 +5562,7 @@ export const AppProvider = ({ children }) => {
         toggleAttendanceSessionLock,
         deleteAttendanceRecord,
         deleteAttendanceSession,
+        updateEntryTopic,
         updateEntrySubmission,
         addNotice,
         updateNotice,

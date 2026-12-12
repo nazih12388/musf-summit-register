@@ -382,6 +382,11 @@ export const ProgramsScreen = ({
                         title={progTitle}
                         subtitle={`${detailsParts.join(' • ')}${memberInfo}`}
                         tags={[
+                          item.topic ? (
+                            <Tag key="topic" variant="teal">
+                              Topic: {item.topic}
+                            </Tag>
+                          ) : null,
                           item.isAbsent ? (
                             <Tag key="st" variant="danger">
                               Registered • Absent
