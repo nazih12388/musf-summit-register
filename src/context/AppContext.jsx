@@ -488,32 +488,10 @@ export const AppProvider = ({ children }) => {
       );
     });
     bindCollection(COLLECTIONS.WING_PROGRAMS, setWingPrograms);
-    bindCollection(COLLECTIONS.JOIN_REQUESTS, setWingJoinRequests);
     bindCollection(COLLECTIONS.FEES, setFees);
     bindCollection(COLLECTIONS.SPORTS_GROUPS, setSportsGroups);
     bindCollection(COLLECTIONS.SPORTS_FIXTURES, setSportsFixtures);
     bindCollection(COLLECTIONS.BANNERS, setBanners);
-    bindCollection(COLLECTIONS.ACCOUNT_BOOK, setAccountBook, [], (docs) => {
-      return (docs || []).filter(item => {
-        if (!item) return false;
-        // Purge legacy mock demo account entries
-        if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'demo_1', 'demo_2'].includes(item.id)) return false;
-        if (item.id?.startsWith('demo') || item.isDemo) return false;
-        if (/demo|sample|dummy|test transaction/i.test(item.purpose || '')) return false;
-        if (/demo|sample|dummy|test/i.test(item.remarks || '')) return false;
-        return true;
-      });
-    });
-    bindCollection(COLLECTIONS.SUBSCRIPTIONS, setSubscriptions, [], (docs) => {
-      return (docs || []).filter(sub => {
-        if (!sub) return false;
-        // Purge legacy mock demo subscription receipts
-        if (['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(sub.id)) return false;
-        if (sub.id?.startsWith('demo') || sub.isDemo) return false;
-        if (/demo|sample|test/i.test(sub.remarks || '')) return false;
-        return true;
-      });
-    });
     bindCollection(COLLECTIONS.ENTRIES, setEntries);
     bindCollection(COLLECTIONS.MARKS, setMarks);
     bindCollection(COLLECTIONS.ATTENDANCE, setAttendance);
@@ -577,45 +555,128 @@ export const AppProvider = ({ children }) => {
     };
   }, [executiveMinutesEnabled]);
 
-  // Scoped low-read listeners for Payments (limit 20 + pagination), Dues, and Audit Logs (limit 50)
+  // Role-scoped listeners for Payments, Dues, Subscriptions, Account Book, Wing Join Requests, and Audit Logs
   useEffect(() => {
-    if (!db || !activeUser) return;
+    if (!db || !authReady || !authUid || !activeUser) return;
     const unsubs = [];
 
+    const isQuietPermErr = (err) =>
+      err?.code === 'permission-denied' ||
+      String(err?.message || '').includes('Missing or insufficient permissions');
+
     try {
-      const sId = activeUser.studentId || activeUser.id;
-      const isStudent = activeUser.role === 'student';
+      const isAdminOrExec = activeUser.role === 'admin' || activeUser.role === 'executive';
+      const isTreasurerRole =
+        activeUser.role === 'treasurer' ||
+        activeUser.positionId === 'treasurer' ||
+        activeUser.unionOfficial?.positionId === 'treasurer' ||
+        String(activeUser.designation || activeUser.unionOfficial?.designation || '').toLowerCase().includes('treasur');
+      const isConvenerRole = activeUser.role === 'convener';
+      const sId = activeUser.studentId || (activeUser.role === 'student' ? activeUser.id : '');
 
-      const paymentsQuery = isStudent && sId
-        ? query(collection(db, COLLECTIONS.PAYMENTS), where('studentId', '==', sId), limit(paymentLimit))
-        : query(collection(db, COLLECTIONS.PAYMENTS), orderBy('createdAt', 'desc'), limit(paymentLimit));
+      // 1. Payments
+      if (isAdminOrExec || isTreasurerRole || sId) {
+        const paymentsQuery = (isAdminOrExec || isTreasurerRole)
+          ? query(collection(db, COLLECTIONS.PAYMENTS), orderBy('createdAt', 'desc'), limit(paymentLimit))
+          : query(collection(db, COLLECTIONS.PAYMENTS), where('studentId', '==', sId), limit(paymentLimit));
 
-      unsubs.push(onSnapshot(paymentsQuery, (snap) => {
-        const docs = snap.docs
-          .map(d => ({ ...d.data(), id: d.id }))
-          .sort((a, b) => String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || '')));
-        setPayments(docs);
-      }, (err) => {
-        console.warn('[Firestore Sync] Payments listener notice:', err?.message || err);
-      }));
+        unsubs.push(onSnapshot(paymentsQuery, (snap) => {
+          const docs = snap.docs
+            .map(d => ({ ...d.data(), id: d.id }))
+            .sort((a, b) => String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || '')));
+          setPayments(docs);
+        }, (err) => {
+          if (!isQuietPermErr(err)) console.warn('[Firestore Sync] Payments listener notice:', err?.message || err);
+        }));
+      } else {
+        setPayments([]);
+      }
 
-      const duesQuery = isStudent && sId
-        ? query(collection(db, COLLECTIONS.DUES), where('studentId', '==', sId))
-        : collection(db, COLLECTIONS.DUES);
+      // 2. Dues
+      if (isAdminOrExec || isTreasurerRole || sId) {
+        const duesQuery = (isAdminOrExec || isTreasurerRole)
+          ? collection(db, COLLECTIONS.DUES)
+          : query(collection(db, COLLECTIONS.DUES), where('studentId', '==', sId));
 
-      unsubs.push(onSnapshot(duesQuery, (snap) => {
-        setDues(snap.docs.map(d => ({ ...d.data(), id: d.id })));
-      }, (err) => {
-        console.warn('[Firestore Sync] Dues listener notice:', err?.message || err);
-      }));
+        unsubs.push(onSnapshot(duesQuery, (snap) => {
+          setDues(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+        }, (err) => {
+          if (!isQuietPermErr(err)) console.warn('[Firestore Sync] Dues listener notice:', err?.message || err);
+        }));
+      } else {
+        setDues([]);
+      }
 
-      if (!isStudent) {
+      // 3. Subscriptions
+      if (isAdminOrExec || isTreasurerRole || sId) {
+        const subsQuery = (isAdminOrExec || isTreasurerRole)
+          ? collection(db, COLLECTIONS.SUBSCRIPTIONS)
+          : query(collection(db, COLLECTIONS.SUBSCRIPTIONS), where('studentId', '==', sId));
+
+        unsubs.push(onSnapshot(subsQuery, (snap) => {
+          const docs = snap.docs
+            .map(d => ({ ...d.data(), id: d.id }))
+            .filter(sub => {
+              if (!sub) return false;
+              if (['rec_2601', 'rec_2602', 'rec_2603', 'rec_2604', 'rec_2605'].includes(sub.id)) return false;
+              if (sub.id?.startsWith('demo') || sub.isDemo) return false;
+              if (/demo|sample|test/i.test(sub.remarks || '')) return false;
+              return true;
+            });
+          setSubscriptions(docs);
+        }, (err) => {
+          if (!isQuietPermErr(err)) console.warn('[Firestore Sync] Subscriptions listener notice:', err?.message || err);
+        }));
+      } else {
+        setSubscriptions([]);
+      }
+
+      // 4. Account Book (Admin, Executive, Treasurer only)
+      if (isAdminOrExec || isTreasurerRole) {
+        unsubs.push(onSnapshot(collection(db, COLLECTIONS.ACCOUNT_BOOK), (snap) => {
+          const docs = snap.docs
+            .map(d => ({ ...d.data(), id: d.id }))
+            .filter(item => {
+              if (!item) return false;
+              if (['ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'demo_1', 'demo_2'].includes(item.id)) return false;
+              if (item.id?.startsWith('demo') || item.isDemo) return false;
+              if (/demo|sample|dummy|test transaction/i.test(item.purpose || '')) return false;
+              if (/demo|sample|dummy|test/i.test(item.remarks || '')) return false;
+              return true;
+            });
+          setAccountBook(docs);
+        }, (err) => {
+          if (!isQuietPermErr(err)) console.warn('[Firestore Sync] AccountBook listener notice:', err?.message || err);
+        }));
+      } else {
+        setAccountBook([]);
+      }
+
+      // 5. Wing Join Requests (Admin, Executive, Convener, or own student)
+      if (isAdminOrExec || isConvenerRole || sId) {
+        const joinQuery = (isAdminOrExec || isConvenerRole)
+          ? collection(db, COLLECTIONS.JOIN_REQUESTS)
+          : query(collection(db, COLLECTIONS.JOIN_REQUESTS), where('studentId', '==', sId));
+
+        unsubs.push(onSnapshot(joinQuery, (snap) => {
+          setWingJoinRequests(snap.docs.map(d => ({ ...d.data(), id: d.id })));
+        }, (err) => {
+          if (!isQuietPermErr(err)) console.warn('[Firestore Sync] WingJoinRequests listener notice:', err?.message || err);
+        }));
+      } else {
+        setWingJoinRequests([]);
+      }
+
+      // 6. Audit Logs (Admin & Executive only)
+      if (isAdminOrExec) {
         const auditQuery = query(collection(db, COLLECTIONS.AUDIT_LOGS), orderBy('timestamp', 'desc'), limit(auditLimit));
         unsubs.push(onSnapshot(auditQuery, (snap) => {
           setAuditLogs(snap.docs.map(d => ({ ...d.data(), id: d.id })));
         }, (err) => {
-          console.warn('[Firestore Sync] Audit listener notice:', err?.message || err);
+          if (!isQuietPermErr(err)) console.warn('[Firestore Sync] Audit listener notice:', err?.message || err);
         }));
+      } else {
+        setAuditLogs([]);
       }
     } catch (e) {
       console.warn('[Firestore Sync] Scoped listeners notice:', e);
@@ -626,7 +687,7 @@ export const AppProvider = ({ children }) => {
         try { if (typeof u === 'function') u(); } catch (_) {}
       });
     };
-  }, [activeUser?.id, activeUser?.role, activeUser?.studentId, paymentLimit, auditLimit]);
+  }, [authUid, authReady, activeUser?.id, activeUser?.role, activeUser?.positionId, activeUser?.studentId, paymentLimit, auditLimit]);
 
 
   // 1-Click Multi-Device Backup & Direct Sync Tools
