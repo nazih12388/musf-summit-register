@@ -384,8 +384,9 @@ export const AuthProvider = ({ children }) => {
           positionId: 'admin',
           designation: 'Central Administrator'
         };
-        if (db) {
-          setDoc(doc(db, COLLECTIONS.USERS, 'admin'), {
+        if (db && auth?.currentUser?.uid) {
+          setDoc(doc(db, COLLECTIONS.USERS, auth.currentUser.uid), {
+            uid: auth.currentUser.uid,
             id: 'admin_general',
             username: 'MUSF',
             name: 'MUSF Admin',

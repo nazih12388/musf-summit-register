@@ -15,15 +15,15 @@ service cloud.firestore {
     }
 
     function userRole() {
-      return request.auth.token.role != null
+      return ('role' in request.auth.token && request.auth.token.role != null)
         ? request.auth.token.role
-        : (hasUserDoc() ? userData().role : '');
+        : (hasUserDoc() && 'role' in userData() && userData().role != null ? userData().role : '');
     }
 
     function userPosition() {
-      return request.auth.token.positionId != null
+      return ('positionId' in request.auth.token && request.auth.token.positionId != null)
         ? request.auth.token.positionId
-        : (hasUserDoc() ? userData().positionId : '');
+        : (hasUserDoc() && 'positionId' in userData() && userData().positionId != null ? userData().positionId : '');
     }
 
     function isAdmin() {
@@ -57,9 +57,8 @@ service cloud.firestore {
     function hasWingAccess(wingId) {
       return isExecutive() || (
         isConvener() && hasUserDoc() && (
-          userData().assignedWingId == 'all' ||
-          userData().assignedWingId == wingId ||
-          (userData().assignedWingIds is list && wingId in userData().assignedWingIds)
+          ('assignedWingId' in userData() && (userData().assignedWingId == 'all' || userData().assignedWingId == wingId)) ||
+          ('assignedWingIds' in userData() && userData().assignedWingIds is list && wingId in userData().assignedWingIds)
         )
       );
     }
@@ -67,7 +66,7 @@ service cloud.firestore {
     function isOwnerStudent(studentId) {
       return isSignedIn() && studentId is string && studentId.size() > 0 && (
         request.auth.uid == studentId ||
-        (hasUserDoc() && userData().studentId == studentId)
+        (hasUserDoc() && 'studentId' in userData() && userData().studentId == studentId)
       );
     }
 
@@ -80,7 +79,7 @@ service cloud.firestore {
     match /summits/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /programs/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /programLibrary/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /settings/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
+    match /settings/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || isTreasurer(); }
     match /positions/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /unionOfficials/{id} {
       allow read: if isSignedIn();

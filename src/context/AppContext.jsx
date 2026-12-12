@@ -3740,7 +3740,7 @@ export const AppProvider = ({ children }) => {
     const updateSettings = async (updates, actor) => {
       const next = { ...settings, ...updates };
       setSettings(next);
-      if (['admin', 'executive', 'convener'].includes(activeUser?.role)) {
+      if (['admin', 'executive', 'convener', 'treasurer'].includes(activeUser?.role)) {
         if (db && auth) {
           let fbUser = auth.currentUser;
           if (!fbUser) {
