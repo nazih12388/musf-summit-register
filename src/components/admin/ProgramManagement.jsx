@@ -145,8 +145,14 @@ export const ProgramManagement = () => {
     summitId: '',
     enableDriveUpload: false,
     driveFolderUrl: DEFAULT_DRIVE_FOLDER_URL,
-    driveScriptUrl: DEFAULT_APPS_SCRIPT_URL
+    driveScriptUrl: DEFAULT_APPS_SCRIPT_URL,
+    topic: ''
   });
+
+  // Manage Topics Modal State
+  const [topicsModalProg, setTopicsModalProg] = useState(null);
+  const [programTopicDraft, setProgramTopicDraft] = useState('');
+  const [entryTopicDrafts, setEntryTopicDrafts] = useState({});
 
   // Participant Management Modal State
   const [managingProgram, setManagingProgram] = useState(null);
@@ -579,8 +585,22 @@ export const ProgramManagement = () => {
       summitId: prog.summitId || selectedSummitId,
       enableDriveUpload: Boolean(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload),
       driveFolderUrl: prog.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL,
-      driveScriptUrl: prog.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL
+      driveScriptUrl: prog.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL,
+      topic: prog.topic || ''
     });
+  };
+
+  // Open Manage Topics Modal
+  const handleOpenTopicsModal = (prog) => {
+    if (!prog) return;
+    setTopicsModalProg(prog);
+    setProgramTopicDraft(prog.topic || '');
+    const progEntries = (entries || []).filter((e) => e.programId === prog.id);
+    const initialDrafts = {};
+    progEntries.forEach((e) => {
+      initialDrafts[e.id] = e.topic || '';
+    });
+    setEntryTopicDrafts(initialDrafts);
   };
 
   // Save Edit Program
@@ -601,7 +621,8 @@ export const ProgramManagement = () => {
       allowDriveUpload: Boolean(editProgForm.enableDriveUpload),
       requiresDriveUpload: Boolean(editProgForm.enableDriveUpload),
       driveFolderUrl: (editProgForm.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL).trim(),
-      driveScriptUrl: (editProgForm.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL).trim()
+      driveScriptUrl: (editProgForm.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL).trim(),
+      topic: (editProgForm.topic || '').trim()
     }, currentUser?.username);
 
     setEditingProgram(null);
@@ -1302,6 +1323,20 @@ export const ProgramManagement = () => {
 
                           <button
                             type="button"
+                            onClick={() => handleOpenTopicsModal(prog)}
+                            className={`px-2 py-1 rounded-lg text-[10px] font-bold border transition inline-flex items-center gap-1 ${
+                              (prog.topic || entries.some(e => e.programId === prog.id && e.topic))
+                                ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-300'
+                                : 'bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#0E7C86] hover:text-[#0E7C86]'
+                            }`}
+                            title="Assign or edit Topic for this program / participants"
+                          >
+                            <Tag className="w-3 h-3" />
+                            <span>Topic</span>
+                          </button>
+
+                          <button
+                            type="button"
                             onClick={() => handleUnassignFromTargetTeam(prog.id, prog.name)}
                             className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition shrink-0"
                             title={`Unassign "${prog.name}" from ${selectedTargetTeam?.name}`}
@@ -1766,6 +1801,19 @@ export const ProgramManagement = () => {
                               </button>
 
                               <button
+                                onClick={() => handleOpenTopicsModal(prog)}
+                                className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition ${
+                                  (prog.topic || progEntries.some(e => e.topic))
+                                    ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-700 dark:text-amber-300'
+                                    : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                }`}
+                                title="Add or edit Topics for program / participants"
+                              >
+                                <Tag className="w-3.5 h-3.5" />
+                                <span>Topics</span>
+                              </button>
+
+                              <button
                                 onClick={() => handleOpenParticipantModal(prog)}
                                 className="px-2.5 py-1.5 rounded-lg bg-[#0E7C86] hover:bg-[#14919D] text-white font-semibold text-xs flex items-center gap-1 shadow-xs"
                                 title="Manage enrolled students"
@@ -2010,6 +2058,18 @@ export const ProgramManagement = () => {
                                   All Teams
                                 </button>
                                 <button
+                                  onClick={() => handleOpenTopicsModal(prog)}
+                                  className={`px-2 py-1 rounded text-[11px] font-semibold flex items-center gap-1 ${
+                                    (prog.topic || progEntries.some(e => e.topic))
+                                      ? 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-300'
+                                      : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                                  }`}
+                                  title="Add or edit Topics"
+                                >
+                                  <Tag className="w-3 h-3" />
+                                  <span>Topics</span>
+                                </button>
+                                <button
                                   onClick={() => handleOpenParticipantModal(prog)}
                                   className="p-1.5 rounded-lg bg-[#0E7C86] hover:bg-[#14919D] text-white"
                                   title="Manage Students"
@@ -2130,6 +2190,18 @@ export const ProgramManagement = () => {
                           <span>Edit &amp; Judges</span>
                         </button>
                         <button
+                          onClick={() => handleOpenTopicsModal(prog)}
+                          className={`px-2.5 py-1.5 rounded-xl border text-xs font-semibold flex items-center gap-1 ${
+                            (prog.topic || progEntries.some(e => e.topic))
+                              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-700 dark:text-amber-300'
+                              : 'border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-300'
+                          }`}
+                          title="Add or edit Topics"
+                        >
+                          <Tag className="w-3.5 h-3.5" />
+                          <span>Topics</span>
+                        </button>
+                        <button
                           onClick={() => handleOpenParticipantModal(prog)}
                           className="px-3 py-1.5 rounded-xl bg-[#0E7C86] text-white text-xs font-semibold flex items-center gap-1.5 shadow-xs"
                         >
@@ -2227,6 +2299,19 @@ export const ProgramManagement = () => {
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono font-bold"
                 />
               </div>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                Program Topic / Theme (Optional)
+              </label>
+              <input
+                type="text"
+                value={editProgForm.topic || ''}
+                onChange={(e) => setEditProgForm(prev => ({ ...prev, topic: e.target.value }))}
+                placeholder="e.g. Digital Media Ethics & Society"
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
             </div>
 
             {/* GOOGLE DRIVE FILE UPLOAD SETTINGS */}
@@ -2657,6 +2742,111 @@ export const ProgramManagement = () => {
               </button>
             </form>
           </div>
+        </Modal>
+      )}
+
+      {/* MANAGE TOPICS MODAL (FINE ARTS OFFICIALS) */}
+      {topicsModalProg && (
+        <Modal
+          isOpen={Boolean(topicsModalProg)}
+          onClose={() => setTopicsModalProg(null)}
+          title={`Manage Topics: ${topicsModalProg.name}`}
+          maxWidth="max-w-2xl"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              await updateProgram(
+                topicsModalProg.id,
+                { topic: (programTopicDraft || '').trim() },
+                currentUser?.username || 'fine_arts'
+              );
+              const progEntries = (entries || []).filter((en) => en.programId === topicsModalProg.id);
+              for (const en of progEntries) {
+                const nextVal = (entryTopicDrafts[en.id] ?? en.topic ?? '').trim();
+                if (nextVal !== (en.topic || '').trim() && typeof updateEntryTopic === 'function') {
+                  await updateEntryTopic(en.id, nextVal, currentUser?.username || 'fine_arts');
+                }
+              }
+              setTopicsModalProg(null);
+              setAssignToast(`Saved topics for "${topicsModalProg.name}"!`);
+              setTimeout(() => setAssignToast(''), 3000);
+            }}
+            className="space-y-4 text-xs"
+          >
+            <div className="p-3.5 rounded-xl bg-teal-50/60 dark:bg-teal-950/30 border border-[#0E7C86]/25 space-y-1.5">
+              <label className="block font-bold text-[#0F2A4A] dark:text-white">
+                Common Program Topic / Theme (Optional — visible to all contestants &amp; judges)
+              </label>
+              <input
+                type="text"
+                value={programTopicDraft}
+                onChange={(e) => setProgramTopicDraft(e.target.value)}
+                placeholder="Enter common topic for this program..."
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <h5 className="font-bold text-[#0F2A4A] dark:text-white">
+                Participant-Specific Topics ({(entries || []).filter((en) => en.programId === topicsModalProg.id).length} entries)
+              </h5>
+              <div className="max-h-64 overflow-y-auto border border-slate-200 dark:border-slate-800 rounded-xl divide-y divide-slate-100 dark:divide-slate-800">
+                {(entries || []).filter((en) => en.programId === topicsModalProg.id).length === 0 ? (
+                  <div className="p-5 text-center text-slate-400">
+                    No participants enrolled yet. Use &ldquo;Students&rdquo; to assign participants or set a Common Program Topic above.
+                  </div>
+                ) : (
+                  (entries || [])
+                    .filter((en) => en.programId === topicsModalProg.id)
+                    .map((en) => {
+                      const st = students.find((s) => s.id === en.studentId);
+                      const tm = teams.find((t) => t.id === en.teamId);
+                      const label =
+                        Array.isArray(en.memberIds) && en.memberIds.length > 0
+                          ? en.memberIds.map((id) => students.find((s) => s.id === id)?.name).filter(Boolean).join(', ')
+                          : st?.name || en.groupName || 'Participant';
+                      return (
+                        <div key={en.id} className="p-2.5 flex flex-col sm:flex-row sm:items-center gap-2">
+                          <div className="sm:w-56 min-w-0 shrink-0">
+                            <div className="font-bold text-slate-900 dark:text-white truncate">{label}</div>
+                            <div className="text-[10px] text-slate-500 flex items-center gap-1.5">
+                              {tm?.name && <span className="font-semibold text-[#0E7C86]">{tm.name}</span>}
+                              {en.chestNo && <span className="font-mono">#{en.chestNo}</span>}
+                            </div>
+                          </div>
+                          <input
+                            type="text"
+                            value={entryTopicDrafts[en.id] ?? en.topic ?? ''}
+                            onChange={(e) =>
+                              setEntryTopicDrafts((prev) => ({ ...prev, [en.id]: e.target.value }))
+                            }
+                            placeholder="Assigned topic for this contestant..."
+                            className="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                          />
+                        </div>
+                      );
+                    })
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+              <button
+                type="button"
+                onClick={() => setTopicsModalProg(null)}
+                className="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#14919D] text-white font-bold shadow-xs"
+              >
+                Save All Topics
+              </button>
+            </div>
+          </form>
         </Modal>
       )}
 

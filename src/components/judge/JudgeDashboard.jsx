@@ -1075,9 +1075,9 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                         {entry.chestNo}
                                       </span>
                                     )}
-                                    {entry.topic && (
+                                    {(entry.topic || selectedEvent?.topic) && (
                                       <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px]">
-                                        Topic: {entry.topic}
+                                        Topic: {entry.topic || selectedEvent?.topic}
                                       </span>
                                     )}
                                     <span>{tm?.name || 'House Team'} &middot; {entryMembers.length} {entryMembers.length === 1 ? 'member' : 'members'}</span>
@@ -1114,9 +1114,9 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                         {entry.chestNo}
                                       </span>
                                     )}
-                                    {entry.topic && (
+                                    {(entry.topic || selectedEvent?.topic) && (
                                       <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px]">
-                                        Topic: {entry.topic}
+                                        Topic: {entry.topic || selectedEvent?.topic}
                                       </span>
                                     )}
                                     <span className="truncate">

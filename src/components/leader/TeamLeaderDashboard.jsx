@@ -268,6 +268,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
   const [nomineeSearch, setNomineeSearch] = useState('');
   const [selectedGroupNominees, setSelectedGroupNominees] = useState([]);
   const [groupNameInput, setGroupNameInput] = useState('');
+  const [nominationTopicInput, setNominationTopicInput] = useState('');
   const [nominationError, setNominationError] = useState('');
   const [nominationSuccess, setNominationSuccess] = useState('');
   const [memberFilterStatus, setMemberFilterStatus] = useState('all');
@@ -418,6 +419,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
     setNomineeSearch('');
     setSelectedGroupNominees([]);
     setGroupNameInput('');
+    setNominationTopicInput('');
     setNominationError('');
     setNominationSuccess('');
   };
@@ -434,7 +436,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
         programId: nominatingProgram.id,
         memberIds: selectedGroupNominees,
         teamId: myTeam.id,
-        groupName: groupNameInput.trim()
+        groupName: groupNameInput.trim(),
+        topic: nominationTopicInput.trim()
       }, currentUser.username, currentUser.id, leaderTitle);
       if (!res.success) {
         setNominationError(res.error);
@@ -443,6 +446,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
       setNominationSuccess('Group successfully enrolled!');
       setSelectedGroupNominees([]);
       setGroupNameInput('');
+      setNominationTopicInput('');
       setNomineeSearch('');
       setTimeout(() => setNominationSuccess(''), 2500);
     } else {
@@ -455,7 +459,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
         const res = nominateStudentForProgram({
           programId: nominatingProgram.id,
           studentId: stId,
-          teamId: myTeam.id
+          teamId: myTeam.id,
+          topic: nominationTopicInput.trim()
         }, currentUser.username, currentUser.id, leaderTitle);
         if (!res.success) {
           setNominationError(
@@ -2273,6 +2278,19 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                 </div>
               );
             })()}
+
+            <div>
+              <label className="block font-semibold text-xs mb-1">
+                Assigned Topic / Title (Optional)
+              </label>
+              <input
+                type="text"
+                value={nominationTopicInput}
+                onChange={(e) => setNominationTopicInput(e.target.value)}
+                placeholder="Enter topic or speech/essay title if applicable..."
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
+              />
+            </div>
 
             <div className="flex justify-end gap-2 pt-2">
               <button
