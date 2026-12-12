@@ -46,7 +46,8 @@ import {
   orderBy,
   limit
 } from 'firebase/firestore';
-import { db, STORAGE_KEYS, COLLECTIONS, isEmulatorMode } from '../services/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
+import { db, auth, STORAGE_KEYS, COLLECTIONS, isEmulatorMode } from '../services/firebase';
 import { DEFAULT_PERMISSIONS_MATRIX, DEFAULT_POSITIONS } from '../config/permissions';
 import { formatReceiptNumber, getNextReceiptSequence } from '../services/paymentsService';
 import { canStudentSelfRegister, canOfficialSpotRegister } from '../utils/wingProgramRules';
@@ -118,7 +119,7 @@ export const AppProvider = ({ children }) => {
 
   useEffect(() => {
     if (!auth) return undefined;
-    const unsubAuth = auth.onAuthStateChanged((fbUser) => {
+    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
       setAuthUid(fbUser?.uid || '');
     });
     return () => unsubAuth();
