@@ -117,20 +117,51 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
     });
 
     // 2. Summit Programs
+    const summitsMap = Object.fromEntries((summits || []).map(s => [s.id, s]));
+    const matchesRef = (ref) => {
+      if (!ref || !student) return false;
+      if (typeof ref === 'string') return ref === student.id || (student.cicNo && ref === String(student.cicNo));
+      return Boolean(
+        (student.id && (ref.id === student.id || ref.studentId === student.id)) ||
+        (student.cicNo && String(ref.cicNo || ref.cic || '') === String(student.cicNo))
+      );
+    };
     filteredSummitPrograms.forEach(p => {
       const progEntries = entries.filter(e => e.programId === p.id);
-      const myEntry = progEntries.find(e => e.studentId === student.id || (e.memberIds && e.memberIds.includes(student.id)));
+      const myEntry = progEntries.find(e => {
+        if (e.studentId && student?.id && e.studentId === student.id) return true;
+        if (student?.cicNo && String(e.cicNo || e.cic || '') === String(student.cicNo)) return true;
+        if (Array.isArray(e.memberIds) && student?.id && e.memberIds.includes(student.id)) return true;
+        if (Array.isArray(e.members) && e.members.some(matchesRef)) return true;
+        if (Array.isArray(e.participants) && e.participants.some(matchesRef)) return true;
+        return false;
+      });
 
       if (myEntry) {
+        const sm = summitsMap[p.summitId];
+        const isPublished = Boolean(
+          p.status === 'published' ||
+          p.resultsPublished === true ||
+          p.isPublished === true ||
+          sm?.status === 'published' ||
+          sm?.resultsPublished === true ||
+          sm?.isPublished === true
+        );
         const results = programResultsMap[p.id] || [];
-        const res = results.find(r => r.studentId === student.id || (r.memberIds && r.memberIds.includes(student.id)));
-        const firstResult = results.find(r => r.rank === 1 || r.position === '1st');
+        const res = results.find(
+          r =>
+            (myEntry.id && r.entryId === myEntry.id) ||
+            (student?.id && (r.studentId === student.id || (r.memberIds && r.memberIds.includes(student.id))))
+        );
         const progLabel = p.name || p.title || 'Summit Competition';
         const cert = (certificates || []).find(c =>
           c.isPublished !== false &&
           (c.studentId === student.id || (student.cicNo && c.cicNo === student.cicNo)) &&
           (c.programId === p.id || c.title === progLabel || c.programTitle === progLabel)
         ) || null;
+        const obtainedMark =
+          isPublished && res && !res.isAbsent && res.finalMark != null ? Number(res.finalMark) : null;
+        const maxMarks = Number(p.maxMarks || res?.maxMarks || 10);
 
         list.push({
           id: p.id,
@@ -138,13 +169,14 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
           organizer: 'Fine Arts Summit',
           type: 'Fine Arts Competition',
           isCompetition: true,
-          date: p.date,
+          date: p.date || sm?.date || '',
           venue: p.location || p.stage || p.venue || 'Summit Auditorium',
           registered: true,
           attended: Boolean(res && !res.isAbsent),
           totalParticipants: progEntries.length,
-          participantsList: progEntries.map(e => e.studentName || e.chestNo || 'Participant'),
-          firstPlaceWinner: firstResult ? (firstResult.studentName || '1st Place Winner') : 'Results Pending',
+          obtainedMark,
+          maxMarks,
+          grade: isPublished && res && !res.isAbsent ? (res.grade || '') : '',
           studentPlace: res?.position || (res?.rank ? `${res.rank} Place` : null),
           certificate: cert
         });
@@ -153,15 +185,16 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
 
     // Sort by date descending
     return list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
-  }, [student, filteredWingPrograms, filteredSummitPrograms, wingsMap, certificates, entries, programResultsMap]);
+  }, [student, filteredWingPrograms, filteredSummitPrograms, wingsMap, certificates, entries, programResultsMap, summits]);
 
   // Aggregate stats
   const totalPrograms = studentActivityItems.length;
   const attendedCount = studentActivityItems.filter(i => i.attended).length;
   const attendanceRate = totalPrograms > 0 ? Math.round((attendedCount / totalPrograms) * 100) : 0;
   const competitionsCount = studentActivityItems.filter(i => i.isCompetition).length;
-  const prizesWon = studentActivityItems.filter(i => i.studentPlace).length;
-  const firstPlacesWon = studentActivityItems.filter(i => i.studentPlace && i.studentPlace.includes('1st')).length;
+  const scoredItems = studentActivityItems.filter(i => typeof i.obtainedMark === 'number' && !Number.isNaN(i.obtainedMark));
+  const totalMarksAchieved = scoredItems.reduce((sum, i) => sum + i.obtainedMark, 0);
+  const totalMarksDisplay = scoredItems.length > 0 ? totalMarksAchieved.toFixed(1) : '-';
   const totalCertificates = studentActivityItems.filter(i => i.certificate).length;
 
   const selectedMonthObj = ACADEMIC_MONTHS.find(m => m.value === selectedMonth) || ACADEMIC_MONTHS[0];
@@ -218,7 +251,7 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
             </span>
           </div>
           <p className="text-xs text-slate-500 max-w-2xl">
-            Complete record of your registered programs, attendance status, competition participation, 1st place prizes, and certificates.
+            Complete record of your registered programs, attendance status, marks achieved, and allocated certificates.
           </p>
         </div>
 
@@ -253,7 +286,7 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
       </div>
 
       {/* KPI Performance Highlights */}
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-center shadow-2xs">
           <span className="text-[11px] font-semibold text-slate-500 block">Enrolled Programs</span>
           <span className="text-xl font-black text-slate-900 dark:text-white block mt-0.5 tabular-nums">
@@ -275,26 +308,16 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
         </div>
 
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-center shadow-2xs">
-          <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400 block">Total Prizes</span>
-          <span className="text-xl font-black text-amber-700 dark:text-amber-300 block mt-0.5 tabular-nums">
-            {prizesWon}
+          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 block">Total Marks</span>
+          <span className="text-xl font-black text-emerald-700 dark:text-emerald-300 block mt-0.5 tabular-nums">
+            {totalMarksDisplay}
           </span>
-          <span className="text-[10px] text-amber-600 block mt-0.5">
-            podium finishes
+          <span className="text-[10px] text-emerald-600 block mt-0.5">
+            {scoredItems.length > 0 ? `${scoredItems.length} evaluated` : 'No marks scored yet'}
           </span>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-center shadow-2xs">
-          <span className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400 block">1st Place Wins</span>
-          <span className="text-xl font-black text-emerald-700 dark:text-emerald-300 block mt-0.5 tabular-nums">
-            {firstPlacesWon}
-          </span>
-          <span className="text-[10px] text-emerald-600 block mt-0.5">
-            gold positions
-          </span>
-        </div>
-
-        <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-center shadow-2xs col-span-2 sm:col-span-1">
           <span className="text-[11px] font-semibold text-purple-600 dark:text-purple-400 block">Certificates</span>
           <span className="text-xl font-black text-purple-700 dark:text-purple-300 block mt-0.5 tabular-nums">
             {totalCertificates}
@@ -371,7 +394,7 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
                     </div>
                   </div>
 
-                  {/* Attendance & Result Badges */}
+                  {/* Attendance & Marks Badges */}
                   <div className="flex flex-wrap items-center gap-2 self-start sm:self-center shrink-0">
                     <span className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-xl font-bold text-xs ${
                       item.attended
@@ -382,10 +405,10 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
                       <span>{item.attended ? 'Attended ✓' : 'Registered'}</span>
                     </span>
 
-                    {item.studentPlace && (
-                      <span className="px-3 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-black text-xs shadow-xs flex items-center gap-1">
-                        <Trophy className="w-3.5 h-3.5" />
-                        <span>{item.studentPlace}</span>
+                    {typeof item.obtainedMark === 'number' && (
+                      <span className="px-3 py-1.5 rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 font-bold text-xs tabular-nums">
+                        {item.obtainedMark.toFixed(1)} / {item.maxMarks || 10}
+                        {item.grade && item.grade !== '-' ? ` • Grade ${item.grade}` : ''}
                       </span>
                     )}
 
@@ -400,35 +423,6 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
                         <span>Certificate PDF</span>
                       </button>
                     )}
-                  </div>
-                </div>
-
-                {/* Participation & Winners Breakdown Card */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
-                  {/* 1st Place & Winners */}
-                  <div className="p-3 rounded-xl bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-800/40">
-                    <span className="font-bold text-amber-900 dark:text-amber-200 text-[11px] block">
-                      1st Place / Competition Winners:
-                    </span>
-                    <span className="font-bold text-slate-800 dark:text-slate-100 block mt-0.5">
-                      {item.firstPlaceWinner}
-                    </span>
-                    {(item.secondPlaceWinner || item.thirdPlaceWinner) && (
-                      <div className="text-[11px] text-slate-600 dark:text-slate-400 mt-1 flex flex-wrap gap-2">
-                        {item.secondPlaceWinner && <span>2nd: {item.secondPlaceWinner}</span>}
-                        {item.thirdPlaceWinner && <span>&bull; 3rd: {item.thirdPlaceWinner}</span>}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Registered Participants */}
-                  <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-900/50 border border-slate-200 dark:border-slate-800">
-                    <span className="font-bold text-slate-600 dark:text-slate-400 text-[11px] block">
-                      Participants in this Program ({item.participantsList.length}):
-                    </span>
-                    <span className="text-slate-700 dark:text-slate-300 text-[11px] block mt-0.5 line-clamp-2">
-                      {item.participantsList.length > 0 ? item.participantsList.join(', ') : 'Registered participants'}
-                    </span>
                   </div>
                 </div>
               </div>

@@ -341,53 +341,17 @@ export const ProgramsScreen = ({
               )}
             </div>
 
-            {studentAttendanceSummary && (
-              <Card className="space-y-2.5">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                    {tr('Summit Attendance', 'സമ്മിറ്റ് ഹാജർ')}
-                  </p>
-                  <span className="text-xs font-bold text-[#0F2A4A] dark:text-white tabular-nums">
-                    {tr('Total', 'ആകെ')}: {studentAttendanceSummary.summitPresent}/3 (
-                    {studentAttendanceSummary.summitPctDisplay || (studentAttendanceSummary.summitPresent > 0 ? `${studentAttendanceSummary.summitPercentage}%` : '-')})
-                  </span>
-                </div>
-
-                <div className="grid grid-cols-3 gap-2 text-[11px]">
-                  {[
-                    { key: 'START', label: '1st Attendance' },
-                    { key: 'MID', label: '2nd Attendance' },
-                    { key: 'END', label: '3rd Attendance' }
-                  ].map((ses) => {
-                    const st = studentAttendanceSummary.sessionStatusMap?.[ses.key];
-                    const isMarked = Boolean(st);
-                    const isPres = st && String(st).toLowerCase() !== 'absent';
-                    return (
-                      <div
-                        key={ses.key}
-                        className={`px-2.5 py-2 rounded-xl border text-center font-semibold ${
-                          isMarked
-                            ? isPres
-                              ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
-                              : 'bg-rose-500/10 border-rose-500/30 text-rose-700 dark:text-rose-300'
-                            : 'bg-slate-50 dark:bg-white/[0.03] border-slate-200 dark:border-white/[0.08] text-slate-500'
-                        }`}
-                      >
-                        <div>{ses.label}</div>
-                        <div className="text-[10px] font-bold mt-0.5">{st || '-'}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </Card>
-            )}
-
-            {myProgramsList.length > 0 && (
-              <div className="space-y-2.5">
-                <SectionHeader
-                  title={tr('Enrolled summit competitions', 'സമ്മിറ്റ് മത്സരങ്ങൾ')}
-                  count={myProgramsList.length}
+            <div className="space-y-2.5">
+              <SectionHeader
+                title={tr('Upcoming Events', 'വരാനിരിക്കുന്ന മത്സരങ്ങൾ')}
+                count={myProgramsList.length}
+              />
+              {myProgramsList.length === 0 ? (
+                <EmptyState
+                  icon={Calendar}
+                  title={tr('No upcoming summit events right now', 'വരാനിരിക്കുന്ന സമ്മിറ്റ് മത്സരങ്ങൾ നിലവിലില്ല')}
                 />
+              ) : (
                 <Card noPadding divided>
                   {myProgramsList.map((item, idx) => {
                     const progTitle = item.programName || item.program?.name || item.program?.title || 'Summit Competition';
@@ -455,8 +419,8 @@ export const ProgramsScreen = ({
                     );
                   })}
                 </Card>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
 
