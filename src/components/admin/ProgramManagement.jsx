@@ -1885,7 +1885,132 @@ export const ProgramManagement = () => {
               </button>
             </div>
           ) : (
-            <div className="bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+            <>
+              {/* MOBILE PROGRAM CARDS (< 768px) */}
+              <div className="md:hidden space-y-3">
+                {sectionPrograms.map(prog => {
+                  const progEntries = entries.filter(e => e.programId === prog.id);
+                  const fieldObj = fields.find(f => f.id === prog.fieldId);
+                  const effectiveJudgeIds = getEffectiveAssignedJudgeIds(prog);
+                  const teamSlotBadges = teams.map(team => {
+                    const count = progEntries.filter(e => e.teamId === team.id).length;
+                    const allowed = prog.teamAllocations?.[team.id]?.allowedCount ?? (prog.defaultAllowedPerTeam || 1);
+                    return { team, count, allowed, isFilled: count >= allowed };
+                  });
+
+                  return (
+                    <div
+                      key={prog.id}
+                      className="p-4 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-3"
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0 flex-1">
+                          <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-snug">
+                            {prog.name}
+                          </h4>
+                          <div className="flex items-center flex-wrap gap-1.5 mt-1 text-[11px] text-slate-500">
+                            <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
+                              {fieldObj?.name || 'Foundational'}
+                            </span>
+                            <span className="font-mono uppercase">{prog.type} ({prog.defaultAllowedPerTeam}/team)</span>
+                            <span>• {prog.time || '10:00 AM'}</span>
+                            <span className="inline-flex items-center gap-0.5 font-medium text-slate-700 dark:text-slate-300">
+                              <MapPin className="w-3 h-3 text-[#0E7C86]" />
+                              {prog.location || prog.stage || prog.venue || 'Main Hall'}
+                            </span>
+                          </div>
+                          {renderProgramTopicsSummary(prog, progEntries)}
+                          {renderAssignedByTeamBadges(prog)}
+                        </div>
+                        <span className="px-2.5 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 font-mono font-bold text-xs shrink-0">
+                          {progEntries.length} Reg
+                        </span>
+                      </div>
+
+                      {/* Evaluators */}
+                      <div className="flex items-center flex-wrap gap-1">
+                        {effectiveJudgeIds.map(jId => {
+                          const jObj = judges.find(x => x.id === jId);
+                          return (
+                            <span key={jId} className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 font-semibold text-[10px] inline-flex items-center gap-0.5">
+                              <Gavel className="w-2.5 h-2.5" />
+                              <span>{jObj?.name || jId}</span>
+                            </span>
+                          );
+                        })}
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditProgram(prog)}
+                          className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 font-semibold inline-flex items-center gap-0.5 cursor-pointer"
+                        >
+                          <Gavel className="w-2.5 h-2.5" />
+                          <span>{effectiveJudgeIds.length > 0 ? '+ Edit Judge' : '+ Assign Judge'}</span>
+                        </button>
+                      </div>
+
+                      {/* Team Slots Status */}
+                      <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                        {teamSlotBadges.map(({ team, count, allowed, isFilled }) => (
+                          <div
+                            key={team.id}
+                            className={`px-2 py-1.5 rounded-xl border flex items-center justify-between gap-1 font-mono font-bold ${
+                              isFilled
+                                ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border-emerald-200/70'
+                                : 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border-amber-200/80'
+                            }`}
+                          >
+                            <span className="truncate font-sans text-[10px]">{team.name}</span>
+                            <span>{count}/{allowed}</span>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Quick Actions */}
+                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEditProgram(prog)}
+                          className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Edit className="w-3.5 h-3.5 text-[#0E7C86]" />
+                          <span>Edit</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenTopicsModal(prog)}
+                          className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                            (prog.topic || progEntries.some(e => e.topic))
+                              ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-700 dark:text-amber-300'
+                              : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          <Tag className="w-3.5 h-3.5" />
+                          <span>Topics</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenParticipantModal(prog)}
+                          className="px-3 py-1.5 rounded-lg bg-[#0E7C86] text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <UserCheck className="w-3.5 h-3.5" />
+                          <span>Students</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setCancellingProgram(prog)}
+                          className="ml-auto p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                          title="Delete Permanently from Summit"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* DESKTOP PROGRAM TABLE (>= 768px) */}
+              <div className="hidden md:block bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
@@ -2050,6 +2175,7 @@ export const ProgramManagement = () => {
                 </table>
               </div>
             </div>
+            </>
           )}
         </div>
       )}
@@ -2068,7 +2194,219 @@ export const ProgramManagement = () => {
 
           {/* VIEW B1: ASSIGNMENT MATRIX */}
           {aliyaViewMode === 'matrix' && (
-            <div className="bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
+            <>
+              {/* MOBILE MATRIX CARDS (< 768px) */}
+              <div className="md:hidden space-y-3">
+                {sectionPrograms.length === 0 ? (
+                  <div className="p-8 text-center bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 text-slate-400 text-xs">
+                    No programs assigned to Aliya for this summit yet. Click &quot;Assign Program&quot; above to pick from library.
+                  </div>
+                ) : (
+                  sectionPrograms.map(prog => {
+                    const fieldObj = fields.find(f => f.id === prog.fieldId);
+                    const progEntries = entries.filter(e => e.programId === prog.id);
+                    const effectiveJudgeIds = getEffectiveAssignedJudgeIds(prog);
+
+                    return (
+                      <div
+                        key={prog.id}
+                        className="p-4 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-3"
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0 flex-1">
+                            <h4 className="font-bold text-sm text-slate-900 dark:text-white leading-snug">
+                              {prog.name}
+                            </h4>
+                            <div className="flex items-center flex-wrap gap-1.5 mt-1 text-[11px] text-slate-500">
+                              <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 font-semibold">
+                                {fieldObj?.name || 'General'}
+                              </span>
+                              <span className="font-mono uppercase">{prog.type}</span>
+                              <span>• {prog.time || '10:00 AM'}</span>
+                              <span className="inline-flex items-center gap-0.5 font-medium text-slate-700 dark:text-slate-300">
+                                <MapPin className="w-3 h-3 text-[#0E7C86]" />
+                                {prog.location || prog.stage || prog.venue || 'Auditorium'}
+                              </span>
+                            </div>
+                            {renderProgramTopicsSummary(prog, progEntries)}
+                          </div>
+                          <span className="px-2.5 py-1 rounded-xl bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 font-mono font-bold text-xs shrink-0">
+                            {progEntries.length} Reg
+                          </span>
+                        </div>
+
+                        {/* Judges & Drive controls */}
+                        <div className="flex flex-wrap items-center gap-1">
+                          {effectiveJudgeIds.map(jId => {
+                            const jObj = judges.find(x => x.id === jId);
+                            return (
+                              <span key={jId} className="px-1.5 py-0.5 rounded-md bg-purple-50 dark:bg-purple-950/40 text-purple-700 dark:text-purple-300 border border-purple-200/60 font-semibold text-[10px] inline-flex items-center gap-0.5">
+                                <Gavel className="w-2.5 h-2.5" />
+                                <span>{jObj?.name || jId}</span>
+                              </span>
+                            );
+                          })}
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditProgram(prog)}
+                            className="text-[10px] text-amber-700 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded border border-amber-200 font-semibold inline-flex items-center gap-0.5 cursor-pointer"
+                          >
+                            <Gavel className="w-2.5 h-2.5" />
+                            <span>{effectiveJudgeIds.length > 0 ? '+ Edit Judge' : '+ Assign Judge'}</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const nextOn = !(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload);
+                              updateProgram(
+                                prog.id,
+                                {
+                                  enableDriveUpload: nextOn,
+                                  allowDriveUpload: nextOn,
+                                  requiresDriveUpload: nextOn,
+                                  driveFolderUrl: prog.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL,
+                                  driveScriptUrl: prog.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL
+                                },
+                                currentUser?.username
+                              );
+                            }}
+                            className={`text-[10px] px-2 py-0.5 rounded border font-semibold inline-flex items-center gap-0.5 cursor-pointer ${
+                              (prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload)
+                                ? 'bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 border-teal-300'
+                                : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            <UploadCloud className="w-2.5 h-2.5" />
+                            <span>{(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload) ? 'Drive: ON' : '+ Drive'}</span>
+                          </button>
+                          {(prog.enableDriveUpload || prog.allowDriveUpload || prog.requiresDriveUpload) && (
+                            <button
+                              type="button"
+                              onClick={() => setPreviewSubmissionsProg(prog)}
+                              className="text-[10px] px-2 py-0.5 rounded border border-[#0E7C86]/40 bg-white dark:bg-slate-900 text-[#0E7C86] dark:text-teal-300 font-semibold inline-flex items-center gap-0.5 cursor-pointer"
+                            >
+                              <Eye className="w-2.5 h-2.5" />
+                              <span>Preview ({entries.filter(e => e.programId === prog.id && e.driveSubmission).length})</span>
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Interactive Team Assignments & Slots */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {teams.map(team => {
+                            const alloc = prog.teamAllocations?.[team.id] || { assigned: false, allowedCount: prog.defaultAllowedPerTeam || 1 };
+                            const teamRegCount = progEntries.filter(e => e.teamId === team.id).length;
+                            const isUnfilled = alloc.assigned && teamRegCount < alloc.allowedCount;
+
+                            return (
+                              <div
+                                key={team.id}
+                                className={`p-2 rounded-xl border space-y-1.5 ${
+                                  alloc.assigned
+                                    ? isUnfilled
+                                      ? 'bg-amber-50/50 dark:bg-amber-950/20 border-amber-300/80'
+                                      : 'bg-teal-50/50 dark:bg-teal-950/20 border-teal-200 dark:border-teal-900/40'
+                                    : 'bg-slate-50/70 dark:bg-slate-800/30 border-slate-200/70 dark:border-slate-800 opacity-75'
+                                }`}
+                              >
+                                <div className="flex items-center justify-between gap-1">
+                                  <span className="flex items-center gap-1 font-bold text-[11px] truncate">
+                                    <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: team.color }} />
+                                    <span className="truncate">{team.name}</span>
+                                  </span>
+                                  <input
+                                    type="checkbox"
+                                    checked={alloc.assigned}
+                                    onChange={(e) => updateSummitProgramAllocation(
+                                      prog.id,
+                                      team.id,
+                                      { assigned: e.target.checked, allowedCount: alloc.allowedCount },
+                                      currentUser?.username
+                                    )}
+                                    className="rounded text-[#0E7C86] focus:ring-[#0E7C86]"
+                                  />
+                                </div>
+                                {alloc.assigned ? (
+                                  <div className="flex items-center justify-between gap-1 text-[10px]">
+                                    <input
+                                      type="number"
+                                      min="1"
+                                      max="10"
+                                      value={alloc.allowedCount}
+                                      onChange={(e) => updateSummitProgramAllocation(
+                                        prog.id,
+                                        team.id,
+                                        { assigned: true, allowedCount: e.target.value },
+                                        currentUser?.username
+                                      )}
+                                      className="w-10 p-0.5 rounded border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-center font-mono font-bold"
+                                    />
+                                    <span className={`font-mono font-bold ${isUnfilled ? 'text-amber-600' : 'text-teal-600'}`}>
+                                      {teamRegCount}/{alloc.allowedCount}
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="text-[10px] text-slate-400">Off</div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+
+                        {/* Quick Actions */}
+                        <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEditProgram(prog)}
+                            className="px-2.5 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit className="w-3.5 h-3.5 text-[#0E7C86]" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => bulkAssignSummitProgramToAllTeams(prog.id, prog.defaultAllowedPerTeam || 1, currentUser?.username)}
+                            className="px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 cursor-pointer"
+                          >
+                            All Teams
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenTopicsModal(prog)}
+                            className={`px-2.5 py-1.5 rounded-lg border text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                              (prog.topic || progEntries.some(e => e.topic))
+                                ? 'bg-amber-50 dark:bg-amber-950/40 border-amber-300 text-amber-700 dark:text-amber-300'
+                                : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                            }`}
+                          >
+                            <Tag className="w-3.5 h-3.5" />
+                            <span>Topics</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleOpenParticipantModal(prog)}
+                            className="px-3 py-1.5 rounded-lg bg-[#0E7C86] text-white font-semibold text-xs inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <UserCheck className="w-3.5 h-3.5" />
+                            <span>Students</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setCancellingProgram(prog)}
+                            className="ml-auto p-1.5 rounded-lg text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40 cursor-pointer"
+                            title="Delete Permanently from Summit"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              {/* DESKTOP MATRIX TABLE (>= 768px) */}
+              <div className="hidden md:block bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
@@ -2306,6 +2644,7 @@ export const ProgramManagement = () => {
                 </table>
               </div>
             </div>
+            </>
           )}
 
           {/* VIEW B2: CARDS LIST */}

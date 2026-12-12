@@ -42,6 +42,7 @@ export const MyWingScreen = ({
   canEditMembers = false,
   canManageMinutes = false,
   canViewPrivateMinutes = false,
+  isExecutiveMinutesScope = false,
   canManageWingLeaders = false,
   canManageWings = false,
   canAccessSummit = false,
@@ -350,6 +351,7 @@ export const MyWingScreen = ({
 
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
   const isFineArts = Boolean(canAccessSummit);
+  const canShowMinutes = Boolean(canViewPrivateMinutes || canManageMinutes);
 
   return (
     <div className="space-y-6 pb-8 select-none">
@@ -377,11 +379,11 @@ export const MyWingScreen = ({
               <Plus className="w-4 h-4" />
               <span>{tr('Post notice', 'അറിയിപ്പ്')}</span>
             </button>
-          ) : activeSegment === 'minutes' && canManageMinutes ? (
+          ) : activeSegment === 'minutes' && (canManageMinutes || canShowMinutes) ? (
             <button
               type="button"
               onClick={() => setMinutesCreateNonce((n) => n + 1)}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="relative z-20 min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 active:scale-95 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer touch-manipulation"
             >
               <FileText className="w-4 h-4" />
               <span>{tr('Record', 'ചേർക്കുക')}</span>
@@ -431,7 +433,7 @@ export const MyWingScreen = ({
             ...(canManageWingLeaders ? [{ id: 'leaders', label: tr('Wing Leaders', 'വിംഗ് ലീഡർമാർ'), count: wingLeadersList.length }] : []),
             { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
             ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
-            ...(canViewPrivateMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount }] : []),
+            ...(canShowMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount }] : []),
             { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), count: wingBanners.length },
             { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
             { id: 'info', label: tr('Wing info', 'വിവരം') }
@@ -638,8 +640,8 @@ export const MyWingScreen = ({
           </div>
         )}
 
-        {/* Segment: Private Executive Meeting Minutes */}
-        {activeSegment === 'minutes' && canViewPrivateMinutes && (
+        {/* Segment: Meeting Minutes */}
+        {activeSegment === 'minutes' && canShowMinutes && (
           <WingMinutesSection
             wings={wings}
             wingPrograms={wingPrograms}
@@ -647,8 +649,8 @@ export const MyWingScreen = ({
             students={students}
             unionOfficials={unionOfficials}
             selectedWingId={selectedWingId}
-            canManageMinutes={canManageMinutes}
-            isExecutiveMode={Boolean(canViewPrivateMinutes)}
+            canManageMinutes={Boolean(canManageMinutes || canViewPrivateMinutes)}
+            isExecutiveMode={Boolean(isExecutiveMinutesScope)}
             actorName={actorName}
             createTriggerNonce={minutesCreateNonce}
             onAddMinute={onAddMinute}

@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import {
   FileText,
   Plus,
@@ -149,8 +149,10 @@ export const WingMinutesSection = ({
     setFormOpen(true);
   };
 
+  const lastHandledNonceRef = useRef(createTriggerNonce);
   useEffect(() => {
-    if (createTriggerNonce > 0 && canManageMinutes) {
+    if (createTriggerNonce > 0 && createTriggerNonce !== lastHandledNonceRef.current && canManageMinutes) {
+      lastHandledNonceRef.current = createTriggerNonce;
       openCreateForm();
     }
   }, [createTriggerNonce, canManageMinutes]);

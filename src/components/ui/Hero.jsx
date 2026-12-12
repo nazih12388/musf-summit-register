@@ -42,11 +42,11 @@ export const Hero = ({
   if (variant === 'inner') {
     return (
       <header
-        className={`relative w-full bg-[#0E7C86] dark:bg-[#094E54] text-white rounded-b-[24px] px-4 sm:px-6 pt-4 ${
+        className={`relative z-10 w-full bg-[#0E7C86] dark:bg-[#094E54] text-white rounded-b-[24px] px-4 sm:px-6 pt-4 ${
           hasOverlap ? 'pb-11' : 'pb-5'
         } select-none ${className}`}
       >
-        <div className="flex items-center justify-between gap-3">
+        <div className="relative z-20 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             {onBack && (
               <motion.button

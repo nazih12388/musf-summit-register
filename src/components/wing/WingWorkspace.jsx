@@ -106,7 +106,8 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   const [financeInitialTab, setFinanceInitialTab] = useState('payments');
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [bannerModalOpen, setBannerModalOpen] = useState(false);
-  const [myWingSegment, setMyWingSegment] = useState('minutes');
+  const canViewMinutes = Boolean(isExecutive || currentUser?.role === 'admin' || canManageMinutes || isFineArtsWingConvener(currentUser, wings, unionOfficials));
+  const [myWingSegment, setMyWingSegment] = useState(() => (canViewMinutes ? 'minutes' : 'members'));
   const [detailProgramId, setDetailProgramId] = useState(null);
   const [detailInitialTab, setDetailInitialTab] = useState('entries');
   const [todayStr] = useState(() => new Date().toISOString().split('T')[0]);
@@ -436,7 +437,8 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
             canPostNotice={canPostNotice}
             canEditMembers={canManageRequests || isExecutive}
             canManageMinutes={canManageMinutes || isExecutive || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
-            canViewPrivateMinutes={isExecutive || currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings, unionOfficials)}
+            canViewPrivateMinutes={isExecutive || currentUser?.role === 'admin' || isFineArtsWingConvener(currentUser, wings, unionOfficials) || canManageMinutes}
+            isExecutiveMinutesScope={Boolean(isExecutive || currentUser?.role === 'admin')}
             canManageWingLeaders={isExecutive || currentUser?.role === 'admin'}
             canManageWings={isExecutive || currentUser?.role === 'admin'}
             canAccessSummit={canAccessSummit}
