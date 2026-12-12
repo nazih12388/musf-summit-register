@@ -76,9 +76,9 @@ service cloud.firestore {
     match /sections/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /fields/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /categories/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /summits/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /programs/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /programLibrary/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /summits/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
+    match /programs/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
+    match /programLibrary/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
     match /settings/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || isTreasurer(); }
     match /positions/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /unionOfficials/{id} {
@@ -87,7 +87,7 @@ service cloud.firestore {
     }
     match /banners/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /instagramPosts/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
-    match /judges/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /judges/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
 
     match /wings/{wingId} {
       allow read: if isSignedIn();
@@ -229,14 +229,15 @@ service cloud.firestore {
     // Summit & Academic festival collections
     match /entries/{id} {
       allow read: if isSignedIn();
-      allow write: if isLeader();
+      allow write: if isLeader() || isConvener();
       allow update: if isSignedIn() && (
         isLeader() ||
+        isConvener() ||
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['driveSubmission', 'updatedAt'])
       );
     }
-    match /marks/{id} { allow read: if isSignedIn(); allow write: if isJudge() || isAdmin(); }
-    match /attendance/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isLeader(); }
+    match /marks/{id} { allow read: if isSignedIn(); allow write: if isJudge() || isAdmin() || isExecutive() || isConvener(); }
+    match /attendance/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isLeader() || isConvener(); }
     match /certificates/{id} {
       allow read: if isSignedIn();
       allow create: if isAdmin() || isExecutive() || (

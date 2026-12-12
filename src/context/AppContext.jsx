@@ -1768,6 +1768,46 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
+    // Shared helper: ensure /users/{uid} has active role before role-restricted Firestore writes
+    const ensureAuthRoleDocSynced = async () => {
+      if (!db || !auth) return;
+      let fbUser = auth.currentUser;
+      if (!fbUser) {
+        try {
+          const cred = await signInAnonymously(auth);
+          fbUser = cred?.user || null;
+        } catch (_) {}
+      }
+      if (!fbUser?.uid || !activeUser) return;
+      const isTreasurerDesig = String(
+        activeUser.designation || activeUser.unionOfficial?.designation || ''
+      ).toLowerCase().includes('treasur');
+      const effectivePositionId =
+        activeUser.positionId ||
+        activeUser.unionOfficial?.positionId ||
+        (isTreasurerDesig ? 'treasurer' : null);
+      const wingIdsArr = Array.isArray(activeUser.assignedWingIds)
+        ? activeUser.assignedWingIds
+        : (activeUser.assignedWingId && activeUser.assignedWingId !== 'all' ? [activeUser.assignedWingId] : []);
+
+      await setDoc(
+        doc(db, COLLECTIONS.USERS, fbUser.uid),
+        {
+          uid: fbUser.uid,
+          id: activeUser.id || fbUser.uid,
+          role: activeUser.role || 'student',
+          positionId: effectivePositionId,
+          studentId: activeUser.studentId || null,
+          assignedWingId: activeUser.assignedWingId || null,
+          assignedWingIds: wingIdsArr,
+          username: activeUser.username || '',
+          name: activeUser.name || '',
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      ).catch(() => {});
+    };
+
     // SUMMIT-WISE PROGRAM ASSIGNMENT & MATRIX
     const assignProgramToSummit = (summitId, programData, actor, options = {}) => {
       const isThamheediyya = programData.sectionId === 'thamheediyya';
@@ -1806,8 +1846,11 @@ export const AppProvider = ({ children }) => {
         status: 'open'
       };
 
-      saveDoc(COLLECTIONS.PROGRAMS, newProg.id, newProg);
       setPrograms(prev => [...prev, newProg]);
+      (async () => {
+        await ensureAuthRoleDocSynced();
+        await saveDoc(COLLECTIONS.PROGRAMS, newProg.id, newProg);
+      })();
       if (newProg.assignedJudges && newProg.assignedJudges.length > 0) {
         setJudges(prev => prev.map(j => {
           if (newProg.assignedJudges.includes(j.id)) {
@@ -1841,29 +1884,26 @@ export const AppProvider = ({ children }) => {
       return newProg;
     };
 
-    const updateSummitProgramAllocation = (programId, teamId, { assigned, allowedCount }, actor) => {
-      let progName = '';
-      let finalAllowed = 1;
-      let finalAssigned = true;
+    const updateSummitProgramAllocation = async (programId, teamId, { assigned, allowedCount }, actor) => {
+      const targetProg = (programs || []).find(p => p.id === programId);
+      const progName = targetProg?.name || '';
+      const finalAssigned = assigned != null ? assigned : targetProg?.teamAllocations?.[teamId]?.assigned ?? false;
+      const finalAllowed = allowedCount != null ? Number(allowedCount) : targetProg?.teamAllocations?.[teamId]?.allowedCount ?? (targetProg?.defaultAllowedPerTeam || 1);
 
-      setPrograms(prev => prev.map(p => {
-        if (p.id === programId) {
-          progName = p.name;
-          finalAssigned = assigned != null ? assigned : p.teamAllocations?.[teamId]?.assigned ?? false;
-          finalAllowed = allowedCount != null ? Number(allowedCount) : p.teamAllocations?.[teamId]?.allowedCount ?? (p.defaultAllowedPerTeam || 1);
-          const updatedAllocations = {
-            ...(p.teamAllocations || {}),
-            [teamId]: {
-              assigned: finalAssigned,
-              allowedCount: finalAllowed
-            }
-          };
-          saveDoc(COLLECTIONS.PROGRAMS, p.id, { ...p, teamAllocations: updatedAllocations });
-          addAuditLog(actor, 'UPDATE_SUMMIT_ALLOCATION', `Updated allocation for Program ${p.name}, Team ${teamId}: assigned=${finalAssigned}, count=${finalAllowed}`);
-          return { ...p, teamAllocations: updatedAllocations };
-        }
-        return p;
-      }));
+      if (targetProg) {
+        const updatedAllocations = {
+          ...(targetProg.teamAllocations || {}),
+          [teamId]: {
+            assigned: finalAssigned,
+            allowedCount: finalAllowed
+          }
+        };
+        const updatedProgDoc = { ...targetProg, teamAllocations: updatedAllocations };
+        setPrograms(prev => prev.map(p => (p.id === programId ? updatedProgDoc : p)));
+        await ensureAuthRoleDocSynced();
+        await saveDoc(COLLECTIONS.PROGRAMS, targetProg.id, updatedProgDoc);
+        addAuditLog(actor, 'UPDATE_SUMMIT_ALLOCATION', `Updated allocation for Program ${targetProg.name}, Team ${teamId}: assigned=${finalAssigned}, count=${finalAllowed}`);
+      }
 
       // Notify both leaders of this team
       const teamLeaders = students.filter(s => s.teamId === teamId && s.isLeader);
@@ -1877,22 +1917,21 @@ export const AppProvider = ({ children }) => {
       });
     };
 
-    const bulkAssignSummitProgramToAllTeams = (programId, allowedCount, actor) => {
-      let progName = '';
+    const bulkAssignSummitProgramToAllTeams = async (programId, allowedCount, actor) => {
+      const targetProg = (programs || []).find(p => p.id === programId);
+      const progName = targetProg?.name || '';
       const count = allowedCount != null ? Number(allowedCount) : 1;
-      setPrograms(prev => prev.map(p => {
-        if (p.id === programId) {
-          progName = p.name;
-          const newAllocations = {};
-          teams.forEach(t => {
-            newAllocations[t.id] = { assigned: true, allowedCount: count };
-          });
-          saveDoc(COLLECTIONS.PROGRAMS, p.id, { ...p, teamAllocations: newAllocations });
-          addAuditLog(actor, 'ASSIGN_TO_ALL_TEAMS', `Assigned Program "${p.name}" to all teams with ${count} slots`);
-          return { ...p, teamAllocations: newAllocations };
-        }
-        return p;
-      }));
+      if (targetProg) {
+        const newAllocations = {};
+        teams.forEach(t => {
+          newAllocations[t.id] = { assigned: true, allowedCount: count };
+        });
+        const updatedProgDoc = { ...targetProg, teamAllocations: newAllocations };
+        setPrograms(prev => prev.map(p => (p.id === programId ? updatedProgDoc : p)));
+        await ensureAuthRoleDocSynced();
+        await saveDoc(COLLECTIONS.PROGRAMS, targetProg.id, updatedProgDoc);
+        addAuditLog(actor, 'ASSIGN_TO_ALL_TEAMS', `Assigned Program "${targetProg.name}" to all teams with ${count} slots`);
+      }
 
       // Notify leaders of all teams
       const allLeaders = students.filter(s => s.isLeader);
@@ -3125,6 +3164,7 @@ export const AppProvider = ({ children }) => {
       const existingProg = (programs || []).find(p => p.id === id);
       const nextProg = existingProg ? { ...existingProg, ...enrichedUpdates } : { id, ...enrichedUpdates };
       setPrograms(prev => prev.map(p => (p.id === id ? { ...p, ...enrichedUpdates } : p)));
+      await ensureAuthRoleDocSynced();
       await saveDoc(COLLECTIONS.PROGRAMS, id, nextProg);
       addAuditLog(actor, 'UPDATE_PROGRAM', `Updated program: ${existingProg?.name || id}`);
 
@@ -3166,10 +3206,11 @@ export const AppProvider = ({ children }) => {
       addAuditLog(actor, 'DUPLICATE_PROGRAM', `Duplicated program: ${original.name}`);
     };
 
-    const cancelProgram = (id, actor) => {
+    const cancelProgram = async (id, actor) => {
       const prog = programs.find(p => p.id === id);
-      removeDoc(COLLECTIONS.PROGRAMS, id);
       setPrograms(prev => prev.filter(p => p.id !== id));
+      await ensureAuthRoleDocSynced();
+      await removeDoc(COLLECTIONS.PROGRAMS, id);
       addAuditLog(actor, 'CANCEL_PROGRAM', `Cancelled program ${prog?.name}`);
       const progEntries = entries.filter(e => e.programId === id);
       progEntries.forEach(e => {
@@ -3177,34 +3218,28 @@ export const AppProvider = ({ children }) => {
       });
     };
 
-    const toggleProgramStatus = (id, nextStatus, actor) => {
+    const toggleProgramStatus = async (id, nextStatus, actor) => {
       const isPub = nextStatus === 'published';
       const nowIso = new Date().toISOString();
-      let updatedProg = null;
-      setPrograms(prev => prev.map(p => {
-        if (p.id === id) {
-          updatedProg = {
-            ...p,
+      const existingProg = (programs || []).find(p => p.id === id);
+      const updatedProg = existingProg
+        ? {
+            ...existingProg,
+            status: nextStatus,
+            resultsPublished: isPub,
+            isPublished: isPub,
+            updatedAt: nowIso
+          }
+        : {
+            id,
             status: nextStatus,
             resultsPublished: isPub,
             isPublished: isPub,
             updatedAt: nowIso
           };
-          return updatedProg;
-        }
-        return p;
-      }));
-      if (updatedProg) {
-        saveDoc(COLLECTIONS.PROGRAMS, id, updatedProg);
-      } else {
-        saveDoc(COLLECTIONS.PROGRAMS, id, {
-          id,
-          status: nextStatus,
-          resultsPublished: isPub,
-          isPublished: isPub,
-          updatedAt: nowIso
-        });
-      }
+      setPrograms(prev => prev.map(p => (p.id === id ? updatedProg : p)));
+      await ensureAuthRoleDocSynced();
+      await saveDoc(COLLECTIONS.PROGRAMS, id, updatedProg);
       addAuditLog(actor, 'CHANGE_PROGRAM_STATUS', `Changed status of program ${id} to ${nextStatus}`);
     };
 
@@ -3741,29 +3776,7 @@ export const AppProvider = ({ children }) => {
       const next = { ...settings, ...updates };
       setSettings(next);
       if (['admin', 'executive', 'convener', 'treasurer'].includes(activeUser?.role)) {
-        if (db && auth) {
-          let fbUser = auth.currentUser;
-          if (!fbUser) {
-            try {
-              const cred = await signInAnonymously(auth);
-              fbUser = cred?.user || null;
-            } catch (_) {}
-          }
-          if (fbUser?.uid) {
-            await setDoc(
-              doc(db, COLLECTIONS.USERS, fbUser.uid),
-              {
-                uid: fbUser.uid,
-                role: activeUser.role,
-                positionId: activeUser.positionId || null,
-                assignedWingId: activeUser.assignedWingId || null,
-                assignedWingIds: Array.isArray(activeUser.assignedWingIds) ? activeUser.assignedWingIds : [],
-                updatedAt: new Date().toISOString()
-              },
-              { merge: true }
-            ).catch(() => {});
-          }
-        }
+        await ensureAuthRoleDocSynced();
         await saveDoc(COLLECTIONS.SETTINGS, 'general', next);
       }
       addAuditLog(actor, 'UPDATE_SETTINGS', `Updated settings: ${Object.keys(updates).join(', ')}`);
@@ -3863,31 +3876,6 @@ export const AppProvider = ({ children }) => {
         order: unionOfficials.length + 1
       };
 
-      const ensureAuthRoleDocSynced = async () => {
-        if (!db || !auth) return;
-        let fbUser = auth.currentUser;
-        if (!fbUser) {
-          try {
-            const cred = await signInAnonymously(auth);
-            fbUser = cred?.user || null;
-          } catch (_) {}
-        }
-        if (!fbUser?.uid || !activeUser) return;
-        await setDoc(
-          doc(db, COLLECTIONS.USERS, fbUser.uid),
-          {
-            uid: fbUser.uid,
-            role: activeUser.role || 'admin',
-            positionId: activeUser.positionId || null,
-            studentId: activeUser.studentId || null,
-            assignedWingId: activeUser.assignedWingId || null,
-            assignedWingIds: Array.isArray(activeUser.assignedWingIds) ? activeUser.assignedWingIds : [],
-            updatedAt: new Date().toISOString()
-          },
-          { merge: true }
-        ).catch(() => {});
-      };
-
       setUnionOfficials(prev => {
         const filtered = prev.filter(o => {
           if (o.id === newOfficial.id) return false;
@@ -3936,13 +3924,7 @@ export const AppProvider = ({ children }) => {
       const updatedOff = existingOff ? { ...existingOff, ...finalUpdates } : null;
       setUnionOfficials(prev => prev.map(o => (o.id === id ? { ...o, ...finalUpdates } : o)));
       if (updatedOff) {
-        if (db && auth && auth.currentUser?.uid && activeUser) {
-          await setDoc(
-            doc(db, COLLECTIONS.USERS, auth.currentUser.uid),
-            { role: activeUser.role || 'admin', positionId: activeUser.positionId || null, updatedAt: new Date().toISOString() },
-            { merge: true }
-          ).catch(() => {});
-        }
+        await ensureAuthRoleDocSynced();
         await saveDoc(COLLECTIONS.UNION_OFFICIALS, id, updatedOff);
         addAuditLog(actor, 'UPDATE_OFFICIAL', `Updated official ${updatedOff.name} (${updatedOff.designation})`);
       }
@@ -3951,13 +3933,7 @@ export const AppProvider = ({ children }) => {
     const removeUnionOfficial = async (id, actor = 'admin') => {
       const off = unionOfficials.find(o => o.id === id);
       setUnionOfficials(prev => prev.filter(o => o.id !== id));
-      if (db && auth && auth.currentUser?.uid && activeUser) {
-        await setDoc(
-          doc(db, COLLECTIONS.USERS, auth.currentUser.uid),
-          { role: activeUser.role || 'admin', positionId: activeUser.positionId || null, updatedAt: new Date().toISOString() },
-          { merge: true }
-        ).catch(() => {});
-      }
+      await ensureAuthRoleDocSynced();
       await removeDoc(COLLECTIONS.UNION_OFFICIALS, id);
       addAuditLog(actor, 'REMOVE_OFFICIAL', `Removed official: ${off?.name} (${off?.designation})`);
     };
