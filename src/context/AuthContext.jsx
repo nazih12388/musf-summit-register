@@ -5,6 +5,7 @@ import { verifyPassword } from '../utils/crypto';
 import { INITIAL_ADMINS, HASHED_PASSWORDS, INITIAL_STUDENTS, INITIAL_UNION_OFFICIALS } from '../services/initialData';
 import {
   signInWithEmailAndPassword,
+  signInAnonymously,
   signOut,
   onAuthStateChanged,
   updatePassword
@@ -294,6 +295,39 @@ export const AuthProvider = ({ children }) => {
         }
         return currentUser;
       });
+    }
+
+    // Sync active role & metadata to /users/{auth.currentUser.uid} for Firestore security rules
+    if (db && auth && currentUser) {
+      (async () => {
+        try {
+          let fbUser = auth.currentUser;
+          if (!fbUser) {
+            const cred = await signInAnonymously(auth);
+            fbUser = cred?.user || null;
+          }
+          if (!fbUser?.uid) return;
+          const userDocRef = doc(db, COLLECTIONS.USERS, fbUser.uid);
+          await setDoc(
+            userDocRef,
+            {
+              uid: fbUser.uid,
+              id: currentUser.id || fbUser.uid,
+              role: currentUser.role || 'student',
+              positionId: currentUser.positionId || null,
+              studentId: currentUser.studentId || null,
+              assignedWingId: currentUser.assignedWingId || null,
+              assignedWingIds: Array.isArray(currentUser.assignedWingIds) ? currentUser.assignedWingIds : [],
+              username: currentUser.username || '',
+              name: currentUser.name || '',
+              updatedAt: new Date().toISOString()
+            },
+            { merge: true }
+          );
+        } catch (err) {
+          console.warn('[Auth] Sync /users/{uid} notice:', err?.message || err);
+        }
+      })();
     }
   }, [currentUser]);
 

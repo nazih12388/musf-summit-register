@@ -46,7 +46,7 @@ import {
   orderBy,
   limit
 } from 'firebase/firestore';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import { db, auth, STORAGE_KEYS, COLLECTIONS, isEmulatorMode } from '../services/firebase';
 import { DEFAULT_PERMISSIONS_MATRIX, DEFAULT_POSITIONS } from '../config/permissions';
 import { formatReceiptNumber, getNextReceiptSequence } from '../services/paymentsService';
@@ -116,11 +116,27 @@ export const AppProvider = ({ children }) => {
   });
 
   const [authUid, setAuthUid] = useState(() => auth?.currentUser?.uid || '');
+  const [authReady, setAuthReady] = useState(() => !auth || Boolean(auth?.currentUser));
 
   useEffect(() => {
-    if (!auth) return undefined;
-    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
-      setAuthUid(fbUser?.uid || '');
+    if (!auth) {
+      setAuthReady(true);
+      return undefined;
+    }
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        setAuthUid(fbUser.uid);
+        setAuthReady(true);
+      } else {
+        try {
+          const cred = await signInAnonymously(auth);
+          setAuthUid(cred?.user?.uid || '');
+        } catch (err) {
+          console.warn('[Auth] Anonymous sign-in notice:', err?.message || err);
+        } finally {
+          setAuthReady(true);
+        }
+      }
     });
     return () => unsubAuth();
   }, []);
@@ -249,6 +265,9 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     if (!db) {
       console.warn('[Firestore] Database instance not available, skipping realtime listeners.');
+      return;
+    }
+    if (!authReady) {
       return;
     }
 
@@ -538,7 +557,7 @@ export const AppProvider = ({ children }) => {
         try { if (typeof unsub === 'function') unsub(); } catch (_) {}
       });
     };
-  }, [authUid]);
+  }, [authUid, authReady]);
 
   // Private Executive Meeting Minutes listener (active ONLY for Union Executives & Fine Arts Officials / Admin)
   useEffect(() => {

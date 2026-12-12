@@ -73,14 +73,14 @@ if (firestoreDb && isEmulatorMode && typeof window !== 'undefined') {
   } catch { }
 }
 
-// Enable remote Firebase Auth in emulator mode or when explicitly enabled via env
+// Enable remote email/password Firebase Auth when explicitly enabled or in emulator mode
 export const isFirebaseAuthEnabled = isEmulatorMode || (!isLocalPreview && import.meta.env?.VITE_ENABLE_FIREBASE_AUTH === 'true');
 
-// Safe initialization of Primary Auth
+// Safe initialization of Primary Auth (always initialize when app exists so anonymous/session auth works for Firestore rules)
 let primaryAuth = null;
 let authInitError = null;
 
-if (app && isFirebaseAuthEnabled) {
+if (app) {
   try {
     primaryAuth = getAuth(app);
     if (isEmulatorMode && typeof window !== 'undefined') {
@@ -93,10 +93,6 @@ if (app && isFirebaseAuthEnabled) {
     authInitError = err;
     primaryAuth = null;
   }
-} else if (isLocalPreview) {
-  // In local preview without emulators, avoid Identity Toolkit HTTP 400 errors
-  primaryAuth = null;
-  authInitError = null;
 }
 
 export const auth = primaryAuth;
