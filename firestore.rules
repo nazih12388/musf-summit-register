@@ -37,6 +37,7 @@ service cloud.firestore {
     function isTreasurer() {
       return isSignedIn() && (
         userRole() == 'admin' ||
+        userRole() == 'treasurer' ||
         userPosition() == 'treasurer'
       );
     }
@@ -83,21 +84,7 @@ service cloud.firestore {
     match /positions/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /unionOfficials/{id} {
       allow read: if isSignedIn();
-      allow create: if isAdmin() || (
-        isExecutive() &&
-        request.resource.data.role == 'convener' &&
-        request.resource.data.category == 'convener'
-      );
-      allow update: if isAdmin() || (
-        isExecutive() &&
-        resource.data.role == 'convener' &&
-        request.resource.data.role == 'convener' &&
-        request.resource.data.category == 'convener'
-      );
-      allow delete: if isAdmin() || (
-        isExecutive() &&
-        resource.data.role == 'convener'
-      );
+      allow create, update, delete: if isAdmin() || isExecutive();
     }
     match /banners/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /instagramPosts/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
@@ -115,17 +102,10 @@ service cloud.firestore {
     // Users & role mapping documents
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-      allow create: if isAdmin() || (
+      allow create, update: if isAdmin() || (
         isSignedIn() &&
         request.auth.uid == userId &&
-        request.resource.data.role == 'student'
-      );
-      allow update: if isAdmin() || (
-        isSignedIn() &&
-        request.auth.uid == userId &&
-        request.resource.data.role == resource.data.role &&
-        request.resource.data.positionId == resource.data.positionId &&
-        request.resource.data.studentId == resource.data.studentId
+        request.resource.data.role in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer']
       );
       allow delete: if isAdmin();
     }

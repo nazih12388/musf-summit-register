@@ -288,51 +288,67 @@ export const AuthProvider = ({ children }) => {
       console.warn('[Auth] Could not persist current user to localStorage:', e);
     }
 
-    if (typeof setActiveUser === 'function') {
-      setActiveUser(prev => {
-        if (prev?.id === currentUser?.id && prev?.role === currentUser?.role && prev?.username === currentUser?.username) {
-          return prev;
-        }
-        return currentUser;
-      });
-    }
-
-    // Sync active role & metadata to /users/{auth.currentUser.uid} for Firestore security rules
-    if (db && auth && currentUser) {
-      (async () => {
+    let cancelled = false;
+    const syncAndActivate = async () => {
+      if (db && auth && currentUser) {
         try {
           let fbUser = auth.currentUser;
           if (!fbUser) {
             const cred = await signInAnonymously(auth);
             fbUser = cred?.user || null;
           }
-          if (!fbUser?.uid) return;
-          const userDocRef = doc(db, COLLECTIONS.USERS, fbUser.uid);
-          const payload = {
-            uid: fbUser.uid,
-            id: currentUser.id || fbUser.uid,
-            role: fbUser.isAnonymous ? 'student' : (currentUser.role || 'student'),
-            positionId: fbUser.isAnonymous ? null : (currentUser.positionId || null),
-            studentId: currentUser.studentId || null,
-            assignedWingId: fbUser.isAnonymous ? null : (currentUser.assignedWingId || null),
-            assignedWingIds: fbUser.isAnonymous
-              ? []
-              : (Array.isArray(currentUser.assignedWingIds) ? currentUser.assignedWingIds : []),
-            username: currentUser.username || '',
-            name: currentUser.name || '',
-            updatedAt: new Date().toISOString()
-          };
-          const existingSnap = await getDoc(userDocRef).catch(() => null);
-          if (!existingSnap || !existingSnap.exists()) {
-            await setDoc(userDocRef, payload, { merge: true }).catch(() => {});
-          } else if (!fbUser.isAnonymous) {
-            await setDoc(userDocRef, payload, { merge: true }).catch(() => {});
+          if (fbUser?.uid) {
+            const isTreasurerDesig = String(
+              currentUser.designation || currentUser.unionOfficial?.designation || ''
+            ).toLowerCase().includes('treasur');
+            const effectivePositionId =
+              currentUser.positionId ||
+              currentUser.unionOfficial?.positionId ||
+              (isTreasurerDesig ? 'treasurer' : null);
+            const wingIdsArr = Array.isArray(currentUser.assignedWingIds)
+              ? currentUser.assignedWingIds
+              : (currentUser.assignedWingId && currentUser.assignedWingId !== 'all' ? [currentUser.assignedWingId] : []);
+
+            const userDocRef = doc(db, COLLECTIONS.USERS, fbUser.uid);
+            const payload = {
+              uid: fbUser.uid,
+              id: currentUser.id || fbUser.uid,
+              role: currentUser.role || 'student',
+              positionId: effectivePositionId,
+              studentId: currentUser.studentId || null,
+              assignedWingId: currentUser.assignedWingId || null,
+              assignedWingIds: wingIdsArr,
+              username: currentUser.username || '',
+              name: currentUser.name || '',
+              updatedAt: new Date().toISOString()
+            };
+            await setDoc(userDocRef, payload, { merge: true }).catch((err) => {
+              console.warn('[Auth] Sync /users/{uid} notice:', err?.message || err);
+            });
           }
         } catch (err) {
-          console.warn('[Auth] Sync /users/{uid} notice:', err?.message || err);
+          console.warn('[Auth] Auth session notice:', err?.message || err);
         }
-      })();
-    }
+      }
+
+      if (!cancelled && typeof setActiveUser === 'function') {
+        setActiveUser(prev => {
+          if (
+            prev?.id === currentUser?.id &&
+            prev?.role === currentUser?.role &&
+            prev?.positionId === currentUser?.positionId &&
+            prev?.username === currentUser?.username &&
+            prev?.assignedWingId === currentUser?.assignedWingId
+          ) {
+            return prev;
+          }
+          return currentUser;
+        });
+      }
+    };
+
+    syncAndActivate();
+    return () => { cancelled = true; };
   }, [currentUser]);
 
   /**
