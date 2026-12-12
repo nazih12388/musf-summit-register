@@ -311,30 +311,22 @@ export const AuthProvider = ({ children }) => {
           const payload = {
             uid: fbUser.uid,
             id: currentUser.id || fbUser.uid,
-            role: currentUser.role || 'student',
-            positionId: currentUser.positionId || null,
+            role: fbUser.isAnonymous ? 'student' : (currentUser.role || 'student'),
+            positionId: fbUser.isAnonymous ? null : (currentUser.positionId || null),
             studentId: currentUser.studentId || null,
-            assignedWingId: currentUser.assignedWingId || null,
-            assignedWingIds: Array.isArray(currentUser.assignedWingIds) ? currentUser.assignedWingIds : [],
+            assignedWingId: fbUser.isAnonymous ? null : (currentUser.assignedWingId || null),
+            assignedWingIds: fbUser.isAnonymous
+              ? []
+              : (Array.isArray(currentUser.assignedWingIds) ? currentUser.assignedWingIds : []),
             username: currentUser.username || '',
             name: currentUser.name || '',
             updatedAt: new Date().toISOString()
           };
-          try {
-            await setDoc(userDocRef, payload, { merge: true });
-          } catch (syncErr) {
-            if (payload.role !== 'student') {
-              await setDoc(
-                userDocRef,
-                {
-                  ...payload,
-                  role: 'student'
-                },
-                { merge: true }
-              ).catch(() => {});
-            } else {
-              throw syncErr;
-            }
+          const existingSnap = await getDoc(userDocRef).catch(() => null);
+          if (!existingSnap || !existingSnap.exists()) {
+            await setDoc(userDocRef, payload, { merge: true }).catch(() => {});
+          } else if (!fbUser.isAnonymous) {
+            await setDoc(userDocRef, payload, { merge: true }).catch(() => {});
           }
         } catch (err) {
           console.warn('[Auth] Sync /users/{uid} notice:', err?.message || err);

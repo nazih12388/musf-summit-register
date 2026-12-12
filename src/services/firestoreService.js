@@ -234,8 +234,17 @@ const handleWriteFailure = (err, operation) => {
     err?.code === 'permission-denied' ||
     msg.includes('Missing or insufficient permissions');
 
-  if (isPermissionDenied && (operation?.collectionName === 'notifications' || operation?.collectionName === 'sync_metadata')) {
-    console.warn(`[Firestore] Skipped restricted write (${operation.collectionName}/${operation.id}):`, msg);
+  if (isPermissionDenied) {
+    if (
+      operation?.collectionName === 'notifications' ||
+      operation?.collectionName === 'sync_metadata' ||
+      operation?.collectionName === 'auditLogs'
+    ) {
+      return;
+    }
+    notifyUsage();
+    notifySyncStatus();
+    notifyWriteError(err, operation);
     return;
   }
 

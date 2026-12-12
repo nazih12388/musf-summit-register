@@ -18,6 +18,9 @@ export const WriteErrorToast = () => {
   if (!errorItem) return null;
 
   const is429 = errorItem.error?.message?.includes('RESOURCE_EXHAUSTED') || errorItem.error?.code === 'resource-exhausted';
+  const isPerm =
+    errorItem.error?.code === 'permission-denied' ||
+    String(errorItem.error?.message || '').includes('Missing or insufficient permissions');
 
   return (
     <div className="fixed bottom-5 right-5 z-50 max-w-md bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-800 rounded-2xl shadow-2xl p-4 animate-in slide-in-from-bottom duration-300">
@@ -27,12 +30,18 @@ export const WriteErrorToast = () => {
         </div>
         <div className="flex-1 min-w-0">
           <h4 className="text-xs font-bold text-slate-900 dark:text-white">
-            {is429 ? 'Cloud Quota Paused (Queued Safely)' : 'Cloud Write Notice'}
+            {is429
+              ? 'Cloud Quota Paused (Queued Safely)'
+              : isPerm
+                ? 'Permission Required'
+                : 'Cloud Write Notice'}
           </h4>
           <p className="text-[11px] text-slate-600 dark:text-slate-300 mt-0.5 leading-snug">
             {is429
               ? `Firebase daily quota reached while writing ${errorItem.context?.collectionName}. Your changes are preserved safely in local offline queue and will sync automatically.`
-              : `Could not reach cloud for ${errorItem.context?.collectionName}: ${errorItem.error?.message || 'Network delay'}. Data queued locally.`}
+              : isPerm
+                ? `Admin / Executive / Convener Firebase sign-in permission is required to save changes to ${errorItem.context?.collectionName}.`
+                : `Could not reach cloud for ${errorItem.context?.collectionName}: ${errorItem.error?.message || 'Network delay'}. Data queued locally.`}
           </p>
           <span className="text-[10px] font-mono text-slate-400 block mt-1">
             {new Date(errorItem.timestamp).toLocaleTimeString()}

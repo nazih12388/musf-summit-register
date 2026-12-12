@@ -190,41 +190,7 @@ export const AppProvider = ({ children }) => {
   // Purge any stale shared collection keys from localStorage
   useEffect(() => {
     try {
-      // 1. If any non-demo officials or wings were created locally in older sessions, safely push to Firestore first
-      const syncLocalCustomData = async () => {
-        if (!db) return;
-        const rawOfficials = localStorage.getItem(STORAGE_KEYS.UNION_OFFICIALS);
-        if (rawOfficials) {
-          try {
-            const parsed = JSON.parse(rawOfficials);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              for (const off of parsed) {
-                if (off && off.id && off.name) {
-                  await saveDoc(COLLECTIONS.UNION_OFFICIALS, off.id, off);
-                }
-              }
-            }
-          } catch (_) {}
-        }
-
-        const rawWings = localStorage.getItem(STORAGE_KEYS.WINGS);
-        if (rawWings) {
-          try {
-            const parsed = JSON.parse(rawWings);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              for (const w of parsed) {
-                if (w && w.id && w.name) {
-                  await saveDoc(COLLECTIONS.WINGS, w.id, w);
-                }
-              }
-            }
-          } catch (_) {}
-        }
-      };
-
-      syncLocalCustomData();
-
-      // 2. Clear all shared keys so localStorage never overrides Firestore
+      // Clear all shared keys so localStorage never overrides Firestore
       const keysToPurge = [
         STORAGE_KEYS.STUDENTS,
         STORAGE_KEYS.ARCHIVED_STUDENTS,
@@ -539,7 +505,7 @@ export const AppProvider = ({ children }) => {
 
   // Private Executive Meeting Minutes listener (active ONLY for Union Executives & Fine Arts Officials / Admin)
   useEffect(() => {
-    if (!db || !executiveMinutesEnabled) {
+    if (!db || !authReady || !authUid || !executiveMinutesEnabled) {
       setExecutiveMinutes([]);
       return;
     }
@@ -548,12 +514,15 @@ export const AppProvider = ({ children }) => {
       const docs = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
       setExecutiveMinutes(docs);
     }, (err) => {
-      console.warn('[Firestore Sync] Executive minutes listener notice:', err?.message || err);
+      const msg = String(err?.message || err);
+      if (err?.code !== 'permission-denied' && !msg.includes('Missing or insufficient permissions')) {
+        console.warn('[Firestore Sync] Executive minutes listener notice:', msg);
+      }
     });
     return () => {
       try { unsub(); } catch (_) {}
     };
-  }, [executiveMinutesEnabled]);
+  }, [authReady, authUid, executiveMinutesEnabled]);
 
   // Role-scoped listeners for Payments, Dues, Subscriptions, Account Book, Wing Join Requests, and Audit Logs
   useEffect(() => {
@@ -3771,7 +3740,9 @@ export const AppProvider = ({ children }) => {
     const updateSettings = (updates, actor) => {
       setSettings(prev => {
         const next = { ...prev, ...updates };
-        saveDoc(COLLECTIONS.SETTINGS, 'general', next);
+        if (activeUser?.role === 'admin') {
+          saveDoc(COLLECTIONS.SETTINGS, 'general', next);
+        }
         return next;
       });
       addAuditLog(actor, 'UPDATE_SETTINGS', `Updated settings: ${Object.keys(updates).join(', ')}`);
