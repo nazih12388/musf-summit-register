@@ -3842,6 +3842,31 @@ export const AppProvider = ({ children }) => {
         order: unionOfficials.length + 1
       };
 
+      const ensureAuthRoleDocSynced = async () => {
+        if (!db || !auth) return;
+        let fbUser = auth.currentUser;
+        if (!fbUser) {
+          try {
+            const cred = await signInAnonymously(auth);
+            fbUser = cred?.user || null;
+          } catch (_) {}
+        }
+        if (!fbUser?.uid || !activeUser) return;
+        await setDoc(
+          doc(db, COLLECTIONS.USERS, fbUser.uid),
+          {
+            uid: fbUser.uid,
+            role: activeUser.role || 'admin',
+            positionId: activeUser.positionId || null,
+            studentId: activeUser.studentId || null,
+            assignedWingId: activeUser.assignedWingId || null,
+            assignedWingIds: Array.isArray(activeUser.assignedWingIds) ? activeUser.assignedWingIds : [],
+            updatedAt: new Date().toISOString()
+          },
+          { merge: true }
+        ).catch(() => {});
+      };
+
       setUnionOfficials(prev => {
         const filtered = prev.filter(o => {
           if (o.id === newOfficial.id) return false;
@@ -3864,7 +3889,8 @@ export const AppProvider = ({ children }) => {
         });
         return [...filtered, newOfficial];
       });
-      saveDoc(COLLECTIONS.UNION_OFFICIALS, newOfficial.id, newOfficial);
+      await ensureAuthRoleDocSynced();
+      await saveDoc(COLLECTIONS.UNION_OFFICIALS, newOfficial.id, newOfficial);
       addAuditLog(actor, 'APPOINT_OFFICIAL', `Appointed ${newOfficial.name} as ${newOfficial.designation} (Username: ${newOfficial.username})`);
       return newOfficial;
     };
@@ -3885,21 +3911,33 @@ export const AppProvider = ({ children }) => {
         finalUpdates.photoUrl = updates.photo;
         finalUpdates.photo = updates.photo;
       }
-      setUnionOfficials(prev => prev.map(o => {
-        if (o.id === id) {
-          const upd = { ...o, ...finalUpdates };
-          saveDoc(COLLECTIONS.UNION_OFFICIALS, id, upd);
-          addAuditLog(actor, 'UPDATE_OFFICIAL', `Updated official ${upd.name} (${upd.designation})`);
-          return upd;
+      const existingOff = unionOfficials.find(o => o.id === id);
+      const updatedOff = existingOff ? { ...existingOff, ...finalUpdates } : null;
+      setUnionOfficials(prev => prev.map(o => (o.id === id ? { ...o, ...finalUpdates } : o)));
+      if (updatedOff) {
+        if (db && auth && auth.currentUser?.uid && activeUser) {
+          await setDoc(
+            doc(db, COLLECTIONS.USERS, auth.currentUser.uid),
+            { role: activeUser.role || 'admin', positionId: activeUser.positionId || null, updatedAt: new Date().toISOString() },
+            { merge: true }
+          ).catch(() => {});
         }
-        return o;
-      }));
+        await saveDoc(COLLECTIONS.UNION_OFFICIALS, id, updatedOff);
+        addAuditLog(actor, 'UPDATE_OFFICIAL', `Updated official ${updatedOff.name} (${updatedOff.designation})`);
+      }
     };
 
-    const removeUnionOfficial = (id, actor = 'admin') => {
+    const removeUnionOfficial = async (id, actor = 'admin') => {
       const off = unionOfficials.find(o => o.id === id);
       setUnionOfficials(prev => prev.filter(o => o.id !== id));
-      removeDoc(COLLECTIONS.UNION_OFFICIALS, id);
+      if (db && auth && auth.currentUser?.uid && activeUser) {
+        await setDoc(
+          doc(db, COLLECTIONS.USERS, auth.currentUser.uid),
+          { role: activeUser.role || 'admin', positionId: activeUser.positionId || null, updatedAt: new Date().toISOString() },
+          { merge: true }
+        ).catch(() => {});
+      }
+      await removeDoc(COLLECTIONS.UNION_OFFICIALS, id);
       addAuditLog(actor, 'REMOVE_OFFICIAL', `Removed official: ${off?.name} (${off?.designation})`);
     };
 
