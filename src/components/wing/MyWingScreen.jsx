@@ -34,7 +34,7 @@ export const MyWingScreen = ({
   banners = [],
   pendingJoinRequests = [],
   selectedWingId = 'all',
-  activeSegment = 'members',
+  activeSegment: activeSegmentProp = 'members',
   onSegmentChange,
   wingSwitcher = null,
   canManageRequests = false,
@@ -352,6 +352,7 @@ export const MyWingScreen = ({
   const currentWingObj = selectedWingId !== 'all' ? visibleWings[0] : null;
   const isFineArts = Boolean(canAccessSummit);
   const canShowMinutes = Boolean(canViewPrivateMinutes || canManageMinutes);
+  const activeSegment = !canShowMinutes && activeSegmentProp === 'minutes' ? 'members' : activeSegmentProp;
 
   return (
     <div className="space-y-6 pb-8 select-none">
