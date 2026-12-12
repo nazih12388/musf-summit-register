@@ -114,6 +114,16 @@ export const AppProvider = ({ children }) => {
     receiptCounter: 0
   });
 
+  const [authUid, setAuthUid] = useState(() => auth?.currentUser?.uid || '');
+
+  useEffect(() => {
+    if (!auth) return undefined;
+    const unsubAuth = auth.onAuthStateChanged((fbUser) => {
+      setAuthUid(fbUser?.uid || '');
+    });
+    return () => unsubAuth();
+  }, []);
+
   // Collegiate Master Datasets (live Firestore onSnapshot; production starts empty)
   const [summits, setSummits] = useState(isEmulatorMode ? INITIAL_SUMMITS : []);
   const [students, setStudents] = useState(isEmulatorMode ? INITIAL_STUDENTS : []);
@@ -527,7 +537,7 @@ export const AppProvider = ({ children }) => {
         try { if (typeof unsub === 'function') unsub(); } catch (_) {}
       });
     };
-  }, []);
+  }, [authUid]);
 
   // Private Executive Meeting Minutes listener (active ONLY for Union Executives & Fine Arts Officials / Admin)
   useEffect(() => {
