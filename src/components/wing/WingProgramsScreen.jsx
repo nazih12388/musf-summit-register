@@ -42,7 +42,7 @@ export const WingProgramsScreen = ({
   onAddProgram
 }) => {
   const { tr } = useLanguage();
-  const { sendNotification, students = [], teams = [], classesMap = {}, entries = [], summits = [], wingPrograms: allWingPrograms = [], wings: allWings = [] } = useApp();
+  const { sendNotification, students = [], teams = [], classesMap = {}, fields = [], entries = [], summits = [], wingPrograms: allWingPrograms = [], wings: allWings = [] } = useApp();
   const [pendingNotifyProgram, setPendingNotifyProgram] = useState(null);
   const [clashConfirmOpen, setClashConfirmOpen] = useState(false);
   const dateInputRef = useRef(null);
@@ -190,13 +190,20 @@ export const WingProgramsScreen = ({
                   printFineArtsProgramList({
                     title: 'MUSF Union • Wing Program List',
                     subtitle: 'Official Wing Programs & Schedule',
-                    programs: filteredPrograms.map((p) => ({ ...p, name: p.title, stage: p.venue })),
+                    programs: filteredPrograms.map((p) => ({
+                      ...p,
+                      name: p.title,
+                      stage: p.venue || p.location || p.stage || '',
+                      location: p.location || p.venue || p.stage || '',
+                      topic: p.topic || ''
+                    })),
                     entries,
                     students,
                     teams,
                     classesMap,
                     sections,
                     summits,
+                    fields,
                     filterMode: 'all',
                     filterValue: 'all'
                   })

@@ -113,7 +113,18 @@ export const ProgramManagement = () => {
   // Skill-based list filter & multi-selection
   const [selectedSkillFieldId, setSelectedSkillFieldId] = useState('all');
   const [assignSectionFilter, setAssignSectionFilter] = useState('all'); // 'all', 'thamheediyya', 'aliya'
+  const [filterByStudentId, setFilterByStudentId] = useState('');
+  const [studentFieldMatchOnly, setStudentFieldMatchOnly] = useState(true);
   const [selectedSkillProgIds, setSelectedSkillProgIds] = useState([]);
+  const fieldsMap = useMemo(() => Object.fromEntries((fields || []).map((f) => [f?.id, f])), [fields]);
+  const filterStudent = useMemo(
+    () => (students || []).find((s) => s.id === filterByStudentId) || null,
+    [students, filterByStudentId]
+  );
+  const filterStudentFieldLabel = useMemo(
+    () => (filterStudent?.fieldId && fieldsMap[filterStudent.fieldId]?.name) || filterStudent?.field || '',
+    [filterStudent, fieldsMap]
+  );
   const [assignSlotCount, setAssignSlotCount] = useState(1);
   const [assignEnableDriveUpload, setAssignEnableDriveUpload] = useState(false);
   const [previewSubmissionsProg, setPreviewSubmissionsProg] = useState(null);
@@ -289,13 +300,26 @@ export const ProgramManagement = () => {
     return counts;
   }, [programLibrary, fields, assignSectionFilter]);
 
+  const doesProgramMatchStudentField = (progItem) => {
+    if (!filterStudent) return false;
+    const stFieldId = filterStudent.fieldId || '';
+    const stFieldName = (filterStudentFieldLabel || '').trim().toLowerCase();
+    if (stFieldId && progItem?.fieldId === stFieldId) return true;
+    const progFieldName = ((progItem?.fieldId && fieldsMap[progItem.fieldId]?.name) || progItem?.fieldName || progItem?.skill || progItem?.category || '').trim().toLowerCase();
+    return Boolean(stFieldName && progFieldName && stFieldName === progFieldName);
+  };
+
   // Filtered programs for skill-based list
   const skillFilteredPrograms = useMemo(() => {
+    const hasStudentField = Boolean(filterStudent && (filterStudent.fieldId || filterStudentFieldLabel));
     return programLibrary.filter(lp => {
       if (assignSectionFilter !== 'all' && lp.sectionId !== assignSectionFilter && lp.sectionId !== 'both') {
         return false;
       }
       if (selectedSkillFieldId !== 'all' && lp.fieldId !== selectedSkillFieldId) {
+        return false;
+      }
+      if (hasStudentField && studentFieldMatchOnly && !doesProgramMatchStudentField(lp)) {
         return false;
       }
       if (progSearchText.trim()) {
@@ -305,7 +329,7 @@ export const ProgramManagement = () => {
       }
       return true;
     });
-  }, [programLibrary, assignSectionFilter, selectedSkillFieldId, progSearchText, fields]);
+  }, [programLibrary, assignSectionFilter, selectedSkillFieldId, progSearchText, fields, filterStudent, filterStudentFieldLabel, studentFieldMatchOnly, fieldsMap]);
 
   // Assigned programs to currently selected target team
   const assignedProgramsToTargetTeam = useMemo(() => {
@@ -722,6 +746,35 @@ export const ProgramManagement = () => {
     }
   };
 
+  // Shared helper: render "Assigned by Team X" badges for any Summit program
+  const renderAssignedByTeamBadges = (summitProg) => {
+    if (!summitProg) return null;
+    const assignedTeams = (teams || [])
+      .map((t) => {
+        const entryCount = entries.filter((e) => e.programId === summitProg.id && e.teamId === t.id).length;
+        const isAllocated = summitProg.teamAllocations?.[t.id]?.assigned === true;
+        if (!isAllocated && entryCount === 0) return null;
+        return { team: t, entryCount, isAllocated };
+      })
+      .filter(Boolean);
+    if (assignedTeams.length === 0) return null;
+    return (
+      <div className="flex flex-wrap items-center gap-1 pt-1">
+        {assignedTeams.map(({ team: tm, entryCount }) => (
+          <span
+            key={tm.id}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold"
+          >
+            <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: tm.color || '#0E7C86' }} />
+            <span>
+              Assigned by {tm.name}{entryCount > 0 ? ` (${entryCount})` : ''}
+            </span>
+          </span>
+        ))}
+      </div>
+    );
+  };
+
   // Shared helper: render common & participant-specific topic badges on program cards/rows
   const renderProgramTopicsSummary = (prog, progEntries = []) => {
     const topicEntries = (progEntries || []).filter((e) => e?.topic && String(e.topic).trim());
@@ -1012,6 +1065,72 @@ export const ProgramManagement = () => {
                     })}
                   </div>
                 </div>
+
+                {/* Optional Student Field Filter while Assigning Programs */}
+                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 flex-1 min-w-0">
+                    <Sparkles className="w-3.5 h-3.5 text-[#0E7C86] shrink-0" />
+                    <select
+                      value={filterByStudentId}
+                      onChange={(e) => {
+                        setFilterByStudentId(e.target.value);
+                        setStudentFieldMatchOnly(true);
+                      }}
+                      className="flex-1 min-w-0 p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      <option value="">Filter programs by Student&apos;s Field (Optional)...</option>
+                      {[...(students || [])]
+                        .sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')))
+                        .map((st) => {
+                          const stField = (st.fieldId && fieldsMap[st.fieldId]?.name) || st.field || 'No Field';
+                          const stTeam = teams.find((tm) => tm.id === st.teamId)?.name || '';
+                          return (
+                            <option key={st.id} value={st.id}>
+                              {st.name} {st.cicNo ? `(${st.cicNo})` : ''} • {stTeam ? `${stTeam} • ` : ''}{stField}
+                            </option>
+                          );
+                        })}
+                    </select>
+                  </div>
+
+                  {filterStudent && (
+                    <div className="flex items-center gap-1.5 flex-wrap shrink-0">
+                      {filterStudentFieldLabel ? (
+                        <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px]">
+                          <button
+                            type="button"
+                            onClick={() => setStudentFieldMatchOnly(true)}
+                            className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                              studentFieldMatchOnly ? 'bg-[#0E7C86] text-white' : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            Matching {filterStudentFieldLabel}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setStudentFieldMatchOnly(false)}
+                            className={`px-2.5 py-1 rounded-lg font-bold cursor-pointer ${
+                              !studentFieldMatchOnly ? 'bg-[#0F2A4A] text-white' : 'text-slate-600 dark:text-slate-300'
+                            }`}
+                          >
+                            All Programs
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="px-2 py-1 rounded-lg bg-amber-50 text-amber-700 text-[11px] font-semibold">
+                          Student has no field set (showing all)
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setFilterByStudentId('')}
+                        className="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-[11px] font-semibold cursor-pointer"
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
 
               {/* Search & Bulk Assign Control Toolbar */}
@@ -1180,7 +1299,13 @@ export const ProgramManagement = () => {
                                     <span>{status.summitProg?.location || status.summitProg?.stage || lp.location}</span>
                                   </span>
                                 )}
+                                {filterStudent && filterStudentFieldLabel && doesProgramMatchStudentField(lp) && (
+                                  <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+                                    Matches {filterStudentFieldLabel}
+                                  </span>
+                                )}
                               </div>
+                              {status.summitProg && renderAssignedByTeamBadges(status.summitProg)}
                             </div>
                           </div>
 
@@ -1806,6 +1931,7 @@ export const ProgramManagement = () => {
                               <span>• Max: {prog.maxMarks || 10} pts</span>
                             </div>
                             {renderProgramTopicsSummary(prog, progEntries)}
+                            {renderAssignedByTeamBadges(prog)}
                           </td>
 
                           <td className="py-3 px-4">
@@ -2218,6 +2344,7 @@ export const ProgramManagement = () => {
                       </div>
 
                       {renderProgramTopicsSummary(prog, progEntries)}
+                      {renderAssignedByTeamBadges(prog)}
 
                       {/* Evaluator Judges badges */}
                       <div className="flex items-center flex-wrap gap-1 pt-1">
@@ -2574,6 +2701,7 @@ export const ProgramManagement = () => {
                 <span className="text-[11px] text-slate-400">
                   Section: <strong className="text-[#0E7C86]">{managingProgram.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'}</strong> • Type: {managingProgram.type}
                 </span>
+                {renderAssignedByTeamBadges(managingProgram)}
               </div>
 
               {/* Team Selector */}
@@ -2783,6 +2911,9 @@ export const ProgramManagement = () => {
                         searchQuery={participantSearch}
                         onSearchChange={setParticipantSearch}
                         classesMap={classesMap}
+                        fieldsMap={fieldsMap}
+                        programFieldId={managingProgram.fieldId || ''}
+                        programFieldName={fieldsMap[managingProgram.fieldId]?.name || managingProgram.skill || managingProgram.category || ''}
                       />
                     </div>
                   );
@@ -2805,6 +2936,9 @@ export const ProgramManagement = () => {
                       searchQuery={participantSearch}
                       onSearchChange={setParticipantSearch}
                       classesMap={classesMap}
+                      fieldsMap={fieldsMap}
+                      programFieldId={managingProgram.fieldId || ''}
+                      programFieldName={fieldsMap[managingProgram.fieldId]?.name || managingProgram.skill || managingProgram.category || ''}
                     />
                   </div>
                 );

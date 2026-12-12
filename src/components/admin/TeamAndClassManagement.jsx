@@ -39,6 +39,7 @@ export const TeamAndClassManagement = () => {
   const {
     sections = [],
     classes = [],
+    fields = [],
     teams = [],
     students = [],
     summits = [],
@@ -73,6 +74,8 @@ export const TeamAndClassManagement = () => {
   const [selectedTeamFilter, setSelectedTeamFilter] = useState('all');
   const [printingTeamData, setPrintingTeamData] = useState(null); // { team, summit }
   const [nominateModalData, setNominateModalData] = useState(null); // { program, team }
+  const [nominateFieldOnly, setNominateFieldOnly] = useState(true);
+  const fieldsMap = useMemo(() => Object.fromEntries((fields || []).map(f => [f?.id, f])), [fields]);
   const [nominateStudentId, setNominateStudentId] = useState('');
   const [nominateError, setNominateError] = useState('');
   const [nominateSuccess, setNominateSuccess] = useState('');
@@ -817,7 +820,28 @@ export const TeamAndClassManagement = () => {
                                       </div>
                                       <div className="text-[10px] text-slate-400 font-medium">
                                         Max: {allowedCount} slot(s) • Type: {prog.type}
+                                        {prog.topic ? ` • Topic: ${prog.topic}` : ''}
                                       </div>
+                                      {(() => {
+                                        const assignedTeams = teams.filter(
+                                          (tm) =>
+                                            prog.teamAllocations?.[tm.id]?.assigned === true ||
+                                            entries.some((e) => e.programId === prog.id && e.teamId === tm.id)
+                                        );
+                                        if (assignedTeams.length === 0) return null;
+                                        return (
+                                          <div className="flex flex-wrap items-center gap-1 mt-1">
+                                            {assignedTeams.map((tm) => (
+                                              <span
+                                                key={tm.id}
+                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 border border-[#0E7C86]/25 text-[10px] font-bold"
+                                              >
+                                                Assigned by {tm.name}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        );
+                                      })()}
                                     </td>
                                     <td className="p-3">
                                       <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase font-mono ${
@@ -832,7 +856,7 @@ export const TeamAndClassManagement = () => {
                                       {prog.category || 'Academic'}
                                     </td>
                                     <td className="p-3 text-slate-500">
-                                      <div>{prog.venue || activeSummit?.venue || 'College Auditorium'}</div>
+                                      <div>{prog.location || prog.stage || prog.venue || activeSummit?.venue || 'College Auditorium'}</div>
                                       <div className="text-[10px] text-slate-400">{prog.time || activeSummit?.date || 'Scheduled'}</div>
                                     </td>
                                     <td className="p-3">
@@ -1446,26 +1470,66 @@ export const TeamAndClassManagement = () => {
               </div>
 
               <div>
-                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
-                  Select Team Member to Enroll
-                </label>
-                <select
-                  required
-                  value={nominateStudentId}
-                  onChange={(e) => setNominateStudentId(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
-                >
-                  <option value="">-- Choose eligible student from {team.name} --</option>
-                  {eligibleStudents.map(s => {
-                    const cl = classes.find(c => c.id === s.classId);
-                    const isAlready = alreadyNominatedIds.includes(s.id);
-                    return (
-                      <option key={s.id} value={s.id} disabled={isAlready}>
-                        {s.name} ({s.cicNo}) • {cl?.name || 'Class'} {isAlready ? ' (Already Nominated)' : ''}
-                      </option>
-                    );
-                  })}
-                </select>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300">
+                    Select Team Member to Enroll
+                  </label>
+                  {program.fieldId && (
+                    <div className="inline-flex items-center rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 text-[10px]">
+                      <button
+                        type="button"
+                        onClick={() => setNominateFieldOnly(true)}
+                        className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
+                          nominateFieldOnly ? 'bg-[#0E7C86] text-white' : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        Matching Field ({fieldsMap[program.fieldId]?.name || 'Field'})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNominateFieldOnly(false)}
+                        className={`px-2 py-0.5 rounded-md font-bold cursor-pointer ${
+                          !nominateFieldOnly ? 'bg-[#0F2A4A] text-white' : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        All Students
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {(() => {
+                  const fieldMatching = program.fieldId
+                    ? eligibleStudents.filter(
+                        (s) =>
+                          s.fieldId === program.fieldId ||
+                          (s.field &&
+                            fieldsMap[program.fieldId]?.name &&
+                            s.field.toLowerCase() === fieldsMap[program.fieldId].name.toLowerCase())
+                      )
+                    : [];
+                  const visibleStudents =
+                    nominateFieldOnly && fieldMatching.length > 0 ? fieldMatching : eligibleStudents;
+                  return (
+                    <select
+                      required
+                      value={nominateStudentId}
+                      onChange={(e) => setNominateStudentId(e.target.value)}
+                      className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold"
+                    >
+                      <option value="">-- Choose eligible student from {team.name} --</option>
+                      {visibleStudents.map(s => {
+                        const cl = classes.find(c => c.id === s.classId);
+                        const isAlready = alreadyNominatedIds.includes(s.id);
+                        const stField = fieldsMap[s.fieldId]?.name || s.field || '';
+                        return (
+                          <option key={s.id} value={s.id} disabled={isAlready}>
+                            {s.name} ({s.cicNo}) • {cl?.name || 'Class'}{stField ? ` • ${stField}` : ''} {isAlready ? ' (Already Nominated)' : ''}
+                          </option>
+                        );
+                      })}
+                    </select>
+                  );
+                })()}
                 <p className="text-[11px] text-slate-400 mt-1">
                   Only students belonging to {team.name} in {program.sectionId === 'thamheediyya' ? 'Class 1 & 2' : 'Class 3, 4 & 5'} are eligible.
                 </p>

@@ -263,6 +263,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
 
   // --- NOMINATIONS STATE ---
   const [nominationSectionFilter, setNominationSectionFilter] = useState('all');
+  const [nominationFieldStudentId, setNominationFieldStudentId] = useState('');
+  const [nominationFieldMatchOnly, setNominationFieldMatchOnly] = useState(true);
   const [nominatingProgram, setNominatingProgram] = useState(null);
   const [selectedNomineeIds, setSelectedNomineeIds] = useState([]);
   const [nomineeSearch, setNomineeSearch] = useState('');
@@ -368,13 +370,36 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
 
   const activeNominationSummit = publishedSummits.find(s => s.id === nominationSummitId) || publishedSummits[0];
 
+  const selectedFieldFilterStudent = useMemo(
+    () => myMembers.find((m) => m.id === nominationFieldStudentId) || null,
+    [myMembers, nominationFieldStudentId]
+  );
+  const selectedFieldFilterLabel = useMemo(
+    () =>
+      (selectedFieldFilterStudent?.fieldId && fieldsMap[selectedFieldFilterStudent.fieldId]?.name) ||
+      selectedFieldFilterStudent?.field ||
+      '',
+    [selectedFieldFilterStudent, fieldsMap]
+  );
+
+  const doesLeaderProgMatchStudentField = (prog) => {
+    if (!selectedFieldFilterStudent) return false;
+    const stFieldId = selectedFieldFilterStudent.fieldId || '';
+    const stFieldName = (selectedFieldFilterLabel || '').trim().toLowerCase();
+    if (stFieldId && prog?.fieldId === stFieldId) return true;
+    const pFieldName = (fieldsMap[prog?.fieldId]?.name || prog?.fieldName || prog?.skill || prog?.category || '').trim().toLowerCase();
+    return Boolean(stFieldName && pFieldName && stFieldName === pFieldName);
+  };
+
   // Programs assigned to leader's team in selected summit (excluding draft/planned programs)
   const myAssignedSummitPrograms = useMemo(() => {
     if (!activeNominationSummit) return [];
+    const hasStudentField = Boolean(selectedFieldFilterStudent && (selectedFieldFilterStudent.fieldId || selectedFieldFilterLabel));
     return programs.filter(p => {
       if ((p.summitId || defaultSummitId) !== nominationSummitId) return false;
       if (p.status === 'draft' || p.status === 'planned') return false;
       if (nominationSectionFilter !== 'all' && p.sectionId !== nominationSectionFilter && p.sectionId !== 'both') return false;
+      if (hasStudentField && nominationFieldMatchOnly && !doesLeaderProgMatchStudentField(p)) return false;
 
       // In Thamheediyya, automatically assigned to all teams
       if (p.sectionId === 'thamheediyya') return true;
@@ -383,7 +408,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
       const alloc = p.teamAllocations?.[myTeam.id];
       return alloc ? alloc.assigned : true;
     });
-  }, [programs, nominationSummitId, nominationSectionFilter, myTeam, activeNominationSummit, defaultSummitId]);
+  }, [programs, nominationSummitId, nominationSectionFilter, myTeam, activeNominationSummit, defaultSummitId, selectedFieldFilterStudent, selectedFieldFilterLabel, nominationFieldMatchOnly, fieldsMap]);
 
   // Handle Mark Change
   const handleMarkChange = (entryId, val) => {
@@ -1243,6 +1268,54 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                   <option value="aliya">Aliya (Class 3, 4 &amp; 5)</option>
                 </select>
               </div>
+
+              <div>
+                <label className="block text-[10px] font-bold uppercase text-slate-400 mb-1">
+                  Filter by Student&apos;s Field:
+                </label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <select
+                    value={nominationFieldStudentId}
+                    onChange={(e) => {
+                      setNominationFieldStudentId(e.target.value);
+                      setNominationFieldMatchOnly(true);
+                    }}
+                    className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-300 max-w-[240px]"
+                  >
+                    <option value="">All Members&apos; Fields</option>
+                    {myMembers.map((m) => {
+                      const fName = (m.fieldId && fieldsMap[m.fieldId]?.name) || m.field || 'No Field';
+                      return (
+                        <option key={m.id} value={m.id}>
+                          {m.name} • {fName}
+                        </option>
+                      );
+                    })}
+                  </select>
+                  {selectedFieldFilterStudent && selectedFieldFilterLabel && (
+                    <div className="inline-flex items-center rounded-xl bg-slate-100 dark:bg-slate-800 p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setNominationFieldMatchOnly(true)}
+                        className={`px-2 py-1 rounded-lg font-bold cursor-pointer ${
+                          nominationFieldMatchOnly ? 'bg-[#0E7C86] text-white' : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        {selectedFieldFilterLabel}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setNominationFieldMatchOnly(false)}
+                        className={`px-2 py-1 rounded-lg font-bold cursor-pointer ${
+                          !nominationFieldMatchOnly ? 'bg-[#0F2A4A] text-white' : 'text-slate-600 dark:text-slate-300'
+                        }`}
+                      >
+                        All Programs
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
 
             <div className="flex items-center gap-2">
@@ -1297,11 +1370,34 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                         {prog.name}
                       </h4>
 
-                      <div className="text-xs text-slate-400 flex items-center gap-3">
+                      <div className="text-xs text-slate-400 flex items-center flex-wrap gap-3">
                         <span>Format: <strong className="text-slate-700 dark:text-slate-300 uppercase font-mono">{prog.type}</strong></span>
                         <span>Time: <strong className="text-slate-700 dark:text-slate-300">{prog.time}</strong></span>
-                        <span>Venue: <strong className="text-slate-700 dark:text-slate-300">{prog.stage}</strong></span>
+                        <span>Venue: <strong className="text-slate-700 dark:text-slate-300">{prog.location || prog.stage || prog.venue}</strong></span>
                       </div>
+
+                      {(() => {
+                        const assignedTeams = teams
+                          .map((tm) => {
+                            const count = entries.filter((e) => e.programId === prog.id && e.teamId === tm.id).length;
+                            const allocated = prog.teamAllocations?.[tm.id]?.assigned === true;
+                            return count > 0 || allocated ? { tm, count } : null;
+                          })
+                          .filter(Boolean);
+                        if (assignedTeams.length === 0) return null;
+                        return (
+                          <div className="flex flex-wrap items-center gap-1">
+                            {assignedTeams.map(({ tm, count }) => (
+                              <span
+                                key={tm.id}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 text-[10px] font-bold"
+                              >
+                                Assigned by {tm.name}{count > 0 ? ` (${count})` : ''}
+                              </span>
+                            ))}
+                          </div>
+                        );
+                      })()}
 
                       {/* Current Nominated Members */}
                       <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-1 text-xs">
@@ -2250,6 +2346,9 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                       searchQuery={nomineeSearch}
                       onSearchChange={setNomineeSearch}
                       classesMap={classesMap}
+                      fieldsMap={fieldsMap}
+                      programFieldId={nominatingProgram.fieldId || ''}
+                      programFieldName={fieldsMap[nominatingProgram.fieldId]?.name || nominatingProgram.skill || nominatingProgram.category || ''}
                       memberProgramStats={memberProgramStats}
                     />
                   </div>
@@ -2273,6 +2372,9 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                     searchQuery={nomineeSearch}
                     onSearchChange={setNomineeSearch}
                     classesMap={classesMap}
+                    fieldsMap={fieldsMap}
+                    programFieldId={nominatingProgram.fieldId || ''}
+                    programFieldName={fieldsMap[nominatingProgram.fieldId]?.name || nominatingProgram.skill || nominatingProgram.category || ''}
                     memberProgramStats={memberProgramStats}
                   />
                 </div>

@@ -9,7 +9,7 @@
  * 4. Cache bust and prompt for updates.
  */
 
-const CACHE_NAME = 'musf-summit-v20';
+const CACHE_NAME = 'musf-summit-v21';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

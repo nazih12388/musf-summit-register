@@ -130,12 +130,19 @@ export const AdminPeopleScreen = ({
 
   const [studentSheetOpen, setStudentSheetOpen] = useState(initialOpenSheet === 'student');
   const [editingStudent, setEditingStudent] = useState(null);
+  const fieldsMap = useMemo(
+    () => Object.fromEntries((fields || []).map((f) => [f.id, f])),
+    [fields]
+  );
+
   const [studentForm, setStudentForm] = useState({
     name: '',
     cicNo: '',
     classId: classes[0]?.id || '',
     sectionId: sections[0]?.id || '',
     teamId: teams[0]?.id || '',
+    fieldId: fields[0]?.id || '',
+    field: fields[0]?.name || '',
     phone: '',
     rollNo: ''
   });
@@ -158,12 +165,15 @@ export const AdminPeopleScreen = ({
   const openNewStudent = () => {
     setEditingStudent(null);
     const defaultClass = classes[0] || null;
+    const defaultField = fields[0] || null;
     setStudentForm({
       name: '',
       cicNo: '',
       classId: defaultClass?.id || '',
       sectionId: resolveClassSectionId(defaultClass, sections[0]?.id || 'thamheediyya'),
       teamId: teams[0]?.id || '',
+      fieldId: defaultField?.id || '',
+      field: defaultField?.name || '',
       phone: '',
       rollNo: ''
     });
@@ -173,12 +183,15 @@ export const AdminPeopleScreen = ({
   const openEditStudent = (st) => {
     setEditingStudent(st);
     const cls = classesMap[st.classId];
+    const resolvedFieldName = fieldsMap[st.fieldId]?.name || st.field || '';
     setStudentForm({
       name: st.name || '',
       cicNo: st.cicNo || '',
       classId: st.classId || '',
       sectionId: st.sectionId || resolveClassSectionId(cls, 'thamheediyya'),
       teamId: st.teamId || '',
+      fieldId: st.fieldId || '',
+      field: resolvedFieldName,
       phone: st.phone || '',
       rollNo: st.rollNo || ''
     });
@@ -253,10 +266,17 @@ export const AdminPeopleScreen = ({
   const handleSaveStudent = async (e) => {
     e.preventDefault();
     if (!studentForm.name.trim()) return;
+    const resolvedField = studentForm.fieldId
+      ? (fieldsMap[studentForm.fieldId]?.name || studentForm.field || '')
+      : (studentForm.field || '');
+    const payload = {
+      ...studentForm,
+      field: resolvedField
+    };
     if (editingStudent) {
-      await onUpdateStudent?.(editingStudent.id, studentForm, actorName);
+      await onUpdateStudent?.(editingStudent.id, payload, actorName);
     } else {
-      await onAddStudent?.(studentForm, actorName);
+      await onAddStudent?.(payload, actorName);
     }
     setStudentSheetOpen(false);
   };
@@ -424,6 +444,19 @@ export const AdminPeopleScreen = ({
           <Tag variant={secId === 'aliya' ? 'teal' : 'neutral'}>
             {getSectionDisplayName(secId, sections)}
           </Tag>
+        );
+      }
+    },
+    {
+      key: 'fieldId',
+      label: 'Field',
+      sortable: true,
+      render: (s) => {
+        const fieldLabel = fieldsMap[s.fieldId]?.name || s.field || '';
+        return fieldLabel ? (
+          <Tag variant="teal">{fieldLabel}</Tag>
+        ) : (
+          <span className="text-xs text-slate-400">—</span>
         );
       }
     },
@@ -743,7 +776,8 @@ export const AdminPeopleScreen = ({
                     subtitle={[
                       s.cicNo ? `CIC ${s.cicNo}` : null,
                       classesMap[s.classId]?.name,
-                      getSectionDisplayName(secId, sections)
+                      getSectionDisplayName(secId, sections),
+                      fieldsMap[s.fieldId]?.name || s.field || null
                     ]
                       .filter(Boolean)
                       .join(' • ')}
@@ -963,6 +997,30 @@ export const AdminPeopleScreen = ({
               </option>
             ))}
           </select>
+          <div>
+            <label className="block text-[11px] font-medium text-[#64748B] mb-1">
+              Field / Stream
+            </label>
+            <select
+              value={studentForm.fieldId || ''}
+              onChange={(e) => {
+                const fid = e.target.value;
+                setStudentForm({
+                  ...studentForm,
+                  fieldId: fid,
+                  field: fid ? (fieldsMap[fid]?.name || '') : ''
+                });
+              }}
+              className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            >
+              <option value="">Select Field (Optional)</option>
+              {(fields || []).map((f) => (
+                <option key={f.id} value={f.id}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </div>
           <button
             type="submit"
             className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"

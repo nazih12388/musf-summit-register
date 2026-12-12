@@ -181,9 +181,8 @@ export const StudentManagement = () => {
   const handleAddSubmit = async (e) => {
     e.preventDefault();
     if (!newStudent.name || !newStudent.cicNo) return;
-    const finalFieldId = isNewStudentAliya
-      ? (newStudent.fieldId || aliyaFields[0]?.id || '')
-      : 'f_foundation';
+    const finalFieldId = newStudent.fieldId || (isNewStudentAliya ? (aliyaFields[0]?.id || '') : 'f_foundation');
+    const finalFieldName = fieldsMap[finalFieldId]?.name || newStudent.field || '';
 
     const created = await addStudent({
       ...newStudent,
@@ -195,6 +194,7 @@ export const StudentManagement = () => {
       dob: newStudent.dob || '',
       bloodGroup: newStudent.bloodGroup?.trim() || '',
       fieldId: finalFieldId,
+      field: finalFieldName,
       teamId: newStudent.teamId || teams[0]?.id || 'team_a'
     }, currentUser?.username);
     setIsAddOpen(false);
@@ -236,13 +236,15 @@ export const StudentManagement = () => {
     if (!editingStudent) return;
     const cl = classesMap[editingStudent.classId];
     const isAliya = cl?.sectionId === 'aliya';
-    const fieldId = isAliya ? (editingStudent.fieldId || aliyaFields[0]?.id || '') : 'f_foundation';
+    const fieldId = editingStudent.fieldId || (isAliya ? (aliyaFields[0]?.id || '') : 'f_foundation');
+    const fieldName = fieldsMap[fieldId]?.name || editingStudent.field || '';
 
     updateStudent(editingStudent.id, {
       ...editingStudent,
       name: editingStudent.name?.trim(),
       cicNo: editingStudent.cicNo?.trim(),
       fieldId,
+      field: fieldName,
       phone: editingStudent.phone?.trim() || '',
       place: editingStudent.place?.trim() || '',
       address: editingStudent.address?.trim() || '',
@@ -796,9 +798,9 @@ export const StudentManagement = () => {
                   }`}>
                     {isAliya ? 'Aliya' : 'Thamheediyya'}
                   </span>
-                  {isAliya && field?.name && (
+                  {(field?.name || student.field) && (
                     <span className="px-2 py-0.5 rounded-lg text-[10px] font-semibold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
-                      {field.name}
+                      {field?.name || student.field}
                     </span>
                   )}
                   {student.username && (
@@ -976,13 +978,13 @@ export const StudentManagement = () => {
                         </div>
                       </td>
                       <td className="py-3 px-3">
-                        {isAliya ? (
+                        {(field?.name || student.field) ? (
                           <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-teal-50 dark:bg-teal-950/60 text-teal-700 dark:text-teal-300 border border-teal-200 dark:border-teal-800">
-                            {field?.name || 'Unassigned'}
+                            {field?.name || student.field}
                           </span>
                         ) : (
                           <span className="text-slate-400 text-[11px] italic">
-                            Foundation
+                            Unassigned
                           </span>
                         )}
                       </td>
@@ -1142,34 +1144,27 @@ export const StudentManagement = () => {
             </div>
           </div>
 
-          {/* Conditional Field Selection for Aliya Students */}
-          {isNewStudentAliya ? (
-            <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-800">
-              <label className="block font-bold text-amber-900 dark:text-amber-200 mb-1 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                Aliya Field of Specialization <span className="text-rose-500">*</span>
-              </label>
-              <select
-                required
-                value={newStudent.fieldId}
-                onChange={(e) => setNewStudent(prev => ({ ...prev, fieldId: e.target.value }))}
-                className="w-full p-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold"
-              >
-                <option value="">-- Select Field (Communicative / Creative / etc.) --</option>
-                {(aliyaFields || []).map(f => (
-                  <option key={f.id} value={f.id}>{f.name}</option>
-                ))}
-              </select>
-              <p className="text-[10px] text-amber-700 dark:text-amber-300 mt-1">
-                Aliya students belong to a specialized field for summits and programs.
-              </p>
-            </div>
-          ) : (
-            <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 text-[11px] flex items-center gap-2">
-              <Info className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Thamheediyya section (Class 1 & 2): Foundation / General Curriculum</span>
-            </div>
-          )}
+          {/* Field Selection (All Students) */}
+          <div className="p-3 bg-teal-50/70 dark:bg-teal-950/30 rounded-xl border border-teal-200 dark:border-teal-800">
+            <label className="block font-bold text-slate-800 dark:text-slate-100 mb-1 flex items-center gap-1.5">
+              <Sparkles className="w-3.5 h-3.5 text-[#0E7C86]" />
+              Field / Stream {isNewStudentAliya && <span className="text-rose-500">*</span>}
+            </label>
+            <select
+              required={isNewStudentAliya}
+              value={newStudent.fieldId || ''}
+              onChange={(e) => setNewStudent(prev => ({ ...prev, fieldId: e.target.value }))}
+              className="w-full p-2.5 rounded-xl border border-teal-300 dark:border-teal-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold"
+            >
+              <option value="">-- Select Field (Communicative / Creative / etc.) --</option>
+              {(fields || []).map(f => (
+                <option key={f.id} value={f.id}>{f.name}</option>
+              ))}
+            </select>
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-1">
+              Used to filter matching Summit programs when assigning events to students.
+            </p>
+          </div>
 
           <button
             type="submit"
@@ -1317,31 +1312,24 @@ export const StudentManagement = () => {
               </div>
             </div>
 
-            {/* Conditional Field Selection for Aliya in Edit Modal */}
-            {classesMap[editingStudent.classId]?.sectionId === 'aliya' ? (
-              <div className="p-3 bg-amber-50 dark:bg-amber-950/40 rounded-xl border border-amber-200 dark:border-amber-800">
-                <label className="block font-bold text-amber-900 dark:text-amber-200 mb-1 flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Aliya Field of Specialization <span className="text-rose-500">*</span>
-                </label>
-                <select
-                  required
-                  value={editingStudent.fieldId || ''}
-                  onChange={(e) => setEditingStudent(prev => ({ ...prev, fieldId: e.target.value }))}
-                  className="w-full p-2.5 rounded-xl border border-amber-300 dark:border-amber-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold"
-                >
-                  <option value="">-- Select Field (Communicative / Creative / etc.) --</option>
-                  {(aliyaFields || []).map(f => (
-                    <option key={f.id} value={f.id}>{f.name}</option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="p-2.5 bg-slate-50 dark:bg-slate-800/60 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-500 text-[11px] flex items-center gap-2">
-                <Info className="w-4 h-4 text-emerald-600 shrink-0" />
-                <span>Thamheediyya section: Foundational Curriculum</span>
-              </div>
-            )}
+            {/* Field Selection in Edit Modal (All Students) */}
+            <div className="p-3 bg-teal-50/70 dark:bg-teal-950/30 rounded-xl border border-teal-200 dark:border-teal-800">
+              <label className="block font-bold text-slate-800 dark:text-slate-100 mb-1 flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#0E7C86]" />
+                Field / Stream {classesMap[editingStudent.classId]?.sectionId === 'aliya' && <span className="text-rose-500">*</span>}
+              </label>
+              <select
+                required={classesMap[editingStudent.classId]?.sectionId === 'aliya'}
+                value={editingStudent.fieldId || ''}
+                onChange={(e) => setEditingStudent(prev => ({ ...prev, fieldId: e.target.value }))}
+                className="w-full p-2.5 rounded-xl border border-teal-300 dark:border-teal-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100 font-semibold"
+              >
+                <option value="">-- Select Field (Communicative / Creative / etc.) --</option>
+                {(fields || []).map(f => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
+                ))}
+              </select>
+            </div>
 
             <button
               type="submit"

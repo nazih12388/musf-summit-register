@@ -2346,6 +2346,14 @@ export const AppProvider = ({ children }) => {
         studentData.sectionId ||
         resolveClassSectionId(cl, getDefaultSectionForClass(studentData.classId || studentData.className) || 'thamheediyya');
 
+      const resolvedFieldId =
+        studentData.fieldId !== undefined
+          ? studentData.fieldId
+          : (studentSectionId === 'aliya' ? (fields.find(f => f.sectionId === 'aliya')?.id || '') : 'f_foundation');
+      const resolvedFieldName =
+        studentData.field ||
+        (resolvedFieldId ? (fields.find(f => f.id === resolvedFieldId)?.name || '') : '');
+
       const newStudent = {
         id: newId,
         name: studentData.name,
@@ -2354,7 +2362,8 @@ export const AppProvider = ({ children }) => {
         className: cl?.name || studentData.className || 'Class 1',
         teamId: studentData.teamId || '',
         sectionId: studentSectionId,
-        fieldId: studentData.fieldId || (studentSectionId === 'aliya' ? (fields.find(f => f.sectionId === 'aliya')?.id || '') : 'f_foundation'),
+        fieldId: resolvedFieldId,
+        field: resolvedFieldName,
         username: studentData.username || studentData.cicNo,
         initialPassword: password,
         passwordHash,
@@ -2392,8 +2401,13 @@ export const AppProvider = ({ children }) => {
           updated.sectionId = resolveClassSectionId(classesMap[updates.classId]);
         }
       }
-      if (updates.fieldId !== undefined) {
-        updated.fieldId = updates.fieldId;
+      if (updates.fieldId !== undefined || updates.field !== undefined) {
+        const nextFieldId = updates.fieldId !== undefined ? updates.fieldId : existing.fieldId;
+        updated.fieldId = nextFieldId || '';
+        updated.field =
+          updates.field !== undefined
+            ? updates.field
+            : (nextFieldId ? (fields.find(f => f.id === nextFieldId)?.name || '') : '');
       }
 
       setStudents(prev => prev.map(s => (s.id === id ? updated : s)));
