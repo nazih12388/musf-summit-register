@@ -74,13 +74,13 @@ export function getEffectiveProgramLocation(program, summit = null, fields = [])
   if (program.hasCustomLocation === true) {
     return progLoc || fieldLoc || summitLoc;
   }
-  if (program.hasCustomLocation === false) {
-    return fieldLoc || summitLoc || progLoc;
-  }
-  if (fieldLoc && isGenericDefaultVenue(progLoc, summit)) {
+  if (fieldLoc) {
     return fieldLoc;
   }
-  return progLoc || fieldLoc || summitLoc;
+  if (program.hasCustomLocation === false) {
+    return summitLoc || progLoc;
+  }
+  return progLoc || summitLoc;
 }
 
 export function formatTimeTo12h(raw) {
@@ -164,7 +164,7 @@ export function getEffectiveProgramTime(program, summit = null) {
   }
   // Legacy records without explicit hasCustomTime flag
   if (!progTime) return summitTime;
-  if (summitTime && progTime.toUpperCase() === '10:00 AM' && summitTime.toUpperCase() !== '10:00 AM') {
+  if (summitTime && progTime.toUpperCase() === '10:00 AM') {
     return summitTime;
   }
   return formatTimeTo12h(progTime);

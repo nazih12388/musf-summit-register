@@ -212,12 +212,17 @@ export const SummitHistoryScreen = ({
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-1 border-t border-slate-100 dark:border-white/[0.06]">
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-[#0E7C86]" />
-                    {[prog.date, prog.time].filter(Boolean).join(' • ') || 'Scheduled'}
+                    {[
+                      prog.date,
+                      item.resolvedTime || (prog.time && !/^nill$/i.test(String(prog.time).trim()) ? prog.time : '')
+                    ]
+                      .filter(Boolean)
+                      .join(' • ') || 'Scheduled'}
                   </span>
-                  {(prog.stage || prog.venue) && (
+                  {(item.resolvedVenue || prog.location || prog.stage || prog.venue) && (
                     <span className="inline-flex items-center gap-1">
                       <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
-                      {prog.stage || prog.venue}
+                      {item.resolvedVenue || prog.location || prog.stage || prog.venue}
                     </span>
                   )}
                 </div>

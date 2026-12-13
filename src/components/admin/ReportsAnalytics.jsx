@@ -18,6 +18,7 @@ import {
   formatMonthLabel,
   MONTH_NAMES
 } from '../../utils/reportCalculations';
+import { getEffectiveProgramTime, getEffectiveProgramLocation } from '../../utils/summitSchedule';
 import {
   BarChart3,
   TrendingUp,
@@ -269,6 +270,7 @@ export const ReportsAnalytics = () => {
         const progEntries = entries.filter(e => e.programId === prog.id);
         const fld = fields.find(f => f.id === prog.fieldId);
         const sec = sections.find(s => s.id === prog.sectionId);
+        const smObj = summits.find(s => s.id === prog.summitId);
         const participatingTeams = teams
           .filter(t => prog.teamAllocations?.[t.id]?.assigned)
           .map(t => `${t.name} (${progEntries.filter(e => e.teamId === t.id).length}/${prog.teamAllocations?.[t.id]?.allowedCount || 1})`)
@@ -280,8 +282,8 @@ export const ReportsAnalytics = () => {
           sectionName: sec?.name?.split(' ')[0] || (prog.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'),
           fieldName: fld?.name || '-',
           type: prog.type,
-          stage: prog.stage,
-          time: prog.time,
+          stage: getEffectiveProgramLocation(prog, smObj, fields) || '-',
+          time: getEffectiveProgramTime(prog, smObj) || '-',
           defaultAllowed: prog.defaultAllowedPerTeam || 1,
           totalRegistered: progEntries.length,
           participatingTeams: participatingTeams || 'All Teams'

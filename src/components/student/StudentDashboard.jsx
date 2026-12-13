@@ -620,6 +620,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           summitId: itemSummitId,
           summitName: sm?.name || 'Summit',
           summitDate: prog.date || sm?.date || '',
+          resolvedTime: cleanTime,
+          resolvedVenue: cleanStage,
           timeVenue,
           teamName: progTeam?.name || team?.name || '',
           teamMembers,

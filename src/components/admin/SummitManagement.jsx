@@ -453,10 +453,12 @@ export const SummitManagement = () => {
                       <span><strong>Event Time:</strong> {summitTimeLabel}</span>
                     </div>
                   )}
-                  <div className="flex items-center gap-1.5">
-                    <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span><strong>Venue:</strong> {summit.venue}</span>
-                  </div>
+                  {summit.venue && (
+                    <div className="flex items-center gap-1.5">
+                      <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                      <span><strong>Venue:</strong> {summit.venue}</span>
+                    </div>
+                  )}
                   {Object.entries(summit.fieldLocations || {}).filter(([, loc]) => Boolean(String(loc || '').trim())).length > 0 && (
                     <div className="flex flex-wrap gap-1 pt-0.5">
                       {Object.entries(summit.fieldLocations || {})
@@ -614,13 +616,12 @@ export const SummitManagement = () => {
           </p>
 
           <div>
-            <label className="block font-semibold mb-1">Venue</label>
+            <label className="block font-semibold mb-1">Venue (Optional if Field-Wise Venues set)</label>
             <input
               type="text"
-              required
               value={venue}
               onChange={(e) => setVenue(e.target.value)}
-              placeholder="e.g. Wafy Central Auditorium"
+              placeholder="e.g. Wafy Central Auditorium (or set per field below)"
               className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
             />
           </div>
@@ -848,12 +849,12 @@ export const SummitManagement = () => {
             </p>
 
             <div>
-              <label className="block font-semibold mb-1">Venue</label>
+              <label className="block font-semibold mb-1">Venue (Optional if Field-Wise Venues set)</label>
               <input
                 type="text"
-                required
-                value={editingSummit.venue}
+                value={editingSummit.venue || ''}
                 onChange={(e) => setEditingSummit(prev => ({ ...prev, venue: e.target.value }))}
+                placeholder="Default Summit Venue (or leave blank to use Field Venues)"
                 className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
               />
             </div>

@@ -3169,7 +3169,7 @@ export const AppProvider = ({ children }) => {
         date: summitDate,
         eventTime: normalizedEventTime,
         time: normalizedEventTime,
-        venue: data.venue || 'College Auditorium',
+        venue: cleanTimeString(data.venue),
         fieldLocations: normalizeFieldLocationsMap(data.fieldLocations),
         registrationDeadline: normalizedDeadline,
         deadline: normalizedDeadline,
@@ -3334,53 +3334,55 @@ export const AppProvider = ({ children }) => {
 
       const oldEventTime = getSummitEventTime(existing);
       const nextEventTime = getSummitEventTime(nextSummit);
-      const timeChanged = Boolean(
+      const hasTimeUpdate = Boolean(
         (updates.eventTime !== undefined || updates.time !== undefined) &&
-        nextEventTime &&
-        nextEventTime !== oldEventTime
+        nextEventTime
       );
+      const timeChanged = Boolean(hasTimeUpdate && nextEventTime !== oldEventTime);
       const locConfigChanged = Boolean(updates.fieldLocations !== undefined || updates.venue !== undefined);
 
       const updatedProgs = [];
-      if (timeChanged || locConfigChanged) {
+      if (hasTimeUpdate || locConfigChanged) {
         setPrograms(prev =>
           prev.map(p => {
             if (p.summitId !== id) return p;
             let changed = false;
             let nextProg = p;
 
-            if (timeChanged && p.hasCustomTime !== true) {
+            if (hasTimeUpdate && p.hasCustomTime !== true) {
               const pTime = cleanTimeString(formatTimeTo12h(p.time || ''));
               const shouldInheritTime =
                 p.hasCustomTime === false ||
                 !pTime ||
-                pTime === oldEventTime ||
-                (!oldEventTime && pTime === '10:00 AM');
-              if (shouldInheritTime) {
+                (timeChanged && (pTime === oldEventTime || !oldEventTime || pTime.toUpperCase() === '10:00 AM'));
+              if (shouldInheritTime && pTime !== nextEventTime) {
                 nextProg = { ...nextProg, time: nextEventTime, hasCustomTime: false };
                 changed = true;
               }
             }
 
             if (locConfigChanged && p.hasCustomLocation !== true) {
+              const fieldLocOnly = resolveFieldLocationFromSummit(p, nextSummit, fields);
               const oldFieldLoc =
                 resolveFieldLocationFromSummit(p, existing, fields) || cleanTimeString(existing?.venue);
-              const newFieldLoc =
-                resolveFieldLocationFromSummit(p, nextSummit, fields) || cleanTimeString(nextSummit?.venue);
+              const targetLoc = fieldLocOnly || cleanTimeString(nextSummit?.venue);
               const pLoc = cleanTimeString(p.location || p.stage || p.venue);
               const shouldInheritLoc =
-                Boolean(newFieldLoc) &&
-                pLoc !== newFieldLoc &&
-                (p.hasCustomLocation === false ||
-                  !pLoc ||
-                  pLoc === oldFieldLoc ||
-                  isGenericDefaultVenue(pLoc, existing));
-              if (shouldInheritLoc) {
+                Boolean(fieldLocOnly && pLoc !== fieldLocOnly) ||
+                Boolean(
+                  targetLoc &&
+                  pLoc !== targetLoc &&
+                  (p.hasCustomLocation === false ||
+                    !pLoc ||
+                    pLoc === oldFieldLoc ||
+                    isGenericDefaultVenue(pLoc, existing))
+                );
+              if (shouldInheritLoc && targetLoc) {
                 nextProg = {
                   ...nextProg,
-                  stage: newFieldLoc,
-                  location: newFieldLoc,
-                  venue: newFieldLoc,
+                  stage: targetLoc,
+                  location: targetLoc,
+                  venue: targetLoc,
                   hasCustomLocation: false
                 };
                 changed = true;

@@ -924,7 +924,10 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
               {currentProgram ? (
                 (() => {
                   const progSummit = summits.find((s) => s.id === currentProgram.summitId);
-                  const venueTime = [currentProgram.location || currentProgram.venue || currentProgram.stage, currentProgram.time]
+                  const venueTime = [
+                    getEffectiveProgramLocation(currentProgram, progSummit, fields),
+                    getEffectiveProgramTime(currentProgram, progSummit)
+                  ]
                     .filter(Boolean)
                     .join(' • ');
                   const statusLabel = isLocked ? 'Closed' : !canEditMarks ? 'Locked' : 'Open';
