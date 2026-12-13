@@ -40,13 +40,23 @@ export const FineArtsSummitScreen = ({
   } = useApp();
   const [activeTab, setActiveTab] = useState('standing');
 
-  const activeSummit = useMemo(
-    () =>
-      (summits || []).find((s) => s.status === 'active' || s.status === 'published') ||
-      summits[0] ||
-      null,
-    [summits]
-  );
+  const activeSummit = useMemo(() => {
+    const eligible = (summits || []).filter(
+      (s) => s && s.status !== 'planned' && s.status !== 'draft'
+    );
+    if (eligible.length === 0) return summits[0] || null;
+    const score = (s) => {
+      const st = String(s.status || '').toLowerCase();
+      if (st !== 'published' && st !== 'completed' && st !== 'archived' && !s.resultsPublished) return 3;
+      if (st === 'published') return 2;
+      return 1;
+    };
+    return [...eligible].sort((a, b) => {
+      const tierDiff = score(b) - score(a);
+      if (tierDiff !== 0) return tierDiff;
+      return String(b.date || '').localeCompare(String(a.date || ''));
+    })[0] || null;
+  }, [summits]);
 
   const registeredSummitPrograms = useMemo(
     () => (myAllSummitPrograms && myAllSummitPrograms.length > 0 ? myAllSummitPrograms : myProgramsList),

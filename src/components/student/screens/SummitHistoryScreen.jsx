@@ -213,7 +213,7 @@ export const SummitHistoryScreen = ({
                   <span className="inline-flex items-center gap-1">
                     <Calendar className="w-3.5 h-3.5 text-[#0E7C86]" />
                     {[
-                      prog.date,
+                      item.summitDate || prog.date,
                       item.resolvedTime || (prog.time && !/^nill$/i.test(String(prog.time).trim()) ? prog.time : '')
                     ]
                       .filter(Boolean)

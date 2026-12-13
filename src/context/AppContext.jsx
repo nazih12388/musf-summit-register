@@ -3343,9 +3343,14 @@ export const AppProvider = ({ children }) => {
       const locConfigChanged = Boolean(
         updates.fieldLocations !== undefined || updates.venue !== undefined || forceSyncAll
       );
+      const nextSummitDate = cleanTimeString(nextSummit?.date || nextSummit?.startDate);
+      const dateConfigChanged = Boolean(
+        (updates.date !== undefined || updates.startDate !== undefined || forceSyncAll) &&
+        nextSummitDate
+      );
 
       const updatedProgs = [];
-      if (hasTimeUpdate || locConfigChanged) {
+      if (hasTimeUpdate || locConfigChanged || dateConfigChanged) {
         setPrograms(prev =>
           prev.map(p => {
             if (p.summitId !== id) return p;
@@ -3356,6 +3361,14 @@ export const AppProvider = ({ children }) => {
               const pTime = cleanTimeString(formatTimeTo12h(p.time || ''));
               if (pTime !== nextEventTime || (forceSyncAll && p.hasCustomTime)) {
                 nextProg = { ...nextProg, time: nextEventTime, hasCustomTime: false };
+                changed = true;
+              }
+            }
+
+            if (dateConfigChanged && (forceSyncAll || p.hasCustomDate !== true)) {
+              const pDate = cleanTimeString(p.date || '');
+              if (pDate !== nextSummitDate || (forceSyncAll && p.hasCustomDate)) {
+                nextProg = { ...nextProg, date: nextSummitDate, hasCustomDate: false };
                 changed = true;
               }
             }

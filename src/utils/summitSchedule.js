@@ -165,6 +165,20 @@ export function getEffectiveProgramTime(program, summit = null) {
   return formatTimeTo12h(progTime);
 }
 
+export function getEffectiveProgramDate(program, summit = null) {
+  if (!program) return cleanTimeString(summit?.date || summit?.startDate || summit?.endDate);
+  const progDate = cleanTimeString(program.date);
+  const summitDate = cleanTimeString(summit?.date || summit?.startDate || summit?.endDate);
+
+  if (program.hasCustomDate === true) {
+    return progDate || summitDate;
+  }
+  if (summitDate) {
+    return summitDate;
+  }
+  return progDate;
+}
+
 export function getNowISTNumericKey() {
   try {
     const parts = new Intl.DateTimeFormat('en-GB', {

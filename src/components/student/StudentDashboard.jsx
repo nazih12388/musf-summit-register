@@ -18,7 +18,7 @@ import { isNotificationForUser } from '../../utils/notifications';
 import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 import { SummitHistoryScreen } from './screens/SummitHistoryScreen';
 import { getSectionDisplayName } from '../../utils/classSection';
-import { getEffectiveProgramTime, getEffectiveProgramLocation } from '../../utils/summitSchedule';
+import { getEffectiveProgramTime, getEffectiveProgramLocation, getEffectiveProgramDate } from '../../utils/summitSchedule';
 
 export { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
 
@@ -445,29 +445,12 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       parseScheduleDate(sm?.date) ||
       parseScheduleDate(sm?.startDate);
 
-    let effectiveDate = parsedEntryDate || parsedProgDate || parsedSummitDate;
-
-    // Guard against legacy auto-stamped creation date on program (AppContext used to stamp today's ISO date when created)
-    if (!parsedEntryDate && parsedProgDate && parsedSummitDate) {
-      const progDay = toDayNum(parsedProgDate);
-      const summitDay = toDayNum(parsedSummitDate);
-      if (summitDay > progDay) {
-        const idTsMatch = String(prog.id || '').match(/^p_(\d{10,14})_/);
-        const createdMs = idTsMatch
-          ? Number(idTsMatch[1])
-          : prog.createdAt
-            ? new Date(prog.createdAt).getTime()
-            : null;
-        if (createdMs && !Number.isNaN(createdMs)) {
-          const cd = new Date(createdMs);
-          const createdDay = cd.getFullYear() * 10000 + (cd.getMonth() + 1) * 100 + cd.getDate();
-          const utcCreatedDay = cd.getUTCFullYear() * 10000 + (cd.getUTCMonth() + 1) * 100 + cd.getUTCDate();
-          if (progDay === createdDay || progDay === utcCreatedDay) {
-            effectiveDate = parsedSummitDate;
-          }
-        }
-      }
-    }
+    // Prefer entry override -> explicit program custom date -> Summit's scheduled date -> legacy prog date
+    const effectiveDate =
+      parsedEntryDate ||
+      (prog.hasCustomDate === true ? parsedProgDate : null) ||
+      parsedSummitDate ||
+      parsedProgDate;
 
     if (!effectiveDate) {
       return 'Upcoming';
@@ -584,11 +567,12 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         const divisionLabel = prog.sectionId
           ? getSectionDisplayName(prog.sectionId, sections)
           : prog.division || 'All';
+        const effectiveDateStr = cleanSchedStr(myEntry?.date || getEffectiveProgramDate(prog, sm) || prog.date || sm?.date);
         const effectiveTime = getEffectiveProgramTime(prog, sm);
         const cleanTime = effectiveTime && !/^nill$/i.test(String(effectiveTime).trim()) ? String(effectiveTime).trim() : '';
         const rawStage = getEffectiveProgramLocation(prog, sm, fields) || '';
         const cleanStage = rawStage && !/^nill$/i.test(String(rawStage).trim()) ? String(rawStage).trim() : '';
-        const timeVenue = [cleanTime, cleanStage].filter(Boolean).join(' • ') || 'Schedule TBD';
+        const timeVenue = [effectiveDateStr, cleanTime, cleanStage].filter(Boolean).join(' • ') || 'Schedule TBD';
         const teamMembers = Array.isArray(myEntry.memberIds) && myEntry.memberIds.length > 0
           ? myEntry.memberIds.map((id) => (students || []).find((s) => s.id === id)?.name).filter(Boolean)
           : [];
@@ -619,7 +603,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           chestNo: myEntry?.chestNo || '',
           summitId: itemSummitId,
           summitName: sm?.name || 'Summit',
-          summitDate: prog.date || sm?.date || '',
+          summitDate: effectiveDateStr || '',
           resolvedTime: cleanTime,
           resolvedVenue: cleanStage,
           timeVenue,
