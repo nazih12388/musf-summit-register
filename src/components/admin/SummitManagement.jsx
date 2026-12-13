@@ -923,6 +923,20 @@ export const SummitManagement = () => {
               </select>
             </div>
 
+            <label className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-900/50 cursor-pointer text-[11px] text-amber-900 dark:text-amber-200">
+              <input
+                type="checkbox"
+                checked={Boolean(editingSummit.syncAllProgramsToDefaults)}
+                onChange={(e) =>
+                  setEditingSummit((prev) => ({ ...prev, syncAllProgramsToDefaults: e.target.checked }))
+                }
+                className="mt-0.5 rounded text-[#0E7C86] focus:ring-[#0E7C86]"
+              />
+              <span>
+                <strong>Sync all existing programs</strong> in this Summit to match this Event Time and Field-Wise Venues (resets any older per-program overrides).
+              </span>
+            </label>
+
             <button
               type="submit"
               className="w-full py-2.5 bg-[#0F2A4A] dark:bg-[#0E7C86] text-white font-semibold rounded-xl mt-3 shadow-xs"

@@ -16,7 +16,8 @@ import {
   resolveFieldLocationFromSummit,
   getSummitLockState,
   toTimeInputValue,
-  toDateTimeLocalInput
+  toDateTimeLocalInput,
+  normalizeFieldLocationsMap
 } from '../../utils/summitSchedule';
 import {
   DEFAULT_DRIVE_FOLDER_URL,
@@ -208,7 +209,8 @@ export const ProgramManagement = () => {
       date: todayIso,
       eventTime: '10:00 AM',
       registrationDeadline: `${todayIso}T18:00`,
-      venue: 'Campus Auditorium'
+      venue: '',
+      fieldLocations: {}
     };
   });
 
@@ -226,7 +228,8 @@ export const ProgramManagement = () => {
         time: sTime,
         registrationDeadline: newSummitForm.registrationDeadline || `${sDate}T18:00`,
         deadline: newSummitForm.registrationDeadline || `${sDate}T18:00`,
-        venue: newSummitForm.venue.trim() || 'Campus Auditorium',
+        venue: newSummitForm.venue.trim(),
+        fieldLocations: normalizeFieldLocationsMap(newSummitForm.fieldLocations),
         status: 'open'
       },
       currentUser?.username || 'admin'
@@ -241,7 +244,8 @@ export const ProgramManagement = () => {
       date: resetDate,
       eventTime: '10:00 AM',
       registrationDeadline: `${resetDate}T18:00`,
-      venue: 'Campus Auditorium'
+      venue: '',
+      fieldLocations: {}
     });
   };
 
@@ -650,12 +654,18 @@ export const ProgramManagement = () => {
 
   // Open Edit Program Modal
   const handleOpenEditProgram = (prog) => {
+    const initialLoc = getEffectiveProgramLocation(prog, activeSummit, fields) || '';
+    const initialTime = getEffectiveProgramTime(prog, activeSummit) || '';
     setEditingProgram(prog);
     setEditProgForm({
       name: prog.name,
       fieldId: prog.fieldId || fields[0]?.id || '',
-      stage: getEffectiveProgramLocation(prog, activeSummit, fields) || 'Auditorium Stage',
-      time: getEffectiveProgramTime(prog, activeSummit),
+      stage: initialLoc,
+      time: initialTime,
+      _origStage: initialLoc,
+      _origTime: initialTime,
+      _wasCustomLocation: prog.hasCustomLocation === true,
+      _wasCustomTime: prog.hasCustomTime === true,
       maxMarks: prog.maxMarks || 10,
       defaultAllowedPerTeam: prog.defaultAllowedPerTeam || 1,
       assignedJudges: getEffectiveAssignedJudgeIds(prog),
@@ -687,20 +697,22 @@ export const ProgramManagement = () => {
     const progSummit = summits.find((s) => s.id === (editProgForm.summitId || editingProgram.summitId)) || activeSummit;
     const summitDefaultTime = getSummitEventTime(progSummit);
     const normalizedInputTime = cleanTimeString(formatTimeTo12h(editProgForm.time));
-    const isCustom = Boolean(
-      normalizedInputTime &&
-      (!summitDefaultTime || normalizedInputTime !== summitDefaultTime)
-    );
+    const origTimeNorm = cleanTimeString(formatTimeTo12h(editProgForm._origTime));
+    const didEditTime = normalizedInputTime !== origTimeNorm;
+    const isCustom = summitDefaultTime
+      ? Boolean(normalizedInputTime && normalizedInputTime !== summitDefaultTime && (didEditTime || editProgForm._wasCustomTime))
+      : Boolean(didEditTime || editProgForm._wasCustomTime);
     const savedTime = normalizedInputTime || summitDefaultTime || '';
 
     const fieldDefaultLoc =
       resolveFieldLocationFromSummit({ ...editingProgram, fieldId: editProgForm.fieldId }, progSummit, fields) ||
       cleanTimeString(progSummit?.venue);
     const cleanedStageInput = cleanTimeString(editProgForm.stage);
-    const isCustomLoc = Boolean(
-      cleanedStageInput &&
-      (!fieldDefaultLoc || cleanedStageInput !== fieldDefaultLoc)
-    );
+    const origStageNorm = cleanTimeString(editProgForm._origStage);
+    const didEditStage = cleanedStageInput !== origStageNorm;
+    const isCustomLoc = fieldDefaultLoc
+      ? Boolean(cleanedStageInput && cleanedStageInput !== fieldDefaultLoc && (didEditStage || editProgForm._wasCustomLocation))
+      : Boolean(didEditStage || editProgForm._wasCustomLocation);
     const savedLocation = cleanedStageInput || fieldDefaultLoc || 'Auditorium Stage';
 
     updateProgram(editingProgram.id, {
@@ -3796,13 +3808,13 @@ export const ProgramManagement = () => {
               </div>
               <div>
                 <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Venue
+                  Venue (Optional)
                 </label>
                 <input
                   type="text"
                   value={newSummitForm.venue}
                   onChange={(e) => setNewSummitForm({ ...newSummitForm, venue: e.target.value })}
-                  placeholder="Campus Auditorium"
+                  placeholder="Default venue (or set per field below)"
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                 />
               </div>
@@ -3832,6 +3844,38 @@ export const ProgramManagement = () => {
                 />
               </div>
             </div>
+            {fields.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
+                  <span>Field-Wise Location / Venue (Optional)</span>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  {fields.map((fld) => (
+                    <div key={fld.id}>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5 truncate">
+                        {fld.name}
+                      </label>
+                      <input
+                        type="text"
+                        value={newSummitForm.fieldLocations?.[fld.id] || ''}
+                        onChange={(e) =>
+                          setNewSummitForm((prev) => ({
+                            ...prev,
+                            fieldLocations: {
+                              ...(prev.fieldLocations || {}),
+                              [fld.id]: e.target.value
+                            }
+                          }))
+                        }
+                        placeholder={newSummitForm.venue || 'Field Venue'}
+                        className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"

@@ -3303,7 +3303,10 @@ export const AppProvider = ({ children }) => {
       const existing = summits.find(s => s.id === id);
       if (!existing) return;
 
+      const forceSyncAll = Boolean(updates.syncAllProgramsToDefaults);
       const normalizedUpdates = { ...updates };
+      delete normalizedUpdates.syncAllProgramsToDefaults;
+
       if (updates.fieldLocations !== undefined) {
         normalizedUpdates.fieldLocations = normalizeFieldLocationsMap(updates.fieldLocations);
       }
@@ -3332,14 +3335,14 @@ export const AppProvider = ({ children }) => {
       const nextSummit = { ...existing, ...normalizedUpdates };
       setSummits(prev => prev.map(s => (s.id === id ? nextSummit : s)));
 
-      const oldEventTime = getSummitEventTime(existing);
       const nextEventTime = getSummitEventTime(nextSummit);
       const hasTimeUpdate = Boolean(
-        (updates.eventTime !== undefined || updates.time !== undefined) &&
+        (updates.eventTime !== undefined || updates.time !== undefined || forceSyncAll) &&
         nextEventTime
       );
-      const timeChanged = Boolean(hasTimeUpdate && nextEventTime !== oldEventTime);
-      const locConfigChanged = Boolean(updates.fieldLocations !== undefined || updates.venue !== undefined);
+      const locConfigChanged = Boolean(
+        updates.fieldLocations !== undefined || updates.venue !== undefined || forceSyncAll
+      );
 
       const updatedProgs = [];
       if (hasTimeUpdate || locConfigChanged) {
@@ -3349,35 +3352,19 @@ export const AppProvider = ({ children }) => {
             let changed = false;
             let nextProg = p;
 
-            if (hasTimeUpdate && p.hasCustomTime !== true) {
+            if (hasTimeUpdate && (forceSyncAll || p.hasCustomTime !== true)) {
               const pTime = cleanTimeString(formatTimeTo12h(p.time || ''));
-              const shouldInheritTime =
-                p.hasCustomTime === false ||
-                !pTime ||
-                (timeChanged && (pTime === oldEventTime || !oldEventTime || pTime.toUpperCase() === '10:00 AM'));
-              if (shouldInheritTime && pTime !== nextEventTime) {
+              if (pTime !== nextEventTime || (forceSyncAll && p.hasCustomTime)) {
                 nextProg = { ...nextProg, time: nextEventTime, hasCustomTime: false };
                 changed = true;
               }
             }
 
-            if (locConfigChanged && p.hasCustomLocation !== true) {
+            if (locConfigChanged && (forceSyncAll || p.hasCustomLocation !== true)) {
               const fieldLocOnly = resolveFieldLocationFromSummit(p, nextSummit, fields);
-              const oldFieldLoc =
-                resolveFieldLocationFromSummit(p, existing, fields) || cleanTimeString(existing?.venue);
               const targetLoc = fieldLocOnly || cleanTimeString(nextSummit?.venue);
               const pLoc = cleanTimeString(p.location || p.stage || p.venue);
-              const shouldInheritLoc =
-                Boolean(fieldLocOnly && pLoc !== fieldLocOnly) ||
-                Boolean(
-                  targetLoc &&
-                  pLoc !== targetLoc &&
-                  (p.hasCustomLocation === false ||
-                    !pLoc ||
-                    pLoc === oldFieldLoc ||
-                    isGenericDefaultVenue(pLoc, existing))
-                );
-              if (shouldInheritLoc && targetLoc) {
+              if (targetLoc && (pLoc !== targetLoc || (forceSyncAll && p.hasCustomLocation))) {
                 nextProg = {
                   ...nextProg,
                   stage: targetLoc,

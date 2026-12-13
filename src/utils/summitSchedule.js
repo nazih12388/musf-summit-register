@@ -159,12 +159,7 @@ export function getEffectiveProgramTime(program, summit = null) {
   if (program.hasCustomTime === true) {
     return progTime ? formatTimeTo12h(progTime) : summitTime;
   }
-  if (program.hasCustomTime === false) {
-    return summitTime || (progTime ? formatTimeTo12h(progTime) : '');
-  }
-  // Legacy records without explicit hasCustomTime flag
-  if (!progTime) return summitTime;
-  if (summitTime && progTime.toUpperCase() === '10:00 AM') {
+  if (summitTime) {
     return summitTime;
   }
   return formatTimeTo12h(progTime);
