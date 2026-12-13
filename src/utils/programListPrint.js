@@ -168,6 +168,25 @@ function matchesSkillFilter(prog, skillFilter, fieldsMap = {}) {
   return candidates.includes(target);
 }
 
+function isTeamAssignedOnProgram(prog, teamId) {
+  const allocMap = prog?.teamAllocations;
+  if (!allocMap || typeof allocMap !== 'object') return true;
+  const vals = Object.values(allocMap);
+  if (vals.length === 0) return true;
+  return allocMap[teamId]?.assigned === true;
+}
+
+function hasAnyTeamAssignedOnProgram(prog, teams = []) {
+  const allocMap = prog?.teamAllocations;
+  if (!allocMap || typeof allocMap !== 'object') return true;
+  const vals = Object.values(allocMap);
+  if (vals.length === 0) return true;
+  if (teams && teams.length > 0) {
+    return teams.some((t) => allocMap[t.id]?.assigned === true);
+  }
+  return vals.some((a) => a?.assigned === true);
+}
+
 function getSavedTeamColor(team) {
   const c = String(team?.color || '').trim();
   if (c) return c;
@@ -619,6 +638,11 @@ function buildVenueGroups({
 
   const venueMap = new Map();
   scopedPrograms.forEach((prog) => {
+    const isProgOn = targetTeamId
+      ? isTeamAssignedOnProgram(prog, targetTeamId)
+      : hasAnyTeamAssignedOnProgram(prog, teams);
+    if (!isProgOn) return;
+
     const rawField = cleanValue(getProgramSkillLabel(prog, fieldsMap)) || 'General';
     const fieldTitle = rawField.toUpperCase();
     const rawVenue =
@@ -652,9 +676,9 @@ function buildVenueGroups({
         if (!collectedTopics.includes(tp)) collectedTopics.push(tp);
       });
     } else {
-      const assignedTeams = (teams || []).filter((t) => prog.teamAllocations?.[t.id]?.assigned !== false);
-      const effectiveTeams = assignedTeams.length > 0 ? assignedTeams : (teams || []);
-      const partLines = effectiveTeams.map((t) => {
+      const assignedTeams = (teams || []).filter((t) => isTeamAssignedOnProgram(prog, t.id));
+      if (assignedTeams.length === 0) return;
+      const partLines = assignedTeams.map((t) => {
         const res = resolveParticipantLineForTeam(prog, t, entries, students);
         res.topics.forEach((tp) => {
           if (!collectedTopics.includes(tp)) collectedTopics.push(tp);
@@ -681,7 +705,9 @@ function buildVenueGroups({
     });
   });
 
-  return Array.from(venueMap.values()).map((vg, vIdx) => {
+  return Array.from(venueMap.values())
+    .filter((vg) => vg.rows.length > 0)
+    .map((vg, vIdx) => {
     vg.rows.sort((a, b) => a.masterNumSort - b.masterNumSort);
     return {
       venueNo: String(vIdx + 1).padStart(2, '0'),
@@ -1107,8 +1133,7 @@ export function printTeamLeaderProgramList({
   const assignedPrograms = (programs || []).filter((p) => {
     if (summit?.id && (p.summitId || defaultSummitId) !== summit.id) return false;
     if (!matchesSkillFilter(p, skillFilter, fieldsMap)) return false;
-    const alloc = p.teamAllocations?.[teamId];
-    return alloc ? alloc.assigned !== false : true;
+    return isTeamAssignedOnProgram(p, teamId);
   });
 
   const contentHtml = buildProgramListPrintHtml({
@@ -1171,13 +1196,13 @@ export function printFineArtsProgramList({
     if (summit?.id && (p.summitId || defaultSummitId) !== summit.id) return false;
     if (!matchesSkillFilter(p, skillFilter, fieldsMap)) return false;
     if (filterMode === 'section' && filterValue && filterValue !== 'all') {
-      return p.sectionId === filterValue || p.sectionId === 'both';
+      if (!(p.sectionId === filterValue || p.sectionId === 'both')) return false;
+      return hasAnyTeamAssignedOnProgram(p, teams);
     }
     if (filterMode === 'team' && filterValue && filterValue !== 'all') {
-      const alloc = p.teamAllocations?.[filterValue];
-      return alloc ? alloc.assigned !== false : true;
+      return isTeamAssignedOnProgram(p, filterValue);
     }
-    return true;
+    return hasAnyTeamAssignedOnProgram(p, teams);
   });
 
   const targetTeamId =

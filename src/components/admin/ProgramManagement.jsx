@@ -48,7 +48,8 @@ import {
   UploadCloud,
   Info,
   Minus,
-  FileText
+  FileText,
+  Tag as TagIcon
 } from 'lucide-react';
 
 const TEAM_PILL_THEMES = [
@@ -1227,7 +1228,7 @@ export const ProgramManagement = () => {
                 </div>
 
                 {/* Desktop Table Headers (hidden on mobile < 900px) */}
-                <div className="hidden min-[900px]:grid min-[900px]:grid-cols-[44px_minmax(190px,2fr)_minmax(130px,1.2fr)_repeat(3,minmax(108px,1fr))_70px_54px] items-center gap-2 px-4 py-2 bg-slate-100/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                <div className="hidden min-[900px]:grid min-[900px]:grid-cols-[44px_minmax(190px,2fr)_minmax(130px,1.2fr)_repeat(3,minmax(108px,1fr))_70px_118px] items-center gap-2 px-4 py-2 bg-slate-100/70 dark:bg-slate-800/40 border-b border-slate-200 dark:border-slate-800 text-[10px] font-bold uppercase tracking-wider text-slate-500">
                   <div className="text-center">Sel</div>
                   <div>Program</div>
                   <div>Judge</div>
@@ -1237,7 +1238,7 @@ export const ProgramManagement = () => {
                     </div>
                   ))}
                   <div className="text-center">Total</div>
-                  <div className="text-center">Edit</div>
+                  <div className="text-center">Topic / Edit</div>
                 </div>
 
                 {/* Program Rows / Cards */}
@@ -1340,7 +1341,7 @@ export const ProgramManagement = () => {
                         } ${isChecked ? 'bg-teal-50/40 dark:bg-teal-950/20' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'}`}
                       >
                         {/* DESKTOP ROW (>= 900px) */}
-                        <div className="hidden min-[900px]:grid min-[900px]:grid-cols-[44px_minmax(190px,2fr)_minmax(130px,1.2fr)_repeat(3,minmax(108px,1fr))_70px_54px] items-center gap-2 px-4 py-2.5">
+                        <div className="hidden min-[900px]:grid min-[900px]:grid-cols-[44px_minmax(190px,2fr)_minmax(130px,1.2fr)_repeat(3,minmax(108px,1fr))_70px_118px] items-center gap-2 px-4 py-2.5">
                           {/* Checkbox */}
                           <div className="flex items-center justify-center">
                             <label className="min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer">
@@ -1411,8 +1412,21 @@ export const ProgramManagement = () => {
                             </button>
                           </div>
 
-                          {/* Edit Button */}
-                          <div className="flex items-center justify-center">
+                          {/* Topic + Edit Buttons */}
+                          <div className="flex items-center justify-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenTopicsModal(prog)}
+                              className={`min-h-[36px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer transition ${
+                                prog.topic || progEntries.some((en) => Boolean(en.topic))
+                                  ? 'border-[#0E7C86]/40 bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 hover:bg-teal-100'
+                                  : 'border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300'
+                              }`}
+                              title="Add or edit program & participant topics"
+                            >
+                              <TagIcon className="w-3.5 h-3.5 shrink-0" />
+                              <span>Topic</span>
+                            </button>
                             <button
                               type="button"
                               onClick={() => handleOpenEditDrawer(prog)}
@@ -1426,7 +1440,7 @@ export const ProgramManagement = () => {
 
                         {/* MOBILE CARD (< 900px) */}
                         <div className="min-[900px]:hidden p-3 space-y-2.5">
-                          {/* Row 1: Checkbox + Program Name with Type Tag + Edit button */}
+                          {/* Row 1: Checkbox + Program Name with Type Tag + Topic & Edit buttons */}
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0 flex-1">
                               <label className="min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer shrink-0 -ml-1">
@@ -1450,14 +1464,29 @@ export const ProgramManagement = () => {
                                 </span>
                               </button>
                             </div>
-                            <button
-                              type="button"
-                              onClick={() => handleOpenEditDrawer(prog)}
-                              className="min-w-[36px] min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center shrink-0 cursor-pointer"
-                              title="Edit program"
-                            >
-                              <Edit className="w-4 h-4" />
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenTopicsModal(prog)}
+                                className={`min-h-[36px] px-2.5 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer ${
+                                  prog.topic || progEntries.some((en) => Boolean(en.topic))
+                                    ? 'border-[#0E7C86]/40 bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300'
+                                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
+                                }`}
+                                title="Add or edit topic"
+                              >
+                                <TagIcon className="w-3.5 h-3.5 shrink-0" />
+                                <span>Topic</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditDrawer(prog)}
+                                className="min-w-[36px] min-h-[36px] rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 inline-flex items-center justify-center shrink-0 cursor-pointer"
+                                title="Edit program"
+                              >
+                                <Edit className="w-4 h-4" />
+                              </button>
+                            </div>
                           </div>
 
                           {/* Row 2: Judge chip on left + Total N on right */}
