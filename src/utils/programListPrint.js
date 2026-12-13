@@ -693,32 +693,38 @@ function buildVenueGroups({
     }
 
     const topicText = collectedTopics.join(' / ');
-    const rowHtml = `
-      <tr class="pl-row" data-no="${esc(masterNo)}">
-        <td class="pl-cell-program"><span class="pl-prog-num">${esc(masterNo)}.</span>${esc(progName)}</td>
-        <td class="pl-cell-participant">${participantHtml}</td>
-        <td class="pl-cell-topic">${topicText ? esc(topicText) : ''}</td>
-      </tr>
-    `;
-
     venueMap.get(groupKey).rows.push({
-      masterNumSort: Number(masterNo) || 9999,
-      rowHtml
+      masterNumSort: seqNo,
+      progName,
+      participantHtml,
+      topicText
     });
   });
 
+  let displaySeq = 0;
   return Array.from(venueMap.values())
     .filter((vg) => vg.rows.length > 0)
     .map((vg, vIdx) => {
-    vg.rows.sort((a, b) => a.masterNumSort - b.masterNumSort);
-    return {
-      venueNo: String(vIdx + 1).padStart(2, '0'),
-      fieldTitle: vg.fieldTitle,
-      venueTitle: vg.venueTitle,
-      timeLabel: vg.timeLabel,
-      rows: vg.rows.map((r) => r.rowHtml)
-    };
-  });
+      vg.rows.sort((a, b) => a.masterNumSort - b.masterNumSort);
+      const rowsHtml = vg.rows.map((r) => {
+        displaySeq += 1;
+        const noStr = String(displaySeq);
+        return `
+      <tr class="pl-row" data-no="${esc(noStr)}">
+        <td class="pl-cell-program"><span class="pl-prog-num">${esc(noStr)}.</span>${esc(r.progName)}</td>
+        <td class="pl-cell-participant">${r.participantHtml}</td>
+        <td class="pl-cell-topic">${r.topicText ? esc(r.topicText) : ''}</td>
+      </tr>
+    `;
+      });
+      return {
+        venueNo: String(vIdx + 1).padStart(2, '0'),
+        fieldTitle: vg.fieldTitle,
+        venueTitle: vg.venueTitle,
+        timeLabel: vg.timeLabel,
+        rows: rowsHtml
+      };
+    });
 }
 
 function renderVenueBarHtml(vg) {

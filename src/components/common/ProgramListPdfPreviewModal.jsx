@@ -152,22 +152,38 @@ export const ProgramListPdfPreviewModal = () => {
         orientation: 'portrait'
       });
       if (!ok) {
-        await handleDownload();
+        if (typeof window.print === 'function') {
+          window.print();
+        } else {
+          await handleDownload();
+        }
       }
     } catch {
-      await handleDownload();
+      if (typeof window.print === 'function') {
+        window.print();
+      } else {
+        await handleDownload();
+      }
     }
   };
 
   return (
     <div
-      className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-xs flex flex-col"
+      id="musf-program-list-pdf-modal"
+      className="fixed inset-0 z-[120] bg-slate-950/80 backdrop-blur-xs flex flex-col print:static print:inset-auto print:bg-white print:block print:overflow-visible"
       role="dialog"
       aria-modal="true"
       aria-label="Program List PDF Preview"
     >
+      <style>{`
+        @media print {
+          body > *:not(#musf-program-list-pdf-modal) { display: none !important; }
+          #musf-program-list-pdf-modal { position: static !important; height: auto !important; overflow: visible !important; background: #fff !important; }
+          #musf-program-list-pdf-modal .no-print { display: none !important; }
+        }
+      `}</style>
       {/* Top Action Bar */}
-      <div className="shrink-0 bg-[#0F2A4A] text-white border-b border-white/15 px-3 py-2.5 sm:px-5 flex flex-wrap items-center justify-between gap-2 shadow-md">
+      <div className="no-print shrink-0 bg-[#0F2A4A] text-white border-b border-white/15 px-3 py-2.5 sm:px-5 flex flex-wrap items-center justify-between gap-2 shadow-md">
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
             <FileText className="w-4 h-4 text-[#C9A227]" />
