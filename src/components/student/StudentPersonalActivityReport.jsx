@@ -33,6 +33,7 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
     programResultsMap = {},
     summits = [],
     attendance = [],
+    studentAttendanceMap = {},
     teams = [],
     classesMap = {},
     sections = [],
@@ -52,14 +53,17 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
     });
   }, [wingPrograms, selectedMonth]);
 
-  // Filter summit programs for the chosen month
+  const summitsMapForFilter = useMemo(() => Object.fromEntries((summits || []).map(s => [s.id, s])), [summits]);
+
+  // Filter summit programs for the chosen month (inherit Summit date when program date is blank)
   const filteredSummitPrograms = useMemo(() => {
     return (programs || []).filter(p => {
       if (p.status === 'draft' || p.status === 'planned') return false;
       if (selectedMonth === 'all') return true;
-      return p.date && p.date.startsWith(selectedMonth);
+      const effDate = p.date || summitsMapForFilter[p.summitId]?.date || summitsMapForFilter[p.summitId]?.startDate || '';
+      return Boolean(effDate && effDate.startsWith(selectedMonth));
     });
-  }, [programs, selectedMonth]);
+  }, [programs, selectedMonth, summitsMapForFilter]);
 
   // Complete list of programs linked to the student
   const studentActivityItems = useMemo(() => {
@@ -127,10 +131,11 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
       );
     };
     filteredSummitPrograms.forEach(p => {
+      const stCic = student?.cicNo ? String(student.cicNo).trim() : '';
       const progEntries = entries.filter(e => e.programId === p.id);
       const myEntry = progEntries.find(e => {
         if (e.studentId && student?.id && e.studentId === student.id) return true;
-        if (student?.cicNo && String(e.cicNo || e.cic || '') === String(student.cicNo)) return true;
+        if (stCic && String(e.cicNo || e.cic || '').trim() === stCic) return true;
         if (Array.isArray(e.memberIds) && student?.id && e.memberIds.includes(student.id)) return true;
         if (Array.isArray(e.members) && e.members.some(matchesRef)) return true;
         if (Array.isArray(e.participants) && e.participants.some(matchesRef)) return true;
@@ -151,7 +156,8 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
         const res = results.find(
           r =>
             (myEntry.id && r.entryId === myEntry.id) ||
-            (student?.id && (r.studentId === student.id || (r.memberIds && r.memberIds.includes(student.id))))
+            (student?.id && (r.studentId === student.id || (r.memberIds && r.memberIds.includes(student.id)))) ||
+            (stCic && r.cicNo && String(r.cicNo).trim() === stCic)
         );
         const progLabel = p.name || p.title || 'Summit Competition';
         const cert = (certificates || []).find(c =>
@@ -159,8 +165,8 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
           (c.studentId === student.id || (student.cicNo && c.cicNo === student.cicNo)) &&
           (c.programId === p.id || c.title === progLabel || c.programTitle === progLabel)
         ) || null;
-        const obtainedMark =
-          isPublished && res && !res.isAbsent && res.finalMark != null ? Number(res.finalMark) : null;
+        const hasScoredResult = Boolean(res && !res.isAbsent && res.finalMark != null);
+        const obtainedMark = isPublished && hasScoredResult ? Number(res.finalMark) : null;
         const maxMarks = Number(p.maxMarks || res?.maxMarks || 10);
 
         list.push({
@@ -170,14 +176,15 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
           type: 'Fine Arts Competition',
           isCompetition: true,
           date: p.date || sm?.date || '',
-          venue: p.location || p.stage || p.venue || 'Summit Auditorium',
+          venue: p.location || p.stage || p.venue || sm?.venue || 'Summit Auditorium',
           registered: true,
           attended: Boolean(res && !res.isAbsent),
           totalParticipants: progEntries.length,
           obtainedMark,
+          hasUnpublishedMark: !isPublished && hasScoredResult,
           maxMarks,
           grade: isPublished && res && !res.isAbsent ? (res.grade || '') : '',
-          studentPlace: res?.position || (res?.rank ? `${res.rank} Place` : null),
+          studentPlace: isPublished && res ? (res.position || (res.rank ? `${res.rank} Place` : null)) : null,
           certificate: cert
         });
       }
@@ -187,12 +194,18 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
     return list.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
   }, [student, filteredWingPrograms, filteredSummitPrograms, wingsMap, certificates, entries, programResultsMap, summits]);
 
-  // Aggregate stats
+  // Aggregate stats (combine Summit 3-session attendance with activity attendance)
+  const attStat = student?.id ? studentAttendanceMap[student.id] : null;
   const totalPrograms = studentActivityItems.length;
   const attendedCount = studentActivityItems.filter(i => i.attended).length;
-  const attendanceRate = totalPrograms > 0 ? Math.round((attendedCount / totalPrograms) * 100) : 0;
+  const hasSummitAttMarked = (attStat?.totalSessions || 0) > 0;
+  const summitAttPct = hasSummitAttMarked ? Math.round(attStat.percentage || 0) : null;
+  const programAttPct = totalPrograms > 0 && attendedCount > 0 ? Math.round((attendedCount / totalPrograms) * 100) : null;
+  const attendanceRate = summitAttPct !== null ? summitAttPct : (programAttPct ?? 0);
+  const hasAnyMarkedAtt = summitAttPct !== null || programAttPct !== null;
   const competitionsCount = studentActivityItems.filter(i => i.isCompetition).length;
   const scoredItems = studentActivityItems.filter(i => typeof i.obtainedMark === 'number' && !Number.isNaN(i.obtainedMark));
+  const unpublishedMarksCount = studentActivityItems.filter(i => i.hasUnpublishedMark).length;
   const totalMarksAchieved = scoredItems.reduce((sum, i) => sum + i.obtainedMark, 0);
   const totalMarksDisplay = scoredItems.length > 0 ? totalMarksAchieved.toFixed(1) : '-';
   const totalCertificates = studentActivityItems.filter(i => i.certificate).length;
@@ -300,10 +313,12 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
         <div className="p-3.5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 text-center shadow-2xs">
           <span className="text-[11px] font-semibold text-[#0E7C86] dark:text-teal-400 block">Attendance Rate</span>
           <span className="text-xl font-black text-[#0E7C86] dark:text-teal-300 block mt-0.5 tabular-nums">
-            {totalPrograms > 0 && attendedCount > 0 ? `${attendanceRate}%` : '-'}
+            {hasAnyMarkedAtt ? `${attendanceRate}%` : '-'}
           </span>
           <span className="text-[10px] text-teal-600 dark:text-teal-400 block mt-0.5">
-            {attendedCount} / {totalPrograms} attended
+            {hasSummitAttMarked
+              ? `${attStat.presentSessions} / ${Math.max(3, attStat.totalSessions)} sessions`
+              : `${attendedCount} / ${totalPrograms} attended`}
           </span>
         </div>
 
@@ -313,7 +328,9 @@ export const StudentPersonalActivityReport = ({ student, currentClass, currentTe
             {totalMarksDisplay}
           </span>
           <span className="text-[10px] text-emerald-600 block mt-0.5">
-            {scoredItems.length > 0 ? `${scoredItems.length} evaluated` : 'No marks scored yet'}
+            {scoredItems.length > 0
+              ? `${scoredItems.length} published`
+              : (unpublishedMarksCount > 0 ? `${unpublishedMarksCount} marks not published yet` : 'No marks scored yet')}
           </span>
         </div>
 

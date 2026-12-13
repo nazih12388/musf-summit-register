@@ -7,6 +7,10 @@
 export const DEFAULT_DRIVE_FOLDER_ID = '1LXspFOwSn8sVQ8JTAgLvhBSpEENtsQt4';
 export const DEFAULT_DRIVE_FOLDER_URL =
   'https://drive.google.com/drive/folders/1LXspFOwSn8sVQ8JTAgLvhBSpEENtsQt4?usp=sharing';
+export const PHOTO_DRIVE_FOLDER_URL =
+  'https://drive.google.com/drive/folders/1S52WO7tAAvCm_fpp37H30w1Ud6RwjYSP?usp=drive_link';
+export const WING_FILES_DRIVE_FOLDER_URL =
+  'https://drive.google.com/drive/folders/1yKaavnhzzkCSY-rTLEff7VRw3zvAnQs_?usp=drive_link';
 export const DEFAULT_APPS_SCRIPT_URL =
   'https://script.google.com/macros/s/AKfycbzJFOzY3K2_HB-j6nJl-7NIHxJAY5X7vKv49HinCz78JXY5qDTpFcpWL-ktCUSe-IFm/exec';
 
@@ -27,6 +31,9 @@ export function extractDriveFileId(urlOrId) {
   if (!raw) return '';
   const patterns = [
     /\/file\/d\/([a-zA-Z0-9_-]+)/,
+    /\/thumbnail\?[^#]*\bid=([a-zA-Z0-9_-]+)/,
+    /\/uc\?[^#]*\bid=([a-zA-Z0-9_-]+)/,
+    /\/open\?[^#]*\bid=([a-zA-Z0-9_-]+)/,
     /[?&]id=([a-zA-Z0-9_-]+)/,
     /\/d\/([a-zA-Z0-9_-]+)/
   ];
@@ -38,16 +45,78 @@ export function extractDriveFileId(urlOrId) {
   return '';
 }
 
+export function isDriveUrlOrId(urlOrId) {
+  const raw = String(urlOrId || '').trim();
+  if (!raw) return false;
+  if (/^data:image\//i.test(raw)) return false;
+  return /drive\.google\.com|docs\.google\.com|googleusercontent\.com\/d\//i.test(raw) || (/^[a-zA-Z0-9_-]{15,}$/.test(raw) && !raw.includes('http'));
+}
+
 export function buildDriveUrls(fileId) {
   const cleanId = String(fileId || '').trim();
   if (!cleanId) {
-    return { fileId: '', previewUrl: '', viewUrl: '', imageUrl: '' };
+    return { fileId: '', previewUrl: '', viewUrl: '', imageUrl: '', fallbackImageUrl: '' };
   }
   return {
     fileId: cleanId,
     previewUrl: `https://drive.google.com/file/d/${cleanId}/preview`,
     viewUrl: `https://drive.google.com/file/d/${cleanId}/view`,
-    imageUrl: `https://drive.google.com/uc?export=view&id=${cleanId}`
+    imageUrl: `https://drive.google.com/thumbnail?id=${cleanId}&sz=w400`,
+    fallbackImageUrl: `https://lh3.googleusercontent.com/d/${cleanId}=w400`
+  };
+}
+
+/**
+ * Resolves any Google Drive photo link (or bare Drive file ID) to a direct displayable image URL.
+ * Primary URL uses https://drive.google.com/thumbnail?id=<ID>&sz=w400
+ * Non-Drive https:// / data: URLs are returned unchanged.
+ */
+export function resolveDriveImageUrl(urlOrId) {
+  const raw = String(urlOrId || '').trim();
+  if (!raw) return '';
+  if (/^data:image\//i.test(raw)) return raw;
+  const id = extractDriveFileId(raw);
+  if (id && isDriveUrlOrId(raw)) {
+    return `https://drive.google.com/thumbnail?id=${id}&sz=w400`;
+  }
+  return raw;
+}
+
+/**
+ * Secondary fallback URL when primary Drive thumbnail fails to load.
+ */
+export function getDriveImageFallbackUrl(urlOrId) {
+  const raw = String(urlOrId || '').trim();
+  if (!raw) return '';
+  const id = extractDriveFileId(raw);
+  if (id && isDriveUrlOrId(raw)) {
+    return `https://lh3.googleusercontent.com/d/${id}=w400`;
+  }
+  return raw;
+}
+
+export function resolveDriveDocumentLinks(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return { url: '', viewUrl: '', previewUrl: '', imageUrl: '', fileId: '' };
+  const fileId = extractDriveFileId(raw);
+  if (fileId && (/drive\.google\.com|docs\.google\.com/i.test(raw) || !raw.includes('http'))) {
+    const urls = buildDriveUrls(fileId);
+    return {
+      fileId,
+      url: raw.includes('http') ? raw : urls.viewUrl,
+      viewUrl: urls.viewUrl,
+      previewUrl: urls.previewUrl,
+      imageUrl: urls.imageUrl,
+      fallbackImageUrl: urls.fallbackImageUrl
+    };
+  }
+  return {
+    fileId: '',
+    url: raw,
+    viewUrl: raw,
+    previewUrl: raw,
+    imageUrl: raw,
+    fallbackImageUrl: raw
   };
 }
 

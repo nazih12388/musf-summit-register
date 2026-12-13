@@ -717,7 +717,19 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       };
     }
     const stat = studentAttendanceMap[student.id];
-    const studentAtt = (attendance || []).filter((a) => a.studentId === student.id);
+    const stCic = student.cicNo ? String(student.cicNo).trim() : '';
+    const studentAtt = (attendance || []).filter(
+      (a) =>
+        (a.studentId === student.id || (stCic && a.cicNo && String(a.cicNo).trim() === stCic)) &&
+        String(a.status || '').trim().toLowerCase() !== 'not marked'
+    );
+    const normalizeAttSess = (s) => {
+      const u = String(s || '').trim().toUpperCase();
+      if (u === '1ST' || u === 'SESSION_1' || u === 'TIER_1') return 'START';
+      if (u === '2ND' || u === 'SESSION_2' || u === 'TIER_2') return 'MID';
+      if (u === '3RD' || u === 'SESSION_3' || u === 'TIER_3') return 'END';
+      return u;
+    };
     const logs = studentAtt
       .map((a) => {
         const sm = summitsMap[a.summitId];
@@ -725,7 +737,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         return {
           id: a.id,
           summitId: a.summitId,
-          session: a.session || '',
+          session: normalizeAttSess(a.session) || '',
           date: a.date || prog?.date || sm?.date || '',
           title: prog?.name || (a.session ? `${sm?.name || 'Summit'} • ${a.session}` : sm?.name) || 'Summit Session',
           status: a.status || 'Present'
@@ -741,7 +753,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     const sessionKeys = ['START', 'MID', 'END'];
     const sessionStatusMap = {};
     sessionKeys.forEach((key) => {
-      const rec = activeSummitAtt.find((a) => String(a.session || '').toUpperCase() === key);
+      const rec = activeSummitAtt.find((a) => normalizeAttSess(a.session) === key);
       if (rec) sessionStatusMap[key] = rec.status || 'Present';
     });
 
@@ -761,7 +773,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
 
     const total = stat?.totalSessions ?? logs.length;
     const present = stat?.presentSessions ?? logs.filter((l) => isPresentLike(l.status)).length;
-    const percentage = total > 0 ? Math.round((present / total) * 100) : 0;
+    const percentage = total > 0 ? Math.round(stat?.percentage ?? (present / Math.max(3, total)) * 100) : 0;
     const overallPctDisplay = total > 0 && present > 0 ? `${percentage}%` : '-';
     const allSessionsCompleted = hasMarkedSummitSession && summitPresent >= summitTotal;
     const attendanceStatusLabel = allSessionsCompleted

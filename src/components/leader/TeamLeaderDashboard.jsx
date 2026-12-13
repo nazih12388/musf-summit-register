@@ -1280,8 +1280,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                   className="p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-slate-700 dark:text-slate-300"
                 >
                   <option value="all">All Sections</option>
-                  <option value="thamheediyya">Thamheediyya (Class 1 &amp; 2)</option>
-                  <option value="aliya">Aliya (Class 3, 4 &amp; 5)</option>
+                  <option value="thamheediyya">Thamheediyya</option>
+                  <option value="aliya">Aliya</option>
                 </select>
               </div>
 
@@ -2298,7 +2298,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-800 space-y-1">
               <span className="font-bold text-slate-900 dark:text-white block">{nominatingProgram.name}</span>
               <span className="text-slate-400">
-                Division: <strong className="text-[#0E7C86]">{nominatingProgram.sectionId === 'aliya' ? 'Aliya (Degree)' : 'Thamheediyya (Preparatory)'}</strong> • Format: {nominatingProgram.type}
+                Division: <strong className="text-[#0E7C86]">{nominatingProgram.sectionId === 'aliya' ? 'Aliya' : 'Thamheediyya'}</strong> • Format: {nominatingProgram.type}
               </span>
             </div>
 

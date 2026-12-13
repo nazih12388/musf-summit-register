@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
@@ -15,6 +15,7 @@ import {
 } from '../../utils/comprehensivePdfReport';
 import {
   computeComprehensiveReport,
+  extractMonthKey,
   formatMonthLabel,
   MONTH_NAMES
 } from '../../utils/reportCalculations';
@@ -83,11 +84,11 @@ export const ReportsAnalytics = () => {
   // Preview sub-tab: 'summary', 'class_wise', 'team_wise', 'top10', 'matrix', 'dossier'
   const [previewTab, setPreviewTab] = useState('summary');
 
-  // Single Month selection
-  const [selectedMonth, setSelectedMonth] = useState('2026-10');
+  // Single Month selection ('all' or YYYY-MM)
+  const [selectedMonth, setSelectedMonth] = useState('all');
 
   // Multi-Month selection
-  const [selectedMonthsMulti, setSelectedMonthsMulti] = useState(['2026-10', '2026-11']);
+  const [selectedMonthsMulti, setSelectedMonthsMulti] = useState([]);
 
   // Filters & Options
   const [filterSection, setFilterSection] = useState('all'); // 'all', 'thamheediyya', 'aliya'
@@ -108,23 +109,38 @@ export const ReportsAnalytics = () => {
   const availableMonths = useMemo(() => {
     const set = new Set();
     summits.forEach(s => {
-      const m = s.month || (s.date ? s.date.slice(0, 7) : '');
+      const m = extractMonthKey(s.month) || extractMonthKey(s.date) || extractMonthKey(s.startDate);
       if (m) set.add(m);
     });
     return Array.from(set).sort();
   }, [summits]);
 
+  useEffect(() => {
+    if (availableMonths.length > 0 && selectedMonth !== 'all' && !availableMonths.includes(selectedMonth)) {
+      setSelectedMonth(availableMonths[availableMonths.length - 1]);
+    }
+    if (availableMonths.length > 0 && selectedMonthsMulti.length === 0) {
+      setSelectedMonthsMulti(availableMonths);
+    }
+  }, [availableMonths, selectedMonth, selectedMonthsMulti.length]);
+
+  useEffect(() => {
+    if (summits.length > 0 && !summits.some(s => s.id === selectedSummitId)) {
+      setSelectedSummitId(summits[0].id);
+    }
+  }, [summits, selectedSummitId]);
+
   // Active period months array
   const activePeriodMonths = useMemo(() => {
     if (reportType === 'monthly') {
-      return [selectedMonth];
+      return selectedMonth === 'all' ? [] : [selectedMonth];
     }
-    return selectedMonthsMulti.length > 0 ? selectedMonthsMulti : ['2026-10', '2026-11'];
-  }, [reportType, selectedMonth, selectedMonthsMulti]);
+    return selectedMonthsMulti.length > 0 ? selectedMonthsMulti : availableMonths;
+  }, [reportType, selectedMonth, selectedMonthsMulti, availableMonths]);
 
   const periodTitle = useMemo(() => {
     if (reportType === 'monthly') {
-      return formatMonthLabel(selectedMonth);
+      return selectedMonth === 'all' ? 'All Summits & Months' : formatMonthLabel(selectedMonth);
     }
     if (activePeriodMonths.length === availableMonths.length && availableMonths.length > 0) {
       return "Full Academic Year";
@@ -555,6 +571,7 @@ export const ReportsAnalytics = () => {
                   onChange={(e) => setSelectedMonth(e.target.value)}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-[#0E7C86]"
                 >
+                  <option value="all">All Available Months ({availableMonths.length})</option>
                   {availableMonths.map(m => (
                     <option key={m} value={m}>{formatMonthLabel(m)} ({m})</option>
                   ))}
@@ -607,8 +624,8 @@ export const ReportsAnalytics = () => {
                 className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
               >
                 <option value="all">All Sections (Thamheediyya &amp; Aliya Combined)</option>
-                <option value="thamheediyya">Thamheediyya Division (Class 1 &amp; 2)</option>
-                <option value="aliya">Aliya Division (Class 3, 4 &amp; 5)</option>
+                <option value="thamheediyya">Thamheediyya</option>
+                <option value="aliya">Aliya</option>
               </select>
             </div>
 
@@ -750,6 +767,14 @@ export const ReportsAnalytics = () => {
       {(reportType === 'monthly' || reportType === 'selected_months') && (
         <div className="space-y-4">
           {/* Sub Tabs */}
+          {comprehensiveData.summary.unpublishedMarksCount > 0 && (
+            <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2 font-semibold">
+              <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
+              <span>
+                {comprehensiveData.summary.unpublishedMarksCount} mark{comprehensiveData.summary.unpublishedMarksCount > 1 ? 's' : ''} not published yet (shown in admin report totals; students only see published results).
+              </span>
+            </div>
+          )}
           <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 text-xs">
             <div className="flex items-center gap-1 overflow-x-auto pb-1">
               {[
@@ -1309,7 +1334,7 @@ export const ReportsAnalytics = () => {
                         <td className="p-2.5 font-semibold">{st.totalProgramsPerformed}</td>
                         <td className="p-2.5 font-bold text-[#0E7C86]">{st.totalMarksObtained.toFixed(1)} / {st.totalMaxMarks}</td>
                         <td className="p-2.5 font-semibold">{st.overallMarksPercentage.toFixed(1)}%</td>
-                        <td className="p-2.5 font-semibold">{st.overallAttendancePercentage.toFixed(0)}%</td>
+                        <td className="p-2.5 font-semibold">{st.overallHasMarkedAttendance ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</td>
                       </tr>
                     )))}
                   </tbody>
@@ -1900,7 +1925,7 @@ export const ReportsAnalytics = () => {
                     <div>
                       <span className="text-slate-500 font-semibold block text-[10px] uppercase">Collegiate Section</span>
                       <strong className="text-[#0F2A4A] text-xs">
-                        {filterSection === 'all' ? 'All (Thamheediyya & Aliya)' : (filterSection === 'aliya' ? 'Aliya Division (Classes 3-5)' : 'Thamheediyya Division (Classes 1-2)')}
+                        {filterSection === 'all' ? 'All (Thamheediyya & Aliya)' : (filterSection === 'aliya' ? 'Aliya' : 'Thamheediyya')}
                       </strong>
                     </div>
                     <div>
@@ -2130,7 +2155,7 @@ export const ReportsAnalytics = () => {
                             <td className="p-2 border-r border-slate-200 text-center font-mono">{st.totalProgramsPerformed}</td>
                             <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-[#0E7C86]">{st.totalMarksObtained.toFixed(1)}</td>
                             <td className="p-2 border-r border-slate-200 text-center font-mono font-bold">{st.overallMarksPercentage.toFixed(1)}%</td>
-                            <td className="p-2 text-center font-mono">{st.overallAttendancePercentage.toFixed(0)}%</td>
+                            <td className="p-2 text-center font-mono">{st.overallHasMarkedAttendance ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -2178,7 +2203,7 @@ export const ReportsAnalytics = () => {
                             })}
                             <td className="p-2 border-r border-slate-200 text-center font-mono font-bold text-[#0E7C86]">{st.totalMarksObtained.toFixed(1)}</td>
                             <td className="p-2 border-r border-slate-200 text-center font-mono font-bold">{st.overallMarksPercentage.toFixed(1)}%</td>
-                            <td className="p-2 text-center font-mono">{st.overallAttendancePercentage.toFixed(0)}%</td>
+                            <td className="p-2 text-center font-mono">{st.overallHasMarkedAttendance ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -2376,7 +2401,7 @@ export const ReportsAnalytics = () => {
                             <td className="p-1.5 border-r border-slate-200">{st.className}</td>
                             <td className="p-1.5 border-r border-slate-200 text-center font-mono font-bold text-[#0E7C86]">{st.totalMarksObtained.toFixed(1)}</td>
                             <td className="p-1.5 border-r border-slate-200 text-center font-mono">{st.overallMarksPercentage.toFixed(1)}%</td>
-                            <td className="p-1.5 text-center font-mono">{st.overallAttendancePercentage.toFixed(0)}%</td>
+                            <td className="p-1.5 text-center font-mono">{st.overallHasMarkedAttendance ? `${st.overallAttendancePercentage.toFixed(0)}%` : '-'}</td>
                           </tr>
                         ))}
                       </tbody>

@@ -21,6 +21,7 @@ import {
   Trash2
 } from 'lucide-react';
 import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
+import { DriveAvatar } from '../common/DriveAvatar';
 
 export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null }) => {
   const {
@@ -36,6 +37,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     recordAttendance,
     bulkRecordAttendance,
     toggleAttendanceSessionLock,
+    reopenLeaderAttendanceSubmission,
     deleteAttendanceRecord,
     deleteAttendanceSession,
     sendNotification,
@@ -46,7 +48,14 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
   const canManageFineArtsAttendance = useMemo(() => {
     if (isLeaderView) return false;
-    if (currentUser?.role === 'admin') return true;
+    if (
+      currentUser?.role === 'admin' ||
+      currentUser?.role === 'executive' ||
+      currentUser?.category === 'executive' ||
+      currentUser?.role === 'convener'
+    ) {
+      return true;
+    }
     if (isFineArtsWingConvener(currentUser, wings, unionOfficials)) return true;
     if ((wings || []).some((w) => isFineArtsWing(w) && (w.memberIds || []).includes(currentUser?.id))) return true;
     return (currentUser?.wingIds || []).some((wId) => {
@@ -62,6 +71,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
   const [selectedClass, setSelectedClass] = useState('all');
   const [selectedTeam, setSelectedTeam] = useState('all');
   const [toastMsg, setToastMsg] = useState('');
+  const [savedJustNow, setSavedJustNow] = useState(false);
 
   // Available summits list
   const availableSummits = useMemo(() => {
@@ -76,7 +86,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
   // Local statuses being marked: { [studentId]: 'Present' | 'Absent' | 'Late' | 'Excused' | null }
   const [statusMap, setStatusMap] = useState({});
 
-  // Check if current session in current summit is locked
+  // Check admin lock & leader submission status for current summit & session
   const currentSummit = (summits || []).find(s => s.id === selectedSummitId);
   const sessionRecords = selectedSummitId
     ? (attendance || []).filter(a => a.summitId === selectedSummitId && a.session === selectedSession)
@@ -88,10 +98,48 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
   const relevantSessionRecords = isLeaderView && leaderTeamId
     ? sessionRecords.filter(a => leaderTeamStudentIds.has(a.studentId))
     : sessionRecords;
-  const isSessionLocked = isLeaderView && !canManageFineArtsAttendance
-    ? relevantSessionRecords.some(a => a.locked)
-    : sessionRecords.some(a => a.locked);
-  const isLeaderLocked = isLeaderView && !canManageFineArtsAttendance && isSessionLocked;
+  const isWholeSummitAdminLocked = Boolean(currentSummit?.attendanceLocked);
+  const isSessionAdminLocked = Boolean(currentSummit?.attendanceLocks?.[selectedSession]);
+  const isAdminLocked = isWholeSummitAdminLocked || isSessionAdminLocked;
+
+  const leaderSubmissionKey = `${selectedSession}_${leaderTeamId || 'all'}`;
+  const leaderSubmissionRecord = currentSummit?.attendanceSubmissions?.[leaderSubmissionKey] || null;
+  const leaderSubmittedAt =
+    leaderSubmissionRecord?.submittedAt ||
+    relevantSessionRecords.find(r => r.leaderSubmittedAt)?.leaderSubmittedAt ||
+    relevantSessionRecords.find(r => r.leaderSubmitted || r.locked)?.timestamp ||
+    null;
+  const isLeaderSubmitted = isLeaderView && (
+    Boolean(leaderSubmissionRecord?.submitted) ||
+    relevantSessionRecords.some(a => a.leaderSubmitted || a.locked)
+  );
+
+  // Admin can ALWAYS edit; Leader is blocked if admin locked OR leader already submitted
+  const isSessionLocked = isAdminLocked || (isLeaderView && isLeaderSubmitted);
+  const isLeaderLocked = isLeaderView && !canManageFineArtsAttendance && (isAdminLocked || isLeaderSubmitted);
+
+  // Admin: detect any leader submission in this session (for "Reopen for leader")
+  const hasAnyLeaderSubmission = useMemo(() => {
+    const subs = currentSummit?.attendanceSubmissions || {};
+    const prefix = `${selectedSession}_`;
+    if (selectedTeam && selectedTeam !== 'all') {
+      if (subs[`${prefix}${selectedTeam}`]?.submitted) return true;
+      const teamStuIds = new Set((students || []).filter(s => s.teamId === selectedTeam).map(s => s.id));
+      return sessionRecords.some(r => teamStuIds.has(r.studentId) && (r.leaderSubmitted || r.locked));
+    }
+    return Object.entries(subs).some(([k, v]) => k.startsWith(prefix) && v?.submitted) ||
+      sessionRecords.some(r => r.leaderSubmitted || r.locked);
+  }, [currentSummit, selectedSession, selectedTeam, students, sessionRecords]);
+
+  const formattedSubmittedTime = leaderSubmittedAt
+    ? new Date(leaderSubmittedAt).toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      })
+    : '';
 
   // Target students list (If leader, only own team)
   const targetStudents = useMemo(() => {
@@ -107,41 +155,73 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     });
   }, [students, isLeaderView, leaderTeamId, search, selectedClass, selectedTeam, selectedSummitId]);
 
-  // Load existing statuses ONLY when a summit is selected
+  // Map of already-saved Firestore records for current (selectedSummitId, selectedSession)
+  const savedStatusMap = useMemo(() => {
+    const map = {};
+    if (!selectedSummitId) return map;
+    (students || []).forEach(st => {
+      const rec = (attendance || []).find(
+        a => a.summitId === selectedSummitId && a.session === selectedSession && a.studentId === st.id
+      );
+      map[st.id] = rec ? rec.status : null;
+    });
+    return map;
+  }, [selectedSummitId, selectedSession, attendance, students]);
+
+  // Load existing statuses ONLY when a summit/session loads from Firestore
   useEffect(() => {
     if (!selectedSummitId) {
       setStatusMap({});
       return;
     }
+    setStatusMap(savedStatusMap);
+  }, [selectedSummitId, selectedSession, savedStatusMap]);
 
-    const initial = {};
-    (students || []).forEach(st => {
-      const rec = (attendance || []).find(
-        a => a.summitId === selectedSummitId && a.session === selectedSession && a.studentId === st.id
-      );
-      // If record exists, load it; otherwise leave as null/unmarked (do not fake default to Present)
-      initial[st.id] = rec ? rec.status : null;
+  // Track unsaved edits & live counts across visible/all targetStudents
+  const hasUnsavedChanges = useMemo(() => {
+    if (!selectedSummitId) return false;
+    return (students || []).some((st) => (statusMap[st.id] ?? null) !== (savedStatusMap[st.id] ?? null));
+  }, [selectedSummitId, students, statusMap, savedStatusMap]);
+
+  const liveCounts = useMemo(() => {
+    let present = 0;
+    let absent = 0;
+    let lateOrExcused = 0;
+    let notMarked = 0;
+    targetStudents.forEach((st) => {
+      const val = statusMap[st.id];
+      if (!val) notMarked++;
+      else if (val === 'Present') present++;
+      else if (val === 'Absent') absent++;
+      else lateOrExcused++;
     });
-    setStatusMap(initial);
-  }, [selectedSummitId, selectedSession, attendance, students]);
+    const marked = present + absent + lateOrExcused;
+    return { present, absent, lateOrExcused, notMarked, marked };
+  }, [targetStudents, statusMap]);
 
-  // Real-time status toggle (Present, Absent, Late, Excused)
+  // Warn user before leaving page/tab with unsaved attendance changes
+  useEffect(() => {
+    if (!hasUnsavedChanges || isLeaderLocked) return undefined;
+    const onBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = 'You have unsaved attendance changes.';
+      return e.returnValue;
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [hasUnsavedChanges, isLeaderLocked]);
+
+  const confirmLeaveUnsaved = () => {
+    if (!hasUnsavedChanges || isLeaderLocked) return true;
+    return window.confirm('You have unsaved attendance changes. Discard unsaved changes and continue?');
+  };
+
+  // Stage local status toggles (Present, Absent, Late, Excused) and save cleanly via bottom Save bar
   const handleStatusChange = (studentId, status) => {
     if (!selectedSummitId) return;
     if (isLeaderLocked) return;
-
+    setSavedJustNow(false);
     setStatusMap(prev => ({ ...prev, [studentId]: status }));
-    if (isLeaderView && !canManageFineArtsAttendance) {
-      // Team Leaders stage marks locally and commit + lock when clicking Save Attendance
-      return;
-    }
-    recordAttendance(
-      selectedSummitId,
-      selectedSession,
-      studentId,
-      status,
-      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
-    );
   };
 
   const handleDeleteStudentAttendance = async (student) => {
@@ -190,17 +270,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     targetStudents.forEach(st => {
       updated[st.id] = 'Present';
     });
+    setSavedJustNow(false);
     setStatusMap(prev => ({ ...prev, ...updated }));
-    if (!(isLeaderView && !canManageFineArtsAttendance)) {
-      bulkRecordAttendance(
-        selectedSummitId,
-        selectedSession,
-        updated,
-        currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
-      );
-    }
-    setToastMsg(`Marked all ${targetStudents.length} students as Present for ${selectedSession}!`);
-    setTimeout(() => setToastMsg(''), 2000);
+    setToastMsg(`Staged Present for ${targetStudents.length} students. Tap Save Changes below to commit.`);
+    setTimeout(() => setToastMsg(''), 2500);
   };
 
   const handleMarkAllAbsent = () => {
@@ -211,17 +284,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     targetStudents.forEach(st => {
       updated[st.id] = 'Absent';
     });
+    setSavedJustNow(false);
     setStatusMap(prev => ({ ...prev, ...updated }));
-    if (!(isLeaderView && !canManageFineArtsAttendance)) {
-      bulkRecordAttendance(
-        selectedSummitId,
-        selectedSession,
-        updated,
-        currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
-      );
-    }
-    setToastMsg(`Marked all ${targetStudents.length} students as Absent for ${selectedSession}!`);
-    setTimeout(() => setToastMsg(''), 2000);
+    setToastMsg(`Staged Absent for ${targetStudents.length} students. Tap Save Changes below to commit.`);
+    setTimeout(() => setToastMsg(''), 2500);
   };
 
   const handleSaveAttendance = () => {
@@ -241,25 +307,58 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
       return;
     }
 
-    const shouldLockOnSave = Boolean(isLeaderView && !canManageFineArtsAttendance);
-    bulkRecordAttendance(
+    const isLeaderSubmitting = Boolean(isLeaderView && !canManageFineArtsAttendance);
+    const res = bulkRecordAttendance(
       selectedSummitId,
       selectedSession,
       toSave,
       currentUser?.username || `${currentUser?.role}:${currentUser?.name}`,
-      { lockOnSave: shouldLockOnSave }
+      {
+        lockOnSave: isLeaderSubmitting,
+        submitByLeader: isLeaderSubmitting,
+        teamId: leaderTeamId || currentUser?.teamId || 'all'
+      }
     );
+    if (res && res.ok === false) {
+      setToastMsg(res.reason === 'locked_by_admin' ? 'Attendance is locked by admin.' : 'Attendance has already been submitted.');
+      setTimeout(() => setToastMsg(''), 3000);
+      return;
+    }
+    setSavedJustNow(true);
     setToastMsg(
-      shouldLockOnSave
-        ? `Saved & locked ${selectedSession} session attendance!`
-        : `Saved ${selectedSession} session attendance successfully!`
+      isLeaderSubmitting
+        ? `Submitted ${selectedSession} session attendance!`
+        : `Saved ${selectedSession} session attendance ✓`
     );
-    setTimeout(() => setToastMsg(''), 2500);
+    setTimeout(() => setToastMsg(''), 3000);
   };
 
   const handleToggleLock = () => {
     if (!selectedSummitId) return;
-    toggleAttendanceSessionLock(selectedSummitId, selectedSession, !isSessionLocked, currentUser?.username);
+    toggleAttendanceSessionLock(selectedSummitId, selectedSession, !isSessionAdminLocked, currentUser?.username);
+    setToastMsg(!isSessionAdminLocked ? `Locked ${selectedSession} attendance for leaders.` : `Unlocked ${selectedSession} attendance.`);
+    setTimeout(() => setToastMsg(''), 2500);
+  };
+
+  const handleToggleSummitLock = () => {
+    if (!selectedSummitId) return;
+    toggleAttendanceSessionLock(selectedSummitId, 'ALL', !isWholeSummitAdminLocked, currentUser?.username);
+    setToastMsg(!isWholeSummitAdminLocked ? `Locked entire summit attendance for leaders.` : `Unlocked entire summit attendance.`);
+    setTimeout(() => setToastMsg(''), 2500);
+  };
+
+  const handleReopenForLeader = () => {
+    if (!selectedSummitId || !reopenLeaderAttendanceSubmission) return;
+    const teamArg = selectedTeam && selectedTeam !== 'all' ? selectedTeam : null;
+    reopenLeaderAttendanceSubmission(
+      selectedSummitId,
+      selectedSession,
+      teamArg,
+      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`
+    );
+    const teamLabel = teamArg ? (teams.find(t => t.id === teamArg)?.name || teamArg) : 'all teams';
+    setToastMsg(`Reopened ${selectedSession} attendance for ${teamLabel}. Leader can submit again.`);
+    setTimeout(() => setToastMsg(''), 3000);
   };
 
   const handleSendLowAttendanceAlert = (student) => {
@@ -273,8 +372,14 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     setTimeout(() => setToastMsg(''), 2000);
   };
 
+  const isLeaderActor = Boolean(isLeaderView && !canManageFineArtsAttendance);
+  const showStickySaveBar = Boolean(selectedSummitId && !isLeaderLocked);
+  const isSaveDisabled = isLeaderActor
+    ? liveCounts.marked === 0 || (!hasUnsavedChanges && savedJustNow)
+    : !hasUnsavedChanges || liveCounts.marked === 0;
+
   return (
-    <div className="space-y-5">
+    <div className={`space-y-5 ${showStickySaveBar ? 'pb-36 sm:pb-28' : 'pb-6'}`}>
       {/* Top Banner / Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -282,9 +387,13 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
             <Users className="w-5 h-5 text-[#0E7C86]" />
             <span>{t.attendance.title}</span>
             {selectedSummitId && (
-              isSessionLocked ? (
+              isAdminLocked ? (
                 <span className="text-xs px-2 py-0.5 rounded bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 font-semibold flex items-center gap-1">
-                  <Lock className="w-3 h-3" /> {isLeaderLocked ? 'Saved • Attendance Locked' : 'Locked'}
+                  <Lock className="w-3 h-3" /> {isLeaderView ? 'Attendance is locked by admin' : 'Locked for Leaders'}
+                </span>
+              ) : isLeaderSubmitted ? (
+                <span className="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3" /> Submitted{formattedSubmittedTime ? ` • ${formattedSubmittedTime}` : ''}
                 </span>
               ) : (
                 <span className="text-xs px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 font-semibold flex items-center gap-1">
@@ -302,16 +411,42 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
         {selectedSummitId && (
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
             {canManageFineArtsAttendance && (
-              <button
-                onClick={handleToggleLock}
-                className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-98 ${isSessionLocked
-                    ? 'bg-rose-100 text-rose-700 dark:bg-rose-950'
-                    : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950'
-                  }`}
-              >
-                {isSessionLocked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
-                <span>{isSessionLocked ? t.attendance.unlockSession : t.attendance.lockSession}</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={handleToggleLock}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-98 cursor-pointer ${isSessionAdminLocked
+                      ? 'bg-rose-100 text-rose-700 dark:bg-rose-950 border border-rose-200 dark:border-rose-800'
+                      : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800'
+                    }`}
+                >
+                  {isSessionAdminLocked ? <Unlock className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                  <span>{isSessionAdminLocked ? `Unlock ${selectedSession}` : `Lock Attendance (${selectedSession})`}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleToggleSummitLock}
+                  className={`min-h-[44px] px-3 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition active:scale-98 cursor-pointer ${isWholeSummitAdminLocked
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700'
+                    }`}
+                  title="Lock or unlock all sessions of this summit for leaders"
+                >
+                  {isWholeSummitAdminLocked ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+                  <span>{isWholeSummitAdminLocked ? 'Unlock Summit' : 'Lock Summit'}</span>
+                </button>
+                {hasAnyLeaderSubmission && (
+                  <button
+                    type="button"
+                    onClick={handleReopenForLeader}
+                    className="min-h-[44px] px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 dark:bg-amber-950/60 dark:text-amber-200 border border-amber-300 dark:border-amber-800 text-xs font-bold flex items-center justify-center gap-1.5 transition active:scale-98 cursor-pointer"
+                    title="Allow team leaders to edit and submit this session attendance again"
+                  >
+                    <Unlock className="w-4 h-4" />
+                    <span>Reopen for leader</span>
+                  </button>
+                )}
+              </>
             )}
 
             {canManageFineArtsAttendance && sessionRecords.length > 0 && (
@@ -327,11 +462,11 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
             )}
 
             {(!isSessionLocked || canManageFineArtsAttendance) && (
-              <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto">
+              <div className="hidden sm:flex items-center gap-2">
                 <button
                   type="button"
                   onClick={handleMarkAllPresent}
-                  className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-bold hover:bg-emerald-100 transition flex items-center justify-center gap-1.5 shadow-xs active:scale-98"
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-bold hover:bg-emerald-100 transition flex items-center justify-center gap-1.5 shadow-xs active:scale-98 cursor-pointer"
                   title="Mark all filtered students as Present"
                 >
                   <CheckCheck className="w-4 h-4 text-emerald-600" />
@@ -341,7 +476,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                 <button
                   type="button"
                   onClick={handleMarkAllAbsent}
-                  className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-xs font-bold hover:bg-rose-100 transition flex items-center justify-center gap-1.5 shadow-xs active:scale-98"
+                  className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-xs font-bold hover:bg-rose-100 transition flex items-center justify-center gap-1.5 shadow-xs active:scale-98 cursor-pointer"
                   title="Mark all filtered students as Absent"
                 >
                   <XCircle className="w-4 h-4 text-rose-600" />
@@ -350,11 +485,12 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
                 <button
                   type="button"
+                  disabled={isSaveDisabled}
                   onClick={handleSaveAttendance}
-                  className="col-span-2 sm:col-span-1 min-h-[44px] px-5 py-2 rounded-xl bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm active:scale-98"
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm active:scale-98 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Save className="w-4 h-4" />
-                  <span>{t.common.save}</span>
+                  <span>{isLeaderActor ? 'Submit attendance' : 'Save Changes'}</span>
                 </button>
               </div>
             )}
@@ -369,10 +505,18 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
         </div>
       )}
 
-      {selectedSummitId && isLeaderView && isSessionLocked && (
-        <div className="p-3 bg-amber-50 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-800 rounded-lg text-amber-800 dark:text-amber-300 text-xs flex items-center gap-2">
-          <Lock className="w-4 h-4 shrink-0" />
-          <span>Saved &bull; Attendance Locked. Only Fine Arts Officials / Admin can edit or remove saved attendance.</span>
+      {selectedSummitId && isLeaderLocked && (
+        <div className={`p-3 rounded-lg text-xs flex items-center gap-2 border ${
+          isAdminLocked
+            ? 'bg-rose-50 border-rose-200 dark:bg-rose-950/40 dark:border-rose-800 text-rose-800 dark:text-rose-200'
+            : 'bg-emerald-50 border-emerald-200 dark:bg-emerald-950/40 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200'
+        }`}>
+          {isAdminLocked ? <Lock className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
+          <span>
+            {isAdminLocked
+              ? 'Attendance is locked by admin. Read-only view.'
+              : `Submitted${formattedSubmittedTime ? ` on ${formattedSubmittedTime}` : ''}. Only an Admin can reopen this session for editing.`}
+          </span>
         </div>
       )}
 
@@ -387,7 +531,11 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
             </label>
             <select
               value={selectedSummitId}
-              onChange={(e) => setSelectedSummitId(e.target.value)}
+              onChange={(e) => {
+                if (!confirmLeaveUnsaved()) return;
+                setSavedJustNow(false);
+                setSelectedSummitId(e.target.value);
+              }}
               className={`w-full p-2.5 rounded-xl border text-xs font-semibold transition ${!selectedSummitId
                   ? 'border-amber-400 bg-amber-50/50 dark:bg-amber-950/20 text-slate-800 dark:text-white ring-2 ring-amber-300/40'
                   : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-white'
@@ -408,23 +556,54 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
               <span>Select Attendance Session:</span>
             </label>
             <div className="grid grid-cols-3 gap-2">
-              {['START', 'MID', 'END'].map(sess => (
-                <button
-                  key={sess}
-                  type="button"
-                  disabled={!selectedSummitId}
-                  onClick={() => setSelectedSession(sess)}
-                  className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition flex items-center justify-center gap-1.5 active:scale-98 ${!selectedSummitId
-                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
-                      : selectedSession === sess
-                        ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-                    }`}
-                >
-                  <span>{sess}</span>
-                  <span className="hidden sm:inline">Session</span>
-                </button>
-              ))}
+              {['START', 'MID', 'END'].map(sess => {
+                const sessRecords = selectedSummitId
+                  ? (attendance || []).filter(a => a.summitId === selectedSummitId && a.session === sess)
+                  : [];
+                const sessAdminLocked = Boolean(currentSummit?.attendanceLocked || currentSummit?.attendanceLocks?.[sess]);
+                const sessLeaderSubmitted = Boolean(
+                  selectedSummitId && (
+                    isLeaderView
+                      ? currentSummit?.attendanceSubmissions?.[`${sess}_${leaderTeamId || 'all'}`]?.submitted ||
+                        sessRecords.some(r => leaderTeamStudentIds.has(r.studentId) && (r.leaderSubmitted || r.locked))
+                      : Object.entries(currentSummit?.attendanceSubmissions || {}).some(([k, v]) => k.startsWith(`${sess}_`) && v?.submitted) ||
+                        sessRecords.some(r => r.leaderSubmitted || r.locked)
+                  )
+                );
+
+                return (
+                  <button
+                    key={sess}
+                    type="button"
+                    disabled={!selectedSummitId}
+                    onClick={() => {
+                      if (sess === selectedSession) return;
+                      if (!confirmLeaveUnsaved()) return;
+                      setSavedJustNow(false);
+                      setSelectedSession(sess);
+                    }}
+                    className={`min-h-[44px] py-2 px-2 rounded-xl text-xs font-bold transition flex flex-col sm:flex-row items-center justify-center gap-1 active:scale-98 cursor-pointer ${!selectedSummitId
+                        ? 'bg-slate-100 dark:bg-slate-800 text-slate-400 cursor-not-allowed opacity-60'
+                        : selectedSession === sess
+                          ? 'bg-[#0F2A4A] dark:bg-[#0E7C86] text-white shadow-xs'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                      }`}
+                  >
+                    <span className="inline-flex items-center gap-1">
+                      {sessAdminLocked && <Lock className="w-3 h-3 text-rose-400 shrink-0" />}
+                      <span>{sess}</span>
+                    </span>
+                    {sessLeaderSubmitted && !sessAdminLocked ? (
+                      <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 dark:text-emerald-200 text-[9px] font-extrabold leading-none inline-flex items-center gap-0.5">
+                        <CheckCircle2 className="w-2.5 h-2.5" />
+                        <span>Submitted</span>
+                      </span>
+                    ) : (
+                      <span className="hidden sm:inline font-semibold opacity-80">Session</span>
+                    )}
+                  </button>
+                );
+              })}
             </div>
           </div>
         </div>
@@ -552,12 +731,13 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                         <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono font-bold text-xs flex items-center justify-center shrink-0">
                           {idx + 1}
                         </span>
-                        <div
-                          className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-xs"
+                        <DriveAvatar
+                          src={student.photoUrl || student.photo}
+                          name={student.name}
+                          alt={student.name}
+                          className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0 shadow-xs"
                           style={{ backgroundColor: team?.color || '#0E7C86' }}
-                        >
-                          {student.name.charAt(0).toUpperCase()}
-                        </div>
+                        />
                         <div className="min-w-0 flex-1">
                           <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">
                             {student.name}
@@ -728,12 +908,13 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                           </td>
                           <td className="py-2.5 px-3 sm:px-4 sticky left-0 bg-white dark:bg-[#0F1B2B] z-10 shadow-[2px_0_5px_-2px_rgba(0,0,0,0.06)]">
                             <div className="flex items-center gap-2.5">
-                              <div
-                                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 shadow-xs"
+                              <DriveAvatar
+                                src={student.photoUrl || student.photo}
+                                name={student.name}
+                                alt={student.name}
+                                className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white overflow-hidden shrink-0 shadow-xs"
                                 style={{ backgroundColor: team?.color || '#0E7C86' }}
-                              >
-                                {student.name.charAt(0).toUpperCase()}
-                              </div>
+                              />
                               <div>
                                 <div className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white">
                                   {student.name}
@@ -855,6 +1036,71 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
             </div>
           </div>
         </>
+      )}
+
+      {/* Phone-First Sticky Bottom Action Bar */}
+      {showStickySaveBar && (
+        <div
+          className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0F1B2B]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700/80 shadow-[0_-8px_24px_rgba(15,42,74,0.12)] px-3 pt-2.5 sm:px-6"
+          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+        >
+          <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            {/* Live Counts + Dirty / Saved State */}
+            <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2 text-[11px]">
+              <span className="font-semibold text-slate-700 dark:text-slate-200 tabular-nums">
+                Present <strong className="text-emerald-600 dark:text-emerald-400">{liveCounts.present}</strong>
+                {' · '}Absent <strong className="text-rose-600 dark:text-rose-400">{liveCounts.absent}</strong>
+                {liveCounts.lateOrExcused > 0 ? (
+                  <>
+                    {' · '}Other <strong className="text-amber-600 dark:text-amber-400">{liveCounts.lateOrExcused}</strong>
+                  </>
+                ) : null}
+                {' · '}Not marked <strong className="text-slate-500 dark:text-slate-400">{liveCounts.notMarked}</strong>
+              </span>
+
+              {hasUnsavedChanges ? (
+                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 font-bold text-[10px]">
+                  Unsaved changes
+                </span>
+              ) : savedJustNow ? (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 font-bold text-[10px]">
+                  Saved ✓
+                </span>
+              ) : null}
+            </div>
+
+            {/* Secondary + Primary Buttons (All >= 44px touch targets) */}
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={handleMarkAllPresent}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-emerald-50 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-xs font-bold hover:bg-emerald-100 transition flex items-center justify-center gap-1 cursor-pointer shrink-0 active:scale-98"
+              >
+                <CheckCheck className="w-4 h-4 text-emerald-600" />
+                <span>All Present</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleMarkAllAbsent}
+                className="min-h-[44px] px-3 py-2 rounded-xl bg-rose-50 text-rose-800 dark:bg-rose-950/50 dark:text-rose-300 border border-rose-300 dark:border-rose-800 text-xs font-bold hover:bg-rose-100 transition flex items-center justify-center gap-1 cursor-pointer shrink-0 active:scale-98"
+              >
+                <XCircle className="w-4 h-4 text-rose-600" />
+                <span>All Absent</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isSaveDisabled}
+                onClick={handleSaveAttendance}
+                className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2 rounded-xl bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm cursor-pointer active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Save className="w-4 h-4" />
+                <span>{isLeaderActor ? 'Submit attendance' : 'Save Changes'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

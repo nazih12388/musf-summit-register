@@ -30,6 +30,8 @@ import {
 } from 'lucide-react';
 import { getSectionDisplayName } from '../../utils/classSection';
 import { printJudgeCredentials } from '../../utils/programListPrint';
+import { DrivePhotoField } from '../common/DrivePhotoField';
+import { DriveAvatar } from '../common/DriveAvatar';
 
 export const JudgeManagement = () => {
   const {
@@ -60,6 +62,7 @@ export const JudgeManagement = () => {
   const [assignedPrograms, setAssignedPrograms] = useState([]);
   const [allowMarkEditing, setAllowMarkEditing] = useState(true);
   const [programSearch, setProgramSearch] = useState('');
+  const [photoUrl, setPhotoUrl] = useState('');
 
   // Edit form
   const [editName, setEditName] = useState('');
@@ -70,6 +73,7 @@ export const JudgeManagement = () => {
   const [editAssignedPrograms, setEditAssignedPrograms] = useState([]);
   const [editAllowMarkEditing, setEditAllowMarkEditing] = useState(true);
   const [editProgramSearch, setEditProgramSearch] = useState('');
+  const [editPhotoUrl, setEditPhotoUrl] = useState('');
 
   const globalRestrictionsEnforced = settings?.enforceJudgeRestrictions !== false;
   const globalMarkEditingAllowed = settings?.allowJudgeMarkEditing !== false;
@@ -106,6 +110,7 @@ export const JudgeManagement = () => {
       name,
       username,
       password,
+      photoUrl: photoUrl.trim(),
       unrestricted,
       assignedSummits: unrestricted ? [] : assignedSummits,
       assignedPrograms: unrestricted ? [] : assignedPrograms,
@@ -115,6 +120,7 @@ export const JudgeManagement = () => {
     setName('');
     setUsername('');
     setPassword('judge123');
+    setPhotoUrl('');
     setUnrestricted(false);
     setAssignedSummits([]);
     setAssignedPrograms([]);
@@ -128,6 +134,7 @@ export const JudgeManagement = () => {
     const updates = {
       name: editName,
       username: editUsername,
+      photoUrl: editPhotoUrl.trim(),
       unrestricted: editUnrestricted,
       assignedSummits: editUnrestricted ? [] : editAssignedSummits,
       assignedPrograms: editUnrestricted ? [] : editAssignedPrograms,
@@ -161,6 +168,7 @@ export const JudgeManagement = () => {
     setEditName(judge.name);
     setEditUsername(judge.username);
     setEditPassword('');
+    setEditPhotoUrl(judge.photoUrl || judge.photo || '');
     setEditUnrestricted(Boolean(judge.unrestricted));
     setEditAssignedSummits(judge.assignedSummits || []);
     setEditAssignedPrograms(getJudgeAssignedProgramIds(judge));
@@ -480,12 +488,19 @@ export const JudgeManagement = () => {
               key={judge.id}
               className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xs space-y-4"
             >
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="font-bold text-base text-slate-900 dark:text-white">
-                      {judge.name}
-                    </h4>
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-start gap-3 min-w-0">
+                  <DriveAvatar
+                    src={judge.photoUrl || judge.photo}
+                    name={judge.name || 'Judge'}
+                    alt={judge.name}
+                    className="w-11 h-11 rounded-full bg-[#0F2A4A] text-white border border-slate-200 dark:border-slate-700 flex items-center justify-center font-bold text-sm overflow-hidden shrink-0"
+                  />
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <h4 className="font-bold text-base text-slate-900 dark:text-white">
+                        {judge.name}
+                      </h4>
                     {isJudgeUnrestricted ? (
                       <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[10px] font-bold">
                         <Sparkles className="w-3 h-3" />
@@ -519,6 +534,7 @@ export const JudgeManagement = () => {
                         ? 'Full Directorate Access'
                         : `${allocatedSummitsList.length} Summits • ${assignedList.length} Events`}
                     </span>
+                  </div>
                   </div>
                 </div>
 
@@ -697,6 +713,13 @@ export const JudgeManagement = () => {
               className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
             />
           </div>
+
+          <DrivePhotoField
+            value={photoUrl}
+            onChange={setPhotoUrl}
+            name={name}
+            label="Judge Photo (Google Drive)"
+          />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
@@ -923,6 +946,13 @@ export const JudgeManagement = () => {
                 className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white font-semibold"
               />
             </div>
+
+            <DrivePhotoField
+              value={editPhotoUrl}
+              onChange={setEditPhotoUrl}
+              name={editName}
+              label="Judge Photo (Google Drive)"
+            />
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>

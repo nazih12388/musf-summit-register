@@ -16,6 +16,7 @@ import { Hero, Card, ListRow, Tag, SectionHeader } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
 import { useReducedMotionPreference } from '@/utils/motion';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { DriveAvatar } from '../common/DriveAvatar';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const WingMeScreen = ({
@@ -69,17 +70,12 @@ export const WingMeScreen = ({
       <div className="px-4 sm:px-6 space-y-6">
         {/* Identity */}
         <Card className="flex items-center gap-3.5">
-          {currentUser?.photoUrl ? (
-            <img
-              src={currentUser.photoUrl}
-              alt={currentUser.name}
-              className="w-14 h-14 rounded-full object-cover border border-[#E2E8F0] dark:border-white/[0.1] shrink-0"
-            />
-          ) : (
-            <div className="w-14 h-14 rounded-full bg-[#0E7C86] text-white font-medium text-lg flex items-center justify-center shrink-0">
-              {(currentUser?.name || 'O').charAt(0).toUpperCase()}
-            </div>
-          )}
+          <DriveAvatar
+            src={currentUser?.photoUrl || currentUser?.photo}
+            name={currentUser?.name || 'Official'}
+            alt={currentUser?.name}
+            className="w-14 h-14 rounded-full bg-[#0E7C86] text-white font-medium text-lg flex items-center justify-center border border-[#E2E8F0] dark:border-white/[0.1] overflow-hidden shrink-0"
+          />
 
           <div className="min-w-0 space-y-1">
             <h2 className="text-base font-medium text-[#0F2A4A] dark:text-slate-100 truncate">

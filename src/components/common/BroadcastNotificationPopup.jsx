@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { isNotificationForUser } from '../../utils/notifications';
 import { useAuth } from '../../context/AuthContext';
@@ -11,47 +11,39 @@ import {
   Megaphone,
   Calendar,
   ShieldCheck,
-  ChevronRight,
-  ExternalLink,
-  Layers,
-  Trophy,
-  Flame
+  ExternalLink
 } from 'lucide-react';
 
 export const BroadcastNotificationPopup = ({ setActiveTab }) => {
   const { currentUser } = useAuth();
-  const { notifications = [], markNotificationRead, wings = [] } = useApp();
-  const { lang, tr } = useLanguage();
+  const {
+    notifications = [],
+    seenNotificationIds = [],
+    userNotifsLoaded = false,
+    markNotificationsSeen,
+    markNotificationRead,
+    wings = []
+  } = useApp();
+  const { tr } = useLanguage();
 
-  const userKey = useMemo(() => {
-    return currentUser?.id || currentUser?.studentId || currentUser?.username || 'guest';
-  }, [currentUser]);
-
-  const [dismissedIds, setDismissedIds] = useState(() => {
-    try {
-      const key = `musf_dismissed_popups_${currentUser?.id || currentUser?.username || 'guest'}`;
-      return JSON.parse(sessionStorage.getItem(key) || '[]');
-    } catch {
-      return [];
-    }
-  });
-
+  // In-memory queue of popups currently open during this screen mount (ZERO localStorage / sessionStorage)
+  const [queuedPopupIds, setQueuedPopupIds] = useState([]);
   const [forceOpen, setForceOpen] = useState(false);
   const [selectedNotifId, setSelectedNotifId] = useState(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const recordedSeenInMountRef = useRef(new Set());
 
-  // Sync dismissedIds when currentUser changes
-  useEffect(() => {
-    try {
-      const key = `musf_dismissed_popups_${userKey}`;
-      const saved = JSON.parse(sessionStorage.getItem(key) || '[]');
-      setDismissedIds(saved);
-    } catch {
-      setDismissedIds([]);
-    }
-  }, [userKey]);
+  const userIdentityKeys = useMemo(() => {
+    if (!currentUser) return [];
+    return [
+      currentUser.id,
+      currentUser.studentId,
+      currentUser.username,
+      currentUser.cicNo
+    ].filter(Boolean);
+  }, [currentUser]);
 
-  // Listen for custom trigger to open notifications modal anytime
+  // Listen for manual bell / ticker clicks to open notifications anytime
   useEffect(() => {
     const handleOpenModal = (e) => {
       if (e?.detail?.notifId) {
@@ -69,27 +61,65 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
     return notifications.filter(n => isNotificationForUser(n, currentUser));
   }, [notifications, currentUser]);
 
-  // Automatic one-time pop up: unread & not yet dismissed in this session
-  const popupNotifs = useMemo(() => {
-    if (!currentUser) return [];
+  // Reset per-mount tracking when logged-in user switches
+  const currentUserIdentityKey = userIdentityKeys[0] || '';
+  const prevUserKeyRef = useRef(currentUserIdentityKey);
+  useEffect(() => {
+    if (prevUserKeyRef.current !== currentUserIdentityKey) {
+      prevUserKeyRef.current = currentUserIdentityKey;
+      recordedSeenInMountRef.current = new Set();
+      setQueuedPopupIds([]);
+      setForceOpen(false);
+      setCurrentIndex(0);
+    }
+  }, [currentUserIdentityKey]);
+
+  // Genuinely unseen notifications backed strictly by Firestore (/users/{uid}.seenNotificationIds + notif.seenBy/readBy)
+  const unseenPopupNotifs = useMemo(() => {
+    if (!currentUser || !userNotifsLoaded) return [];
     return relevantNotifs.filter(n => {
+      if (!n?.id) return false;
+      if (seenNotificationIds.includes(n.id)) return false;
+      if (recordedSeenInMountRef.current.has(n.id)) return false;
+
       const readBy = Array.isArray(n.readBy) ? n.readBy : [];
-      const hasRead = readBy.includes(currentUser.id) ||
-        readBy.includes(currentUser.studentId) ||
-        readBy.includes(currentUser.username);
+      const seenBy = Array.isArray(n.seenBy) ? n.seenBy : [];
+      const hasInteracted = userIdentityKeys.some(
+        k => readBy.includes(k) || seenBy.includes(k)
+      );
+      if (hasInteracted) return false;
 
-      const isUnread = (!n.userId || n.userId === 'all' || n.userId === 'students' || n.userId === 'leaders' || n.userId === 'judges')
-        ? !hasRead
-        : (!n.read && !hasRead);
+      const isBroadcast =
+        !n.userId ||
+        ['all', 'students', 'leaders', 'judges'].includes(String(n.userId).toLowerCase());
+      if (!isBroadcast && n.read) return false;
 
-      const isNotDismissed = !dismissedIds.includes(n.id);
-      return isUnread && isNotDismissed;
+      return true;
     });
-  }, [relevantNotifs, currentUser, dismissedIds]);
+  }, [relevantNotifs, currentUser, userNotifsLoaded, seenNotificationIds, userIdentityKeys]);
 
-  const activeList = forceOpen ? (relevantNotifs.length > 0 ? relevantNotifs : popupNotifs) : popupNotifs;
+  // As soon as genuinely unseen notifications arrive, queue them to show AND persist as seen in Firestore immediately
+  useEffect(() => {
+    if (!currentUser || !userNotifsLoaded || unseenPopupNotifs.length === 0) return;
+    const newlyShownIds = unseenPopupNotifs
+      .map(n => n.id)
+      .filter(id => !recordedSeenInMountRef.current.has(id));
 
-  // Find index of targeted notification if selected
+    if (newlyShownIds.length === 0) return;
+    newlyShownIds.forEach(id => recordedSeenInMountRef.current.add(id));
+
+    setQueuedPopupIds(prev => Array.from(new Set([...prev, ...newlyShownIds])));
+    markNotificationsSeen?.(newlyShownIds, userIdentityKeys);
+  }, [currentUser, userNotifsLoaded, unseenPopupNotifs, markNotificationsSeen, userIdentityKeys]);
+
+  const queuedNotifs = useMemo(
+    () => relevantNotifs.filter(n => queuedPopupIds.includes(n.id)),
+    [relevantNotifs, queuedPopupIds]
+  );
+
+  const activeList = forceOpen ? relevantNotifs : queuedNotifs;
+
+  // Find index of targeted notification if selected manually
   useEffect(() => {
     if (selectedNotifId && activeList.length > 0) {
       const idx = activeList.findIndex(n => n.id === selectedNotifId);
@@ -104,40 +134,30 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
       setForceOpen(false);
       return;
     }
-    const myId = currentUser?.id || currentUser?.username || 'user';
-    markNotificationRead(notifId, myId);
+    const myId = currentUser?.id || currentUser?.studentId || currentUser?.username || 'user';
+    markNotificationsSeen?.([notifId], userIdentityKeys);
+    markNotificationRead?.(notifId, myId);
 
-    setDismissedIds(prev => {
-      const updated = [...new Set([...prev, notifId])];
-      try {
-        const key = `musf_dismissed_popups_${userKey}`;
-        sessionStorage.setItem(key, JSON.stringify(updated));
-      } catch (_) { }
-      return updated;
-    });
+    setQueuedPopupIds(prev => prev.filter(id => id !== notifId));
 
     if (forceOpen) {
       setForceOpen(false);
-    } else {
-      if (currentIndex >= activeList.length - 1) {
-        setCurrentIndex(0);
-      }
+      setSelectedNotifId(null);
+    } else if (currentIndex >= activeList.length - 1) {
+      setCurrentIndex(0);
     }
   };
 
   const handleDismissAll = () => {
-    const myId = currentUser?.id || currentUser?.username || 'user';
-    activeList.forEach(n => markNotificationRead(n.id, myId));
-    const allIds = activeList.map(n => n.id);
-    setDismissedIds(prev => {
-      const updated = [...new Set([...prev, ...allIds])];
-      try {
-        const key = `musf_dismissed_popups_${userKey}`;
-        sessionStorage.setItem(key, JSON.stringify(updated));
-      } catch (_) { }
-      return updated;
-    });
+    const myId = currentUser?.id || currentUser?.studentId || currentUser?.username || 'user';
+    const allIds = activeList.map(n => n.id).filter(Boolean);
+    if (allIds.length > 0) {
+      markNotificationsSeen?.(allIds, userIdentityKeys);
+      allIds.forEach(id => markNotificationRead?.(id, myId));
+    }
+    setQueuedPopupIds(prev => prev.filter(id => !allIds.includes(id)));
     setForceOpen(false);
+    setSelectedNotifId(null);
     setCurrentIndex(0);
   };
 

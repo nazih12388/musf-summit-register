@@ -1,5 +1,75 @@
-import { printHtmlDocument } from './printHelper';
-import { getEffectiveProgramTime, getEffectiveProgramLocation } from './summitSchedule';
+import { jsPDF } from 'jspdf';
+import html2canvas from 'html2canvas';
+import { printHtmlDocument } from './printHelper.js';
+import { getEffectiveProgramTime, getEffectiveProgramLocation } from './summitSchedule.js';
+
+export function isMobileOrPwaPrintEnvironment() {
+  if (typeof window === 'undefined') return false;
+  const isStandalone = Boolean(
+    window.matchMedia?.('(display-mode: standalone)')?.matches ||
+    window.navigator?.standalone === true
+  );
+  const isSmallViewport = window.innerWidth < 900;
+  const isTouchPhone = Boolean((window.navigator?.maxTouchPoints || 0) > 0 && window.innerWidth < 1024);
+  return isStandalone || isSmallViewport || isTouchPhone;
+}
+
+export async function generateProgramListPdfBlob({
+  contentHtml = '',
+  styles = '',
+  fileName = 'MUSF_Program_List.pdf'
+}) {
+  if (typeof document === 'undefined' || !contentHtml) return null;
+  const host = document.createElement('div');
+  host.style.cssText =
+    'position:fixed;left:-12000px;top:0;width:210mm;background:#ffffff;z-index:-1;pointer-events:none;';
+  host.innerHTML = `<style>${styles}</style>${contentHtml}`;
+  document.body.appendChild(host);
+
+  try {
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+    const sheets = Array.from(host.querySelectorAll('.pl-sheet'));
+    const targets = sheets.length > 0 ? sheets : [host];
+    const pdf = new jsPDF({
+      orientation: 'portrait',
+      unit: 'mm',
+      format: 'a4',
+      compress: true
+    });
+
+    for (let i = 0; i < targets.length; i++) {
+      const canvas = await html2canvas(targets[i], {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: '#ffffff',
+        logging: false
+      });
+      const imgData = canvas.toDataURL('image/png');
+      if (i > 0) pdf.addPage('a4', 'portrait');
+      pdf.addImage(imgData, 'PNG', 0, 0, 210, 297, undefined, 'FAST');
+    }
+
+    const blob = pdf.output('blob');
+    const safeName = String(fileName || 'MUSF_Program_List.pdf')
+      .replace(/[^\w.\- ]+/g, '_')
+      .trim() || 'MUSF_Program_List.pdf';
+    const finalName = safeName.toLowerCase().endsWith('.pdf') ? safeName : `${safeName}.pdf`;
+    const file = new File([blob], finalName, { type: 'application/pdf' });
+    return { pdf, blob, file, fileName: finalName };
+  } finally {
+    host.remove();
+  }
+}
+
+export function resolveCleanSectionLabel(sectionId) {
+  const s = String(sectionId || '').trim().toLowerCase();
+  if (!s || s === 'all' || s === 'both') return 'Thamheediyya & Aliya';
+  if (s.includes('aliya')) return 'Aliya';
+  if (s.includes('thamheed')) return 'Thamheediyya';
+  return 'Thamheediyya & Aliya';
+}
 
 function esc(val) {
   return String(val ?? '')
@@ -189,7 +259,7 @@ export const PROGRAM_LIST_PRINT_STYLES = `
     margin: 0;
   }
   .pl-doc {
-    font-family: Helvetica, Arial, -apple-system, BlinkMacSystemFont, sans-serif !important;
+    font-family: 'Noto Sans Malayalam', 'Kartika', 'Nirmala UI', 'Manjari', 'Meera', Helvetica, Arial, -apple-system, BlinkMacSystemFont, sans-serif !important;
     color: #1B2733 !important;
     background: #ffffff !important;
     -webkit-print-color-adjust: exact !important;
@@ -211,10 +281,10 @@ export const PROGRAM_LIST_PRINT_STYLES = `
   }
   .pl-header-p1 {
     width: 100%;
-    min-height: 32mm;
+    min-height: 25mm;
     background: #0F2A4A !important;
     border-bottom: 1.5mm solid #C9A227 !important;
-    padding: 5.5mm 14mm 5mm 14mm;
+    padding: 4mm 14mm 3.5mm 14mm;
     display: flex;
     justify-content: space-between;
     align-items: flex-end;
@@ -222,108 +292,126 @@ export const PROGRAM_LIST_PRINT_STYLES = `
     box-sizing: border-box;
   }
   .pl-header-eyebrow {
-    font-size: 9pt;
+    font-size: 8pt;
     font-weight: 700;
     color: #FFFFFF !important;
     letter-spacing: 0.08em;
     text-transform: uppercase;
-    margin: 0 0 3px 0;
+    margin: 0 0 2px 0;
     line-height: 1.2;
   }
   .pl-header-title {
-    font-size: 22pt;
+    font-size: 18pt;
     font-weight: 800;
     color: #FFFFFF !important;
     margin: 0;
     line-height: 1.1;
   }
   .pl-header-subtitle {
-    font-size: 9.5pt;
+    font-size: 8.5pt;
     color: #C9D6E8 !important;
-    margin: 4px 0 0 0;
+    margin: 2px 0 0 0;
     font-weight: 400;
-    line-height: 1.25;
+    line-height: 1.2;
   }
   .pl-header-right {
     text-align: right;
     flex-shrink: 0;
   }
   .pl-header-date {
-    font-size: 10.5pt;
+    font-size: 9.5pt;
     font-weight: 800;
     color: #C9A227 !important;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    line-height: 1.25;
+    line-height: 1.2;
   }
   .pl-header-submeta {
-    font-size: 8.5pt;
+    font-size: 8pt;
     color: #C9D6E8 !important;
-    margin-top: 3px;
-    line-height: 1.35;
+    margin-top: 2px;
+    line-height: 1.25;
   }
   .pl-header-slim {
     width: 100%;
     background: #0F2A4A !important;
     border-bottom: 1.5px solid #C9A227 !important;
-    padding: 3.5mm 14mm;
+    padding: 3mm 14mm;
     display: flex;
     justify-content: space-between;
     align-items: center;
     box-sizing: border-box;
   }
   .pl-header-slim-left {
-    font-size: 9pt;
+    font-size: 8.5pt;
     font-weight: 700;
     color: #FFFFFF !important;
     letter-spacing: 0.02em;
   }
   .pl-header-slim-right {
-    font-size: 8.5pt;
+    font-size: 8pt;
     font-weight: 700;
     color: #C9A227 !important;
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
   .pl-body {
-    padding: 4.5mm 14mm 0 14mm;
+    padding: 3.5mm 14mm 0 14mm;
     width: 100%;
     box-sizing: border-box;
   }
-  .pl-field-box {
+  .pl-toc-box {
     width: 100%;
-    border: 1.2px solid #C9A227 !important;
+    border: 1px solid #C9A227 !important;
     background: #FFFBEF !important;
-    padding: 9px 11px;
-    margin-bottom: 6px;
+    padding: 5px 8px;
+    margin-bottom: 5px;
     box-sizing: border-box;
   }
-  .pl-field-kicker {
-    display: block;
+  .pl-toc-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 3px;
     font-size: 7pt;
-    font-weight: 700;
-    color: #C9A227 !important;
-    text-transform: uppercase;
-    letter-spacing: 0.09em;
-    line-height: 1.1;
-    margin-bottom: 2px;
-  }
-  .pl-field-name {
-    font-size: 17pt;
     font-weight: 800;
     color: #0F2A4A !important;
     text-transform: uppercase;
-    line-height: 1.1;
-    margin: 0;
+    letter-spacing: 0.07em;
+  }
+  .pl-toc-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 2px 10px;
+  }
+  .pl-toc-item {
+    font-size: 7.4pt;
+    color: #1B2733 !important;
+    display: flex;
+    justify-content: space-between;
+    gap: 6px;
+    border-bottom: 0.4px dashed #E2D5A5 !important;
+    padding: 1.5px 0;
+  }
+  .pl-toc-item-name {
+    font-weight: 700;
+    color: #0F2A4A !important;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .pl-toc-item-meta {
+    color: #5B6B7C !important;
+    flex-shrink: 0;
   }
   .pl-team-legend {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
-    font-size: 8.3pt;
+    gap: 10px;
+    font-size: 7.8pt;
     color: #1B2733 !important;
-    margin: 5px 0 8px 0;
+    margin: 3px 0 5px 0;
     padding: 0;
   }
   .pl-team-legend-label {
@@ -344,13 +432,13 @@ export const PROGRAM_LIST_PRINT_STYLES = `
     flex-shrink: 0;
   }
   .pl-venue-group {
-    margin-bottom: 8px;
+    margin-bottom: 5px;
   }
   .pl-venue-bar {
     width: 100%;
     background: #0F2A4A !important;
     border-bottom: 1.5px solid #C9A227 !important;
-    padding: 6px 9px;
+    padding: 4px 8px;
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -362,35 +450,35 @@ export const PROGRAM_LIST_PRINT_STYLES = `
   .pl-venue-left {
     display: flex;
     align-items: baseline;
-    gap: 7px;
+    gap: 6px;
   }
   .pl-venue-num {
     color: #C9A227 !important;
     font-weight: 800;
-    font-size: 9.5pt;
+    font-size: 8.6pt;
   }
   .pl-venue-title {
     color: #FFFFFF !important;
     font-weight: 800;
-    font-size: 9.5pt;
+    font-size: 8.6pt;
     letter-spacing: 0.02em;
   }
   .pl-venue-right {
     display: flex;
     align-items: baseline;
-    gap: 5px;
+    gap: 4px;
     flex-shrink: 0;
   }
   .pl-time-kicker {
     color: #C9D6E8 !important;
-    font-size: 7.3pt;
+    font-size: 6.8pt;
     font-weight: 600;
     text-transform: uppercase;
     letter-spacing: 0.05em;
   }
   .pl-time-val {
     color: #FFFFFF !important;
-    font-size: 8.8pt;
+    font-size: 8pt;
     font-weight: 800;
   }
   .pl-table {
@@ -406,24 +494,21 @@ export const PROGRAM_LIST_PRINT_STYLES = `
   .pl-table thead th {
     background: #E6ECF5 !important;
     color: #0F2A4A !important;
-    font-size: 7.3pt;
+    font-size: 7pt;
     font-weight: 800;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 5px 6px;
+    padding: 3.5px 5px;
     text-align: left;
     border: none !important;
     border-bottom: 1.2px solid #C9A227 !important;
-  }
-  .pl-table thead th.col-no {
-    text-align: center;
   }
   .pl-table tbody tr {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
   .pl-table tbody td {
-    padding: 5px 6px;
+    padding: 3.2px 5px;
     vertical-align: middle !important;
     border: none !important;
     border-bottom: 0.4px solid #D5DDE8 !important;
@@ -433,25 +518,24 @@ export const PROGRAM_LIST_PRINT_STYLES = `
   .pl-table tbody tr:nth-child(even) td {
     background: #F4F7FB !important;
   }
-  .pl-cell-no {
-    color: #8A97A6 !important;
-    font-weight: 700;
-    font-size: 8.8pt;
-    text-align: center;
-  }
   .pl-cell-program {
     color: #0F2A4A !important;
     font-weight: 700;
-    font-size: 9.5pt;
-    line-height: 1.25;
+    font-size: 8.3pt;
+    line-height: 1.22;
+  }
+  .pl-prog-num {
+    color: #8A97A6 !important;
+    font-weight: 700;
+    margin-right: 3px;
   }
   .pl-cell-participant {
-    font-size: 8.8pt;
-    line-height: 1.3;
+    font-size: 8pt;
+    line-height: 1.24;
   }
   .pl-part-line {
     font-weight: 700;
-    margin-bottom: 1.5px;
+    margin-bottom: 1px;
   }
   .pl-part-line:last-child {
     margin-bottom: 0;
@@ -463,8 +547,8 @@ export const PROGRAM_LIST_PRINT_STYLES = `
   .pl-cell-topic {
     color: #1B2733 !important;
     font-weight: 400;
-    font-size: 8.8pt;
-    line-height: 1.25;
+    font-size: 7.9pt;
+    line-height: 1.22;
   }
   .pl-footer {
     position: absolute;
@@ -502,14 +586,12 @@ const LEGACY_CREDENTIAL_STYLES = `
 function renderTableColGroupAndHead() {
   return `
     <colgroup>
-      <col style="width:12mm;" />
-      <col style="width:50mm;" />
-      <col style="width:62mm;" />
       <col style="width:58mm;" />
+      <col style="width:70mm;" />
+      <col style="width:54mm;" />
     </colgroup>
     <thead>
       <tr>
-        <th class="col-no">NO.</th>
         <th>PROGRAM</th>
         <th>PARTICIPANT</th>
         <th>TOPIC</th>
@@ -528,6 +610,7 @@ function buildVenueGroups({
   targetTeamId = null,
   summit = null
 }) {
+  const fieldsMap = Object.fromEntries((fields || []).map((f) => [f.id, f]));
   const masterNumMap = new Map();
   (masterPrograms && masterPrograms.length > 0 ? masterPrograms : scopedPrograms).forEach((p, idx) => {
     const explicit = cleanValue(p?.programNo ?? p?.slNo ?? p?.number);
@@ -536,14 +619,17 @@ function buildVenueGroups({
 
   const venueMap = new Map();
   scopedPrograms.forEach((prog) => {
+    const rawField = cleanValue(getProgramSkillLabel(prog, fieldsMap)) || 'General';
+    const fieldTitle = rawField.toUpperCase();
     const rawVenue =
       cleanValue(getEffectiveProgramLocation(prog, summit, fields)) ||
       'Main Venue';
     const venueTitle = toProperTitleCase(rawVenue) || 'Main Venue';
     const timeLabel = formatTimeLabel(getEffectiveProgramTime(prog, summit));
-    const groupKey = `${venueTitle.toLowerCase()}__${timeLabel.toLowerCase()}`;
+    const groupKey = `${fieldTitle.toLowerCase()}__${venueTitle.toLowerCase()}__${timeLabel.toLowerCase()}`;
     if (!venueMap.has(groupKey)) {
       venueMap.set(groupKey, {
+        fieldTitle,
         venueTitle,
         timeLabel,
         rows: []
@@ -583,8 +669,7 @@ function buildVenueGroups({
     const topicText = collectedTopics.join(' / ');
     const rowHtml = `
       <tr class="pl-row" data-no="${esc(masterNo)}">
-        <td class="pl-cell-no">${esc(masterNo)}</td>
-        <td class="pl-cell-program">${esc(progName)}</td>
+        <td class="pl-cell-program"><span class="pl-prog-num">${esc(masterNo)}.</span>${esc(progName)}</td>
         <td class="pl-cell-participant">${participantHtml}</td>
         <td class="pl-cell-topic">${topicText ? esc(topicText) : ''}</td>
       </tr>
@@ -600,6 +685,7 @@ function buildVenueGroups({
     vg.rows.sort((a, b) => a.masterNumSort - b.masterNumSort);
     return {
       venueNo: String(vIdx + 1).padStart(2, '0'),
+      fieldTitle: vg.fieldTitle,
       venueTitle: vg.venueTitle,
       timeLabel: vg.timeLabel,
       rows: vg.rows.map((r) => r.rowHtml)
@@ -608,11 +694,14 @@ function buildVenueGroups({
 }
 
 function renderVenueBarHtml(vg) {
+  const headingText = vg.fieldTitle
+    ? `${vg.fieldTitle} • ${vg.venueTitle}`
+    : vg.venueTitle;
   return `
     <div class="pl-venue-bar">
       <div class="pl-venue-left">
         <span class="pl-venue-num">${esc(vg.venueNo)}</span>
-        <span class="pl-venue-title">${esc(vg.venueTitle)}</span>
+        <span class="pl-venue-title">${esc(headingText)}</span>
       </div>
       ${
         vg.timeLabel
@@ -760,6 +849,7 @@ function paginateVenueGroupsDom(venueGroups, topBlockHtmlP1, slimHeaderHtml, pri
         }
         curPageSections.push({
           venueNo: vg.venueNo,
+          fieldTitle: vg.fieldTitle,
           venueTitle: vg.venueTitle,
           timeLabel: vg.timeLabel,
           rows: chunkRows
@@ -792,6 +882,7 @@ export function buildProgramListPrintHtml({
   teams = [],
   fields = [],
   skillFilter = 'all',
+  sectionFilter = 'all',
   targetTeamId = null,
   leaderName = ''
 }) {
@@ -800,7 +891,26 @@ export function buildProgramListPrintHtml({
     skillFilter && skillFilter !== 'all'
       ? fieldsMap?.[skillFilter]?.name || skillFilter
       : '';
-  const activeFieldLabel = (cleanValue(activeFieldRaw) || 'ALL FIELDS').toUpperCase();
+  const activeFieldLabel = cleanValue(activeFieldRaw).toUpperCase();
+
+  // Resolve clean section label ("Thamheediyya" or "Aliya")
+  let resolvedSectionLabel = '';
+  if (sectionFilter && sectionFilter !== 'all') {
+    resolvedSectionLabel = resolveCleanSectionLabel(sectionFilter);
+  } else if (scopedPrograms && scopedPrograms.length > 0) {
+    const distinctSecs = Array.from(
+      new Set(
+        scopedPrograms
+          .map((p) => String(p.sectionId || '').toLowerCase())
+          .filter((s) => s && s !== 'both')
+      )
+    );
+    if (distinctSecs.length === 1) {
+      resolvedSectionLabel = resolveCleanSectionLabel(distinctSecs[0]);
+    } else if (distinctSecs.length > 1) {
+      resolvedSectionLabel = 'Thamheediyya & Aliya';
+    }
+  }
 
   const printedDate = formatPrintedDate(new Date());
   const headerDateCaps = formatDateGoldCaps(summit?.date || summit?.startDate, new Date());
@@ -818,6 +928,7 @@ export function buildProgramListPrintHtml({
   const legendTeams = targetTeamObj ? [targetTeamObj] : teams || [];
 
   const rightSubMetaLines = [
+    resolvedSectionLabel ? esc(resolvedSectionLabel) : null,
     targetTeamObj ? esc(targetTeamObj.name) : null,
     cleanLeaderMeta ? `Leader: ${esc(cleanLeaderMeta)}` : null,
     cleanVenueMeta ? esc(toProperTitleCase(cleanVenueMeta)) : null
@@ -828,7 +939,7 @@ export function buildProgramListPrintHtml({
       <div>
         <div class="pl-header-eyebrow">MUSF UNION | FINE ARTS</div>
         <h1 class="pl-header-title">${esc(bigTitleText)}</h1>
-        <p class="pl-header-subtitle">Programme schedule with team nominations</p>
+        <p class="pl-header-subtitle">Programme schedule${resolvedSectionLabel ? ` &bull; ${esc(resolvedSectionLabel)}` : ''}${activeFieldLabel ? ` &bull; ${esc(activeFieldLabel)}` : ''}</p>
       </div>
       <div class="pl-header-right">
         <div class="pl-header-date">${esc(headerDateCaps)}</div>
@@ -843,10 +954,44 @@ export function buildProgramListPrintHtml({
 
   const slimHeaderHtml = `
     <div class="pl-header-slim">
-      <div class="pl-header-slim-left">${esc(slimTitleText)}</div>
+      <div class="pl-header-slim-left">${esc(slimTitleText)}${resolvedSectionLabel ? ` &bull; ${esc(resolvedSectionLabel)}` : ''}</div>
       <div class="pl-header-slim-right">${esc(headerDateCaps)}</div>
     </div>
   `;
+
+  const venueGroups = buildVenueGroups({
+    scopedPrograms,
+    masterPrograms,
+    entries,
+    students,
+    teams,
+    fields,
+    targetTeamId,
+    summit
+  });
+
+  const tocHtml = venueGroups.length > 0
+    ? `
+      <div class="pl-toc-box">
+        <div class="pl-toc-head">
+          <span>Table of Contents</span>
+          <span>${esc(resolvedSectionLabel || 'All Sections')}${activeFieldLabel ? ` &bull; ${esc(activeFieldLabel)}` : ''}</span>
+        </div>
+        <div class="pl-toc-grid">
+          ${venueGroups
+            .map(
+              (vg) => `
+              <div class="pl-toc-item">
+                <span class="pl-toc-item-name">${esc(vg.venueNo)}. ${esc(vg.fieldTitle || 'GENERAL')} (${esc(vg.venueTitle)})</span>
+                <span class="pl-toc-item-meta">${esc(vg.timeLabel || '')}${vg.timeLabel ? ' &bull; ' : ''}${vg.rows.length} items</span>
+              </div>
+            `
+            )
+            .join('')}
+        </div>
+      </div>
+    `
+    : '';
 
   const legendItemsHtml = legendTeams
     .map((t) => {
@@ -862,27 +1007,13 @@ export function buildProgramListPrintHtml({
 
   const p1FieldAndLegendHtml = `
     <div class="pl-body" style="padding-bottom:0;">
-      <div class="pl-field-box">
-        <span class="pl-field-kicker">FIELD</span>
-        <div class="pl-field-name">${esc(activeFieldLabel)}</div>
-      </div>
+      ${tocHtml}
       <div class="pl-team-legend">
         <span class="pl-team-legend-label">Team colour:</span>
         ${legendItemsHtml}
       </div>
     </div>
   `;
-
-  const venueGroups = buildVenueGroups({
-    scopedPrograms,
-    masterPrograms,
-    entries,
-    students,
-    teams,
-    fields,
-    targetTeamId,
-    summit
-  });
 
   if (venueGroups.length === 0) {
     return `
@@ -895,7 +1026,7 @@ export function buildProgramListPrintHtml({
               ${renderTableColGroupAndHead()}
               <tbody>
                 <tr>
-                  <td colspan="4" style="text-align:center;color:#8A97A6;padding:18px;font-style:italic;">
+                  <td colspan="3" style="text-align:center;color:#8A97A6;padding:18px;font-style:italic;">
                     No programs found for this selection.
                   </td>
                 </tr>
@@ -967,7 +1098,8 @@ export function printTeamLeaderProgramList({
   students = [],
   summits = [],
   fields = [],
-  skillFilter = 'all'
+  skillFilter = 'all',
+  previewOnly = false
 }) {
   const teamId = team?.id;
   const defaultSummitId = summits?.[0]?.id || summit?.id || 'summit1';
@@ -992,8 +1124,23 @@ export function printTeamLeaderProgramList({
     leaderName
   });
 
+  const docTitle = `${summit?.name ? `${summit.name} - ` : ''}${team?.name || 'Team'} - Program List`;
+  if ((previewOnly || isMobileOrPwaPrintEnvironment()) && typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('musf:open-program-list-pdf', {
+        detail: {
+          title: docTitle,
+          contentHtml,
+          styles: PROGRAM_LIST_PRINT_STYLES,
+          fileName: `${docTitle}.pdf`
+        }
+      })
+    );
+    return true;
+  }
+
   return printHtmlDocument({
-    title: `${summit?.name ? `${summit.name} - ` : ''}${team?.name || 'Team'} - Program List`,
+    title: docTitle,
     contentHtml,
     styles: PROGRAM_LIST_PRINT_STYLES,
     orientation: 'portrait'
@@ -1014,7 +1161,8 @@ export function printFineArtsProgramList({
   fields = [],
   filterMode = 'all',
   filterValue = 'all',
-  skillFilter = 'all'
+  skillFilter = 'all',
+  previewOnly = false
 }) {
   const defaultSummitId = summits?.[0]?.id || summit?.id || 'summit1';
   const fieldsMap = Object.fromEntries((fields || []).map((f) => [f.id, f]));
@@ -1053,6 +1201,7 @@ export function printFineArtsProgramList({
     teams,
     fields,
     skillFilter,
+    sectionFilter: filterMode === 'section' ? filterValue : 'all',
     targetTeamId,
     leaderName
   });
@@ -1063,6 +1212,20 @@ export function printFineArtsProgramList({
       ? `${summit.name} - ${targetTeamObj.name} - Program List`
       : `${summit.name} - Program List`
     : 'MUSF Fine Arts Program List';
+
+  if ((previewOnly || isMobileOrPwaPrintEnvironment()) && typeof window !== 'undefined') {
+    window.dispatchEvent(
+      new CustomEvent('musf:open-program-list-pdf', {
+        detail: {
+          title: docTitle,
+          contentHtml,
+          styles: PROGRAM_LIST_PRINT_STYLES,
+          fileName: `${docTitle}.pdf`
+        }
+      })
+    );
+    return true;
+  }
 
   return printHtmlDocument({
     title: docTitle,

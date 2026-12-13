@@ -15,6 +15,7 @@ import { SplashScreen } from './components/common/SplashScreen';
 import { QuotaBanner } from './components/common/QuotaBanner';
 import { WriteErrorToast } from './components/common/WriteErrorToast';
 import { UpdatePrompt } from './components/common/UpdatePrompt';
+import { ProgramListPdfPreviewModal } from './components/common/ProgramListPdfPreviewModal';
 import { BroadcastNotificationPopup } from './components/common/BroadcastNotificationPopup';
 import { FloatingNotificationTicker } from './components/common/FloatingNotificationTicker';
 import { DesignSystemPage } from '@/components/dev/DesignSystemPage';
@@ -289,6 +290,9 @@ export function AppContent() {
 
           {/* Service Worker Update Prompt */}
           <UpdatePrompt />
+
+          {/* Mobile/PWA & In-App Program List PDF Preview Modal */}
+          <ProgramListPdfPreviewModal />
         </div>
       )}
     </>

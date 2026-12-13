@@ -317,3 +317,79 @@ export function getSummitLockState(summit, program = null) {
         : 'Open'
   };
 }
+
+export function isLibraryProgramInSummit(libProg, existingSummitProgs = []) {
+  if (!libProg) return true;
+  const lpName = String(libProg.name || '').trim().toLowerCase();
+  const lpSec = String(libProg.sectionId || 'thamheediyya').trim().toLowerCase();
+  return (existingSummitProgs || []).some((p) => {
+    if (p.libraryProgramId && p.libraryProgramId === libProg.id) return true;
+    const pName = String(p.name || '').trim().toLowerCase();
+    const pSec = String(p.sectionId || 'thamheediyya').trim().toLowerCase();
+    return pName === lpName && (pSec === lpSec || pSec === 'both' || lpSec === 'both');
+  });
+}
+
+export function buildMissingSummitProgramsFromLibrary({
+  summit,
+  programLibrary = [],
+  existingSummitProgs = [],
+  teams = [],
+  fields = []
+}) {
+  if (!summit?.id) return [];
+  const summitTime = getSummitEventTime(summit);
+  const summitDate = cleanTimeString(summit.date || summit.startDate);
+  const summitVenue = cleanTimeString(summit.venue);
+  const nowTs = Date.now();
+
+  return (programLibrary || [])
+    .filter((lp) => lp && lp.name && !isLibraryProgramInSummit(lp, existingSummitProgs))
+    .map((lp, idx) => {
+      const sectionId = lp.sectionId || 'thamheediyya';
+      const defaultAllowed = Number(lp.defaultAllowedPerTeam) || 1;
+      const defaultAssigned = false;
+      const teamAllocations = {};
+      (teams || []).forEach((t) => {
+        teamAllocations[t.id] = {
+          assigned: defaultAssigned,
+          allowedCount: defaultAllowed
+        };
+      });
+
+      const fieldLoc = resolveFieldLocationFromSummit(lp, summit, fields);
+      const resolvedVenue =
+        fieldLoc || summitVenue || cleanTimeString(lp.location || lp.stage || lp.venue) || 'Auditorium';
+
+      return {
+        id: `p_${nowTs}_${idx}_${Math.random().toString(36).substring(2, 6)}`,
+        summitId: summit.id,
+        libraryProgramId: lp.id,
+        name: lp.name,
+        fieldId: lp.fieldId || fields?.[0]?.id || 'f_general',
+        sectionId,
+        type: lp.type || 'individual',
+        stage: resolvedVenue,
+        location: resolvedVenue,
+        venue: resolvedVenue,
+        hasCustomLocation: false,
+        topic: cleanTimeString(lp.topic),
+        date: summitDate,
+        hasCustomDate: false,
+        time: summitTime,
+        hasCustomTime: false,
+        maxMarks: Number(lp.maxMarks) || 10,
+        defaultAllowedPerTeam: defaultAllowed,
+        teamAllocations,
+        assignedJudges: [],
+        assignedJudgeIds: [],
+        allowLeaderMarkEntry: false,
+        enableDriveUpload: Boolean(lp.enableDriveUpload || lp.allowDriveUpload || lp.requiresDriveUpload),
+        allowDriveUpload: Boolean(lp.enableDriveUpload || lp.allowDriveUpload || lp.requiresDriveUpload),
+        requiresDriveUpload: Boolean(lp.enableDriveUpload || lp.allowDriveUpload || lp.requiresDriveUpload),
+        registrationLocked: Boolean(summit.registrationLocked),
+        status: 'open'
+      };
+    });
+}
+

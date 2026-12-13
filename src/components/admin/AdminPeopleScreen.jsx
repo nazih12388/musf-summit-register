@@ -23,6 +23,8 @@ import {
   getSectionDisplayName,
   getEffectiveStudentSectionId
 } from '../../utils/classSection';
+import { DrivePhotoField } from '../common/DrivePhotoField';
+import { resolveDriveImageUrl, getDriveImageFallbackUrl } from '../../services/driveUploadService';
 
 export const AdminPeopleScreen = ({
   initialSegment = 'students',
@@ -159,7 +161,8 @@ export const AdminPeopleScreen = ({
     assignedWingId: 'all',
     assignedWingIds: [],
     password: '',
-    phone: ''
+    phone: '',
+    photoUrl: ''
   });
 
   const openNewStudent = () => {
@@ -175,7 +178,8 @@ export const AdminPeopleScreen = ({
       fieldId: defaultField?.id || '',
       field: defaultField?.name || '',
       phone: '',
-      rollNo: ''
+      rollNo: '',
+      photoUrl: ''
     });
     setStudentSheetOpen(true);
   };
@@ -193,7 +197,8 @@ export const AdminPeopleScreen = ({
       fieldId: st.fieldId || '',
       field: resolvedFieldName,
       phone: st.phone || '',
-      rollNo: st.rollNo || ''
+      rollNo: st.rollNo || '',
+      photoUrl: st.photoUrl || st.photo || ''
     });
     setStudentSheetOpen(true);
   };
@@ -292,7 +297,8 @@ export const AdminPeopleScreen = ({
       assignedWingId: 'all',
       assignedWingIds: [],
       password: '',
-      phone: ''
+      phone: '',
+      photoUrl: ''
     });
     setAppointOpen(true);
   };
@@ -317,7 +323,8 @@ export const AdminPeopleScreen = ({
       assignedWingId: official.assignedWingId || wingList[0] || 'all',
       assignedWingIds: wingList,
       password: '',
-      phone: official.phone || ''
+      phone: official.phone || '',
+      photoUrl: official.photoUrl || official.photo || ''
     });
     setAppointOpen(true);
   };
@@ -330,10 +337,16 @@ export const AdminPeopleScreen = ({
           : o.assignedWingId && o.assignedWingId !== 'all'
           ? (wings.find((w) => w.id === o.assignedWingId)?.shortName || o.assignedWingId)
           : 'Union Executive';
+        const rawPhoto = o.photoUrl || o.photo || '';
+        const primaryPhoto = resolveDriveImageUrl(rawPhoto);
+        const fallbackPhoto = getDriveImageFallbackUrl(rawPhoto);
+        const avatarCell = primaryPhoto
+          ? `<img src="${primaryPhoto}" referrerpolicy="no-referrer" onerror="if(this.src!=='${fallbackPhoto}'){this.src='${fallbackPhoto}';}else{this.style.display='none';}" style="width:24px;height:24px;border-radius:9999px;object-fit:cover;vertical-align:middle;margin-right:6px;" />`
+          : '';
         return `
           <tr>
             <td style="padding:8px;border:1px solid #cbd5e1;text-align:center;">${i + 1}</td>
-            <td style="padding:8px;border:1px solid #cbd5e1;font-weight:600;">${toTitleCase(o.name || '')}</td>
+            <td style="padding:8px;border:1px solid #cbd5e1;font-weight:600;">${avatarCell}${toTitleCase(o.name || '')}</td>
             <td style="padding:8px;border:1px solid #cbd5e1;">${o.designation || 'Official'}</td>
             <td style="padding:8px;border:1px solid #cbd5e1;">${wingNames}</td>
             <td style="padding:8px;border:1px solid #cbd5e1;font-family:monospace;">${o.username || '—'}</td>
@@ -393,7 +406,8 @@ export const AdminPeopleScreen = ({
       role: isExec ? 'executive' : 'convener',
       assignedWingId: isExec ? 'all' : wingIds[0] || '',
       assignedWingIds: wingIds,
-      phone: st?.phone || appointForm.phone.trim()
+      phone: st?.phone || appointForm.phone.trim(),
+      photoUrl: (appointForm.photoUrl || '').trim() || st?.photoUrl || ''
     };
     if (appointForm.username && appointForm.username.trim()) {
       payload.username = appointForm.username.trim();
@@ -1021,6 +1035,12 @@ export const AdminPeopleScreen = ({
               ))}
             </select>
           </div>
+          <DrivePhotoField
+            value={studentForm.photoUrl || ''}
+            onChange={(url) => setStudentForm({ ...studentForm, photoUrl: url })}
+            name={studentForm.name || 'Student'}
+            label="Student Photo (Google Drive Link)"
+          />
           <button
             type="submit"
             className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
@@ -1183,6 +1203,13 @@ export const AdminPeopleScreen = ({
                 : 'Portal password (default union123)'
             }
             className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+          />
+
+          <DrivePhotoField
+            value={appointForm.photoUrl || ''}
+            onChange={(nextUrl) => setAppointForm({ ...appointForm, photoUrl: nextUrl })}
+            name={appointForm.name || students.find((s) => s.id === appointForm.studentId)?.name || 'Official'}
+            label="Official Photo (Google Drive)"
           />
 
           <button

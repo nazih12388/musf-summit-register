@@ -16,6 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { printFineArtsProgramList } from '../../utils/programListPrint';
 import { findCrossWingDateClashes, formatDateClashMessage } from '../../utils/dateClash';
+import { WingDocumentsSection } from './WingDocumentsSection';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -42,7 +43,7 @@ export const WingProgramsScreen = ({
   onAddProgram
 }) => {
   const { tr } = useLanguage();
-  const { sendNotification, students = [], teams = [], classesMap = {}, fields = [], entries = [], summits = [], wingPrograms: allWingPrograms = [], wings: allWings = [] } = useApp();
+  const { sendNotification, updateWing, students = [], teams = [], classesMap = {}, fields = [], entries = [], summits = [], wingPrograms: allWingPrograms = [], wings: allWings = [] } = useApp();
   const [pendingNotifyProgram, setPendingNotifyProgram] = useState(null);
   const [clashConfirmOpen, setClashConfirmOpen] = useState(false);
   const dateInputRef = useRef(null);
@@ -321,6 +322,15 @@ export const WingProgramsScreen = ({
             })}
           </Card>
         )}
+          <div className="pt-2">
+            <WingDocumentsSection
+              wings={wings}
+              selectedWingId={selectedWingId}
+              canManage={Boolean(canManagePrograms)}
+              actorName={actorName}
+              onUpdateWing={updateWing}
+            />
+          </div>
           </>
         )}
       </div>

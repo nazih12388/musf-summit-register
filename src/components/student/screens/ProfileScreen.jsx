@@ -27,6 +27,7 @@ import { toTitleCase } from '@/utils/format';
 import { useReducedMotionPreference } from '@/utils/motion';
 import { computeStudentAchievements } from '../achievementsConfig';
 import { ConfirmDialog } from '../../common/ConfirmDialog';
+import { DriveAvatar } from '../../common/DriveAvatar';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAuth } from '../../../context/AuthContext';
 
@@ -99,17 +100,12 @@ export const ProfileScreen = ({
         {/* 1. Academic Identity */}
         <Card className="space-y-4">
           <div className="flex items-center gap-3.5">
-            {student?.photoUrl ? (
-              <img
-                src={student.photoUrl}
-                alt={student.name}
-                className="w-14 h-14 rounded-full object-cover border border-[#E2E8F0] dark:border-white/[0.1] shrink-0"
-              />
-            ) : (
-              <div className="w-14 h-14 rounded-full bg-[#0E7C86] text-white font-medium text-lg flex items-center justify-center shrink-0">
-                {(student?.name || 'S').charAt(0).toUpperCase()}
-              </div>
-            )}
+            <DriveAvatar
+              src={student?.photoUrl || student?.photo}
+              name={student?.name || 'Student'}
+              alt={student?.name}
+              className="w-14 h-14 rounded-full bg-[#0E7C86] text-white font-medium text-lg flex items-center justify-center border border-[#E2E8F0] dark:border-white/[0.1] overflow-hidden shrink-0"
+            />
 
             <div className="min-w-0 space-y-1">
               <h2 className="text-base font-medium text-[#0F2A4A] dark:text-slate-100 truncate">

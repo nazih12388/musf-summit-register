@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
 import { toTitleCase } from '@/utils/format';
 import { slideInRightVariants, useReducedMotionPreference } from '@/utils/motion';
+import { resolveDriveImageUrl, getDriveImageFallbackUrl } from '@/services/driveUploadService';
 
 /**
  * AvatarRing
@@ -48,6 +49,15 @@ export const AvatarRing = ({
 
   const shouldRotate = Boolean(hasRecentPost && !reduceMotion && isVisible && isTabActive);
   const displayName = toTitleCase(name);
+  const resolvedSrc = resolveDriveImageUrl(photoUrl);
+  const fallbackSrc = getDriveImageFallbackUrl(photoUrl);
+  const [imgSrc, setImgSrc] = useState(resolvedSrc);
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgSrc(resolvedSrc);
+    setImgFailed(false);
+  }, [resolvedSrc]);
 
   return (
     <motion.button
@@ -87,8 +97,20 @@ export const AvatarRing = ({
 
         <div className="relative z-10 w-full h-full rounded-full bg-white dark:bg-[#111B2B] p-0.5">
           <div className="w-full h-full rounded-full bg-[#0F2A4A] text-white flex items-center justify-center text-sm font-medium overflow-hidden">
-            {photoUrl ? (
-              <img src={photoUrl} alt={displayName} className="w-full h-full object-cover" />
+            {imgSrc && !imgFailed ? (
+              <img
+                src={imgSrc}
+                alt={displayName}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+                onError={() => {
+                  if (fallbackSrc && imgSrc !== fallbackSrc) {
+                    setImgSrc(fallbackSrc);
+                  } else {
+                    setImgFailed(true);
+                  }
+                }}
+              />
             ) : (
               <span>{displayName.charAt(0) || 'L'}</span>
             )}

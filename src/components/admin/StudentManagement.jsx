@@ -6,6 +6,7 @@ import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { ClassWiseActivityReportModal } from '../reports/ClassWiseActivityReportModal';
 import { BulkClassChangeModal } from './BulkClassChangeModal';
+import { DrivePhotoField } from '../common/DrivePhotoField';
 import {
   downloadStudentTemplate,
   parseStudentExcel,
@@ -1132,14 +1133,12 @@ export const StudentManagement = () => {
               />
             </div>
 
-            <div>
-              <label className="block font-semibold mb-1">{tr('Photo URL (Optional)', 'ചിത്രം (ഓപ്ഷണൽ)')}</label>
-              <input
-                type="url"
+            <div className="md:col-span-2">
+              <DrivePhotoField
                 value={newStudent.photoUrl || ''}
-                onChange={(e) => setNewStudent(prev => ({ ...prev, photoUrl: e.target.value }))}
-                placeholder="https://..."
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                onChange={(url) => setNewStudent(prev => ({ ...prev, photoUrl: url }))}
+                name={newStudent.name || 'Student'}
+                label={tr('Student Photo (Google Drive Link)', 'വിദ്യാർത്ഥിയുടെ ഫോട്ടോ (ഡ്രൈവ് ലിങ്ക്)')}
               />
             </div>
           </div>
@@ -1300,14 +1299,12 @@ export const StudentManagement = () => {
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold mb-1">{tr('Photo URL (Optional)', 'ചിത്രം (ഓപ്ഷണൽ)')}</label>
-                <input
-                  type="url"
+              <div className="md:col-span-2">
+                <DrivePhotoField
                   value={editingStudent.photoUrl || ''}
-                  onChange={(e) => setEditingStudent(prev => ({ ...prev, photoUrl: e.target.value }))}
-                  placeholder="https://..."
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                  onChange={(url) => setEditingStudent(prev => ({ ...prev, photoUrl: url }))}
+                  name={editingStudent.name || 'Student'}
+                  label={tr('Student Photo (Google Drive Link)', 'വിദ്യാർത്ഥിയുടെ ഫോട്ടോ (ഡ്രൈവ് ലിങ്ക്)')}
                 />
               </div>
             </div>

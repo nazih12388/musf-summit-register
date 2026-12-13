@@ -18,6 +18,41 @@ export const MONTH_NAMES = {
   '09': 'September', '10': 'October', '11': 'November', '12': 'December'
 };
 
+export function extractMonthKey(value) {
+  if (!value) return '';
+  const raw = String(value).trim();
+  const ym = raw.match(/^(\d{4})-(\d{1,2})/);
+  if (ym) return `${ym[1]}-${ym[2].padStart(2, '0')}`;
+  const dmy = raw.match(/^\d{1,2}[/-](\d{1,2})[/-](\d{4})$/);
+  if (dmy) return `${dmy[2]}-${dmy[1].padStart(2, '0')}`;
+  const parsed = new Date(raw);
+  if (!Number.isNaN(parsed.getTime())) {
+    return `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}`;
+  }
+  return '';
+}
+
+export function normalizeMarkValue(record) {
+  if (!record || typeof record !== 'object') return null;
+  const raw = record.marks ?? record.score ?? record.finalMark ?? record.mark;
+  if (raw != null && raw !== '' && !Number.isNaN(Number(raw))) {
+    return Number(raw);
+  }
+  if (record.rawMark100 != null && record.rawMark100 !== '' && !Number.isNaN(Number(record.rawMark100))) {
+    return Number((Number(record.rawMark100) / 10).toFixed(2));
+  }
+  return null;
+}
+
+export function normalizeAttendanceSession(sessionVal) {
+  const s = String(sessionVal || '').trim().toUpperCase();
+  if (!s) return '';
+  if (s === 'START' || s === '1ST' || s === 'SESSION_1' || s === 'TIER_1') return 'START';
+  if (s === 'MID' || s === '2ND' || s === 'SESSION_2' || s === 'TIER_2') return 'MID';
+  if (s === 'END' || s === '3RD' || s === 'SESSION_3' || s === 'TIER_3') return 'END';
+  return s;
+}
+
 export function formatMonthLabel(monthKey) {
   if (!monthKey) return '';
   const [year, month] = monthKey.split('-');
@@ -86,8 +121,8 @@ export function computeComprehensiveReport({
   // 1. Filter Summits in Selected Period
   const activePeriodSummits = summits
     .filter(s => {
-      const m = s.month || (s.date ? s.date.slice(0, 7) : '');
-      return periodMonths.length === 0 || periodMonths.includes(m);
+      const m = extractMonthKey(s.month) || extractMonthKey(s.date) || extractMonthKey(s.startDate);
+      return periodMonths.length === 0 || (m && periodMonths.includes(m));
     })
     .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
 
@@ -143,32 +178,94 @@ export function computeComprehensiveReport({
     const summitPerformances = activePeriodSummits.map(sm => {
       const runInfo = summitRunningMap[sm.id];
 
+      // Match student against entry (handles studentId, cicNo/cic, memberIds, members/participants arrays)
+      const stCic = st.cicNo ? String(st.cicNo).trim() : '';
+      const matchesStudentRef = (ref) => {
+        if (!ref) return false;
+        if (typeof ref === 'string') return ref === st.id || (stCic && ref.trim() === stCic);
+        return Boolean(
+          (st.id && (ref.id === st.id || ref.studentId === st.id)) ||
+          (stCic && String(ref.cicNo || ref.cic || '').trim() === stCic)
+        );
+      };
+
       // Find entries where this student participated
       const studentEntries = entries.filter(e => {
         if (!e.programId) return false;
-        const prog = programMap[e.programId];
-        if (prog?.summitId !== sm.id) return false;
+        const prog =
+          programMap[e.programId] ||
+          programs.find(
+            (p) =>
+              p.summitId === sm.id &&
+              (p.id === e.programId || (e.libraryProgramId && p.libraryProgramId === e.libraryProgramId))
+          );
+        if (prog?.summitId !== sm.id && e.summitId !== sm.id) return false;
         if (e.studentId === st.id) return true;
+        if (stCic && String(e.cicNo || e.cic || '').trim() === stCic) return true;
         if (e.memberIds && Array.isArray(e.memberIds) && e.memberIds.includes(st.id)) return true;
+        if (Array.isArray(e.members) && e.members.some(matchesStudentRef)) return true;
+        if (Array.isArray(e.participants) && e.participants.some(matchesStudentRef)) return true;
         return false;
       });
 
       // Programs performed in this summit
       const programDetails = studentEntries.map(entry => {
-        const prog = programMap[entry.programId];
+        const prog =
+          programMap[entry.programId] ||
+          programs.find(
+            (p) =>
+              p.summitId === sm.id &&
+              (p.id === entry.programId || (entry.libraryProgramId && p.libraryProgramId === entry.libraryProgramId))
+          );
         const fld = prog ? fieldMap[prog.fieldId] : null;
+        const isGroupProg = prog?.type === 'group' || prog?.isGroup;
 
-        // Marks for this entry
-        const entryMarks = marks.filter(m => m.entryId === entry.id || (m.programId === prog?.id && m.studentId === st.id));
+        // Marks for this entry (non-draft, non-rejected)
+        const entryMarks = marks.filter(m => {
+          if (m.status === 'rejected' || m.status === 'draft') return false;
+          if (m.entryId && entry.id && m.entryId === entry.id) return true;
+          if (prog?.id && m.programId === prog.id) {
+            if (m.studentId && m.studentId === st.id) return true;
+            if (stCic && m.cicNo && String(m.cicNo).trim() === stCic) return true;
+            if (isGroupProg && entry.teamId && m.teamId === entry.teamId) return true;
+          }
+          return false;
+        });
+
+        const isEntryAbsent = Boolean(
+          entry.isAbsent ||
+          String(entry.status || '').toUpperCase() === 'ABSENT' ||
+          entryMarks.some(m => m.isAbsent || String(m.status || '').toUpperCase() === 'ABSENT')
+        );
+
         let finalMark = null;
-        let isAbsent = false;
+        let isAbsent = isEntryAbsent;
 
-        if (entryMarks.length > 0) {
-          const approved = entryMarks.filter(m => m.status === 'approved');
+        if (isEntryAbsent) {
+          finalMark = 0;
+        } else if (entryMarks.length > 0) {
+          const approved = entryMarks.filter(m => m.status === 'approved' || m.status === 'edited_by_admin');
           const pool = approved.length > 0 ? approved : entryMarks;
-          const sum = pool.reduce((acc, m) => acc + Number(m.marks || 0), 0);
-          finalMark = sum / pool.length;
+          const numericVals = pool.map(normalizeMarkValue).filter((v) => v != null);
+          if (numericVals.length > 0) {
+            const sum = numericVals.reduce((acc, v) => acc + v, 0);
+            finalMark = sum / numericVals.length;
+          }
+        } else {
+          const fallbackEntryVal = normalizeMarkValue(entry);
+          if (fallbackEntryVal != null) {
+            finalMark = fallbackEntryVal;
+          }
         }
+
+        const isPublished = Boolean(
+          prog?.status === 'published' ||
+          prog?.isPublished === true ||
+          prog?.resultsPublished === true ||
+          sm.status === 'published' ||
+          sm.isPublished === true ||
+          sm.resultsPublished === true
+        );
 
         // Check if explicitly marked absent or not performed
         if (finalMark === null && sm.status === 'completed') {
@@ -177,23 +274,26 @@ export function computeComprehensiveReport({
         }
 
         const maxM = prog?.maxMarks || 10;
+        const hasScoredMark = finalMark !== null;
         const score = finalMark !== null ? finalMark : 0;
-        const grade = getGradeFromScore(score, maxM, settings.gradeRanges);
+        const grade = isAbsent ? 'Absent' : getGradeFromScore(score, maxM, settings.gradeRanges);
 
         return {
           entryId: entry.id,
-          programId: prog?.id,
+          programId: prog?.id || entry.programId,
           programName: prog?.name || 'Program',
           fieldId: prog?.fieldId,
           fieldName: fld?.name || 'General',
           type: prog?.type || 'individual',
-          isGroup: prog?.type === 'group',
+          isGroup: Boolean(isGroupProg),
           groupName: entry.groupName || null,
           maxMarks: maxM,
           marksObtained: score,
+          hasScoredMark,
+          isPublished,
           grade,
           isAbsent,
-          statusText: isAbsent ? 'Absent / Not Performed' : `${score.toFixed(1)} / ${maxM}`
+          statusText: isAbsent ? 'Absent / Not Performed' : (hasScoredMark ? `${score.toFixed(1)} / ${maxM}` : 'Pending')
         };
       });
 
@@ -203,9 +303,11 @@ export function computeComprehensiveReport({
       const smMarksPercentage = smMaxMarks > 0 ? (smObtainedMarks / smMaxMarks) * 100 : 0;
 
       // Summit attendance (Start, Mid, End)
-      const smAttRecords = attendance.filter(a => a.summitId === sm.id && a.studentId === st.id);
+      const smAttRecords = attendance.filter(
+        a => a.summitId === sm.id && (a.studentId === st.id || (stCic && a.cicNo && String(a.cicNo).trim() === stCic))
+      );
       const getSessionStatus = (sess) => {
-        const rec = smAttRecords.find(r => String(r.session || '').toUpperCase() === sess);
+        const rec = smAttRecords.find(r => normalizeAttendanceSession(r.session) === sess);
         return rec ? rec.status : 'Not Marked';
       };
 
@@ -217,7 +319,7 @@ export function computeComprehensiveReport({
         if (!status) return false;
         const s = String(status).toLowerCase();
         if (s === 'not marked') return false;
-        if (s === 'present') return true;
+        if (s === 'present' || s === 'attended') return true;
         if (s === 'late' && settings.lateCountsAsPresent !== false) return true;
         if (s === 'excused' && settings.excusedCountsAsPresent !== false) return true;
         return false;
@@ -228,14 +330,15 @@ export function computeComprehensiveReport({
       );
       const smSessionsPresent = markedSessions.filter(isSessPresent).length;
       const smHasMarkedAttendance = markedSessions.length > 0;
-      const smAttendancePercentage = smHasMarkedAttendance ? (smSessionsPresent / markedSessions.length) * 100 : 0;
+      const smExpectedSessions = smHasMarkedAttendance ? Math.max(3, markedSessions.length) : 0;
+      const smAttendancePercentage = smHasMarkedAttendance ? (smSessionsPresent / smExpectedSessions) * 100 : 0;
 
       // Accumulate totals
       totalMarksObtained += smObtainedMarks;
       totalMaxMarks += smMaxMarks;
       totalProgramsPerformed += programDetails.length;
       totalSessionsPresent += smSessionsPresent;
-      totalMarkedSessions += markedSessions.length;
+      totalMarkedSessions += smExpectedSessions;
 
       return {
         summitId: sm.id,
@@ -269,7 +372,9 @@ export function computeComprehensiveReport({
     // Month-by-month breakdown for selected months report
     const monthWiseMarks = {};
     periodMonths.forEach(mKey => {
-      const mSummits = activePeriodSummits.filter(s => (s.month || s.date?.slice(0, 7)) === mKey);
+      const mSummits = activePeriodSummits.filter(
+        s => (extractMonthKey(s.month) || extractMonthKey(s.date) || extractMonthKey(s.startDate)) === mKey
+      );
       let mScore = 0;
       mSummits.forEach(sm => {
         const perf = summitPerformances.find(sp => sp.summitId === sm.id);
@@ -517,6 +622,18 @@ export function computeComprehensiveReport({
   const collegeAvgAttendancePct = markedAttStudents.length > 0
     ? markedAttStudents.reduce((acc, s) => acc + s.overallAttendancePercentage, 0) / markedAttStudents.length
     : 0;
+  let unpublishedMarksCount = 0;
+  let publishedMarksCount = 0;
+  studentReports.forEach((st) => {
+    st.summitPerformances.forEach((sp) => {
+      sp.programs.forEach((p) => {
+        if (p.hasScoredMark) {
+          if (p.isPublished) publishedMarksCount++;
+          else unpublishedMarksCount++;
+        }
+      });
+    });
+  });
 
   // 9. Summit-Wise Breakdown (Summit 1 to 5 with team totals)
   const summitBreakdown = activePeriodSummits.map(sm => {
@@ -569,7 +686,9 @@ export function computeComprehensiveReport({
       totalParticipants: uniqueParticipantsCount,
       totalMarks: collegeTotalMarks,
       averageMarksPercentage: collegeAvgMarksPct,
-      averageAttendancePercentage: collegeAvgAttendancePct
+      averageAttendancePercentage: collegeAvgAttendancePct,
+      publishedMarksCount,
+      unpublishedMarksCount
     },
     summitBreakdown
   };

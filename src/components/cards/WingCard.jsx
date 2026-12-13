@@ -1,6 +1,7 @@
 import React from 'react';
 import { CardSkeleton } from './CardSkeleton';
 import { Users, Calendar, ArrowRight } from 'lucide-react';
+import { DriveAvatar } from '../common/DriveAvatar';
 
 export const WingCard = ({
   name = 'Wing Name',
@@ -77,16 +78,13 @@ export const WingCard = ({
           {conveners.length > 0 && (
             <div className="flex -space-x-1.5 overflow-hidden">
               {conveners.slice(0, 3).map((conv, idx) => (
-                <div
-                  key={idx}
-                  title={conv.name || `Convener ${idx + 1}`}
-                  className="w-6 h-6 rounded-full ring-2 ring-white dark:ring-[#111B2B] bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0 flex items-center justify-center text-[9px] font-bold text-slate-700 dark:text-slate-200"
-                >
-                  {conv.avatar ? (
-                    <img src={conv.avatar} alt={conv.name} className="w-full h-full object-cover" />
-                  ) : (
-                    conv.name ? conv.name.slice(0, 1).toUpperCase() : 'C'
-                  )}
+                <div key={idx} title={conv.name || `Convener ${idx + 1}`}>
+                  <DriveAvatar
+                    src={conv.avatar || conv.photoUrl || conv.photo}
+                    name={conv.name || 'C'}
+                    alt={conv.name}
+                    className="w-6 h-6 rounded-full ring-2 ring-white dark:ring-[#111B2B] bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0 flex items-center justify-center text-[9px] font-bold text-slate-700 dark:text-slate-200"
+                  />
                 </div>
               ))}
             </div>

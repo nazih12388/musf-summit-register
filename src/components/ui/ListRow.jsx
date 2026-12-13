@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { ChevronRight } from 'lucide-react';
 import { IconTile } from '@/components/ui/IconTile';
@@ -8,6 +8,7 @@ import {
   pressCard,
   useReducedMotionPreference
 } from '@/utils/motion';
+import { resolveDriveImageUrl, getDriveImageFallbackUrl } from '@/services/driveUploadService';
 
 /**
  * ListRow
@@ -39,6 +40,15 @@ export const ListRow = ({
 }) => {
   const { reduceMotion } = useReducedMotionPreference();
   const isClickable = typeof onClick === 'function';
+  const resolvedAvatarSrc = resolveDriveImageUrl(avatarPhoto);
+  const fallbackAvatarSrc = getDriveImageFallbackUrl(avatarPhoto);
+  const [avatarSrc, setAvatarSrc] = useState(resolvedAvatarSrc);
+  const [avatarFailed, setAvatarFailed] = useState(false);
+
+  useEffect(() => {
+    setAvatarSrc(resolvedAvatarSrc);
+    setAvatarFailed(false);
+  }, [resolvedAvatarSrc]);
 
   const renderLeading = () => {
     if (leading) return leading;
@@ -64,8 +74,20 @@ export const ListRow = ({
     if (avatarPhoto || avatarName) {
       return (
         <div className="w-10 h-10 rounded-full bg-slate-100 dark:bg-white/[0.06] border border-[#E2E8F0] dark:border-white/[0.08] text-[#0F2A4A] dark:text-slate-100 flex items-center justify-center text-sm font-medium overflow-hidden shrink-0">
-          {avatarPhoto ? (
-            <img src={avatarPhoto} alt={avatarName || title || 'Avatar'} className="w-full h-full object-cover" />
+          {avatarSrc && !avatarFailed ? (
+            <img
+              src={avatarSrc}
+              alt={avatarName || title || 'Avatar'}
+              referrerPolicy="no-referrer"
+              className="w-full h-full object-cover"
+              onError={() => {
+                if (fallbackAvatarSrc && avatarSrc !== fallbackAvatarSrc) {
+                  setAvatarSrc(fallbackAvatarSrc);
+                } else {
+                  setAvatarFailed(true);
+                }
+              }}
+            />
           ) : (
             <span>{(avatarName || title || '?').charAt(0).toUpperCase()}</span>
           )}

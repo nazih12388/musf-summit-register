@@ -272,8 +272,8 @@ export const LeaderManagement = () => {
                 className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold mb-3"
               >
                 <option value="all">All Sections (Thamheediyya &amp; Aliya)</option>
-                <option value="thamheediyya">Thamheediyya (Class 1 &amp; 2)</option>
-                <option value="aliya">Aliya (Class 3, 4 &amp; 5)</option>
+                <option value="thamheediyya">Thamheediyya</option>
+                <option value="aliya">Aliya</option>
               </select>
 
               <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
@@ -315,8 +315,8 @@ export const LeaderManagement = () => {
                 className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
               >
                 <option value="all">Full Team (Both Thamheediyya & Aliya) - Recommended</option>
-                <option value="thamheediyya">Thamheediyya Only (Class 1 & 2)</option>
-                <option value="aliya">Aliya Only (Class 3, 4 & 5)</option>
+                <option value="thamheediyya">Thamheediyya Only</option>
+                <option value="aliya">Aliya Only</option>
               </select>
               <p className="text-[10px] text-slate-400 mt-1">
                 Restricting a leader ensures they only nominate students belonging to that division.

@@ -2,6 +2,7 @@ import React from 'react';
 import { StatusBadge, CategoryTag } from '../common/Badge';
 import { CardSkeleton } from './CardSkeleton';
 import { MapPin, Clock, ArrowRight } from 'lucide-react';
+import { DriveAvatar } from '../common/DriveAvatar';
 
 export const ProgramCard = ({
   title = 'Program Title',
@@ -91,18 +92,14 @@ export const ProgramCard = ({
           {/* Avatar stack (max 3) */}
           <div className="flex -space-x-1.5 overflow-hidden">
             {(participantAvatars.slice(0, 3)).map((av, idx) => (
-              <div
+              <DriveAvatar
                 key={idx}
-                className="inline-block w-6 h-6 rounded-full ring-2 ring-white dark:ring-[#111B2B] bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0"
-              >
-                {av ? (
-                  <img src={av} alt="Participant" className="w-full h-full object-cover" />
-                ) : (
-                  <div className="w-full h-full flex items-center justify-center text-[9px] font-bold text-slate-600">
-                    {idx + 1}
-                  </div>
-                )}
-              </div>
+                src={av}
+                name={String(idx + 1)}
+                alt="Participant"
+                className="inline-flex items-center justify-center w-6 h-6 rounded-full ring-2 ring-white dark:ring-[#111B2B] bg-slate-200 dark:bg-slate-700 overflow-hidden shrink-0 text-[9px] font-bold text-slate-600"
+                fallbackNode={<span>{idx + 1}</span>}
+              />
             ))}
           </div>
 

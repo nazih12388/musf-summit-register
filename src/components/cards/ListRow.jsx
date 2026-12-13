@@ -1,6 +1,7 @@
 import React from 'react';
 import { StatusBadge } from '../common/Badge';
 import { ChevronRight, User } from 'lucide-react';
+import { DriveAvatar } from '../common/DriveAvatar';
 
 export const ListRow = ({
   avatarUrl,
@@ -26,15 +27,19 @@ export const ListRow = ({
     >
       <div className="flex items-center gap-3.5 min-w-0">
         {/* Avatar / Leading Visual */}
-        <div className="w-10 h-10 rounded-full bg-gradient-to-br from-teal-50 to-indigo-50 dark:from-teal-950/60 dark:to-indigo-950/60 text-[#0E7C86] dark:text-teal-300 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden ring-1 ring-teal-500/30 dark:ring-teal-400/30 shadow-2xs">
-          {avatarUrl ? (
-            <img src={avatarUrl} alt={primaryText} className="w-full h-full object-cover" />
-          ) : avatarText ? (
-            <span>{avatarText.slice(0, 2).toUpperCase()}</span>
-          ) : (
-            <User className="w-4.5 h-4.5 text-teal-600 dark:text-teal-400" />
-          )}
-        </div>
+        <DriveAvatar
+          src={avatarUrl}
+          name={avatarText || primaryText}
+          alt={primaryText}
+          className="w-10 h-10 rounded-full bg-gradient-to-br from-teal-50 to-indigo-50 dark:from-teal-950/60 dark:to-indigo-950/60 text-[#0E7C86] dark:text-teal-300 flex items-center justify-center font-bold text-xs shrink-0 overflow-hidden ring-1 ring-teal-500/30 dark:ring-teal-400/30 shadow-2xs"
+          fallbackNode={
+            avatarText ? (
+              <span>{avatarText.slice(0, 2).toUpperCase()}</span>
+            ) : (
+              <User className="w-4.5 h-4.5 text-teal-600 dark:text-teal-400" />
+            )
+          }
+        />
 
         {/* Text Content */}
         <div className="min-w-0">

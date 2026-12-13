@@ -1,5 +1,6 @@
 import React from 'react';
 import { Crown, PenTool, Star, Shield, Flag, User } from 'lucide-react';
+import { DriveAvatar } from '../common/DriveAvatar';
 
 export const LeaderCard = ({
   name = 'Leader Name',
@@ -44,13 +45,13 @@ export const LeaderCard = ({
     >
       {/* Radiant Gradient Ring Avatar */}
       <div className={`relative w-15 h-15 rounded-full p-0.5 bg-gradient-to-tr ${ringGradient} shadow-md group-hover:scale-105 transition-transform duration-200 shrink-0`}>
-        <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center">
-          {avatarUrl ? (
-            <img src={avatarUrl} alt={name} className="w-full h-full object-cover" />
-          ) : (
-            <User className="w-7 h-7 text-slate-400" />
-          )}
-        </div>
+        <DriveAvatar
+          src={avatarUrl}
+          name={name}
+          alt={name}
+          className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center"
+          fallbackNode={<User className="w-7 h-7 text-slate-400" />}
+        />
 
         {/* Small role icon badge at bottom-right */}
         <div className={`absolute bottom-0 right-0 w-4.5 h-4.5 rounded-full ${badgeBg} flex items-center justify-center shadow-xs ring-1 ring-white dark:ring-slate-800`}>

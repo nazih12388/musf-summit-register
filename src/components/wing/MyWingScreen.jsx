@@ -19,6 +19,8 @@ import { toTitleCase } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { DrivePhotoField } from '../common/DrivePhotoField';
+import { WingDocumentsSection } from './WingDocumentsSection';
 
 export const MyWingScreen = ({
   currentUser = null,
@@ -125,6 +127,7 @@ export const MyWingScreen = ({
     className: '',
     teamId: '',
     phone: '',
+    photoUrl: '',
     username: '',
     password: ''
   });
@@ -177,6 +180,7 @@ export const MyWingScreen = ({
       className: '',
       teamId: '',
       phone: '',
+      photoUrl: '',
       username: '',
       password: ''
     });
@@ -196,6 +200,7 @@ export const MyWingScreen = ({
       className: official.className || '',
       teamId: official.teamId || '',
       phone: official.phone || '',
+      photoUrl: official.photoUrl || official.photo || '',
       username: official.username || '',
       password: ''
     });
@@ -214,6 +219,7 @@ export const MyWingScreen = ({
       className: leaderForm.className || '',
       teamId: leaderForm.teamId || '',
       phone: leaderForm.phone || '',
+      photoUrl: (leaderForm.photoUrl || '').trim(),
       designation: leaderForm.designation,
       positionId: isAsst ? 'assistant_convenor' : 'wing_convenor',
       wingSlot: isAsst ? 2 : 1,
@@ -343,6 +349,11 @@ export const MyWingScreen = ({
     return ids.size;
   }, [wingPrograms, executiveMinutes, selectedWingId, wingsMap]);
 
+  const wingDocsCount = useMemo(
+    () => (visibleWings || []).reduce((sum, w) => sum + (Array.isArray(w.documents) ? w.documents.length : 0), 0),
+    [visibleWings]
+  );
+
   const wingBanners = useMemo(() => {
     return (banners || []).filter(
       (b) => selectedWingId === 'all' || !b.wingId || b.wingId === 'all' || b.wingId === selectedWingId
@@ -436,6 +447,7 @@ export const MyWingScreen = ({
             ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
             ...(canShowMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount }] : []),
             { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), count: wingBanners.length },
+            { id: 'files', label: tr('Docs & Files', 'രേഖകൾ'), count: wingDocsCount },
             { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
             { id: 'info', label: tr('Wing info', 'വിവരം') }
           ]}
@@ -660,6 +672,17 @@ export const MyWingScreen = ({
             onAddProgram={onAddProgram}
             onUpdateProgram={onUpdateProgram}
             onDeleteProgram={onDeleteProgram}
+          />
+        )}
+
+        {/* Segment: Program Documentation & Wing Files */}
+        {activeSegment === 'files' && (
+          <WingDocumentsSection
+            wings={visibleWings}
+            selectedWingId={selectedWingId}
+            canManage={Boolean(canEditMembers || canPostNotice || canManageMinutes || canManageWings)}
+            actorName={actorName}
+            onUpdateWing={onUpdateWing}
           />
         )}
 
@@ -1090,6 +1113,7 @@ export const MyWingScreen = ({
                           className: clName,
                           teamId: st.teamId || '',
                           phone: st.phone || prev.phone || '',
+                          photoUrl: st.photoUrl || st.photo || prev.photoUrl || '',
                           username: prev.username || baseUser
                         }));
                         setLeaderStudentSearch('');
@@ -1132,6 +1156,13 @@ export const MyWingScreen = ({
               className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
             />
           </div>
+
+          <DrivePhotoField
+            value={leaderForm.photoUrl || ''}
+            onChange={(nextUrl) => setLeaderForm({ ...leaderForm, photoUrl: nextUrl })}
+            name={leaderForm.name || 'Wing Leader'}
+            label="Leader Photo (Google Drive)"
+          />
 
           <button
             type="submit"

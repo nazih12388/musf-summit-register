@@ -12,6 +12,7 @@ import {
 } from '@/components/ui';
 import { useLanguage } from '../../../context/LanguageContext';
 import { UnionLeadersScreen } from './UnionLeadersScreen';
+import { WingDocumentsSection } from '../../wing/WingDocumentsSection';
 
 export const WingsListScreen = ({
   wings = [],
@@ -165,6 +166,12 @@ export const WingsListScreen = ({
               </Card>
             )}
           </div>
+
+          <WingDocumentsSection
+            wings={[selectedWing]}
+            selectedWingId={selectedWing.id}
+            canManage={false}
+          />
         </div>
       </div>
     );
@@ -213,6 +220,7 @@ export const WingsListScreen = ({
               const convCount = (unionOfficials || []).filter(
                 (o) => o.assignedWingId === w.id
               ).length;
+              const docsCount = Array.isArray(w.documents) ? w.documents.length : 0;
 
               return (
                 <ListRow
@@ -229,6 +237,11 @@ export const WingsListScreen = ({
                     <Tag key="p" variant="grey">
                       {progCount} {tr('events', 'ഇവന്റ്സ്')}
                     </Tag>,
+                    docsCount > 0 ? (
+                      <Tag key="d" variant="teal">
+                        {docsCount} {tr('files', 'രേഖകൾ')}
+                      </Tag>
+                    ) : null,
                     convCount > 0 ? (
                       <Tag key="c" variant="teal">
                         {convCount} {tr('leaders', 'നേതാക്കൾ')}

@@ -2,6 +2,7 @@ import React from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Bell, ArrowLeft, Wallet } from 'lucide-react';
 import { getTimeGreeting, toTitleCase } from '@/utils/format';
+import { DriveAvatar } from '../common/DriveAvatar';
 import {
   EASING,
   SPRING_POP,
@@ -202,13 +203,13 @@ export const Hero = ({
           transition={{ ...SPRING_POP, delay: 0.14 }}
           className="w-14 h-14 rounded-full bg-white/20 p-0.5 shrink-0"
         >
-          <div className="w-full h-full rounded-full bg-[#0F2A4A] text-white flex items-center justify-center text-lg font-medium overflow-hidden">
-            {photoUrl ? (
-              <img src={photoUrl} alt={displayName} className="w-full h-full object-cover" />
-            ) : (
-              <span>{displayName.charAt(0) || 'M'}</span>
-            )}
-          </div>
+          <DriveAvatar
+            src={photoUrl}
+            name={displayName}
+            alt={displayName}
+            className="w-full h-full rounded-full bg-[#0F2A4A] text-white flex items-center justify-center text-lg font-medium overflow-hidden"
+            fallbackNode={<span>{displayName.charAt(0) || 'M'}</span>}
+          />
         </motion.div>
       </div>
     </motion.header>

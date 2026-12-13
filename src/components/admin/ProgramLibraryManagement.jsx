@@ -626,8 +626,8 @@ export const ProgramLibraryManagement = () => {
                   onChange={(e) => setProgramForm(prev => ({ ...prev, sectionId: e.target.value }))}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
                 >
-                  <option value="thamheediyya">Thamheediyya (Class 1 &amp; 2)</option>
-                  <option value="aliya">Aliya (Class 3, 4 &amp; 5)</option>
+                  <option value="thamheediyya">Thamheediyya</option>
+                  <option value="aliya">Aliya</option>
                   <option value="both">Both Sections (Open)</option>
                 </select>
               </div>
@@ -774,8 +774,8 @@ export const ProgramLibraryManagement = () => {
                 onChange={(e) => setFieldForm(prev => ({ ...prev, sectionId: e.target.value }))}
                 className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
               >
-                <option value="thamheediyya">Thamheediyya (Class 1 &amp; 2)</option>
-                <option value="aliya">Aliya (Class 3, 4 &amp; 5)</option>
+                <option value="thamheediyya">Thamheediyya</option>
+                <option value="aliya">Aliya</option>
                 <option value="both">Both Sections</option>
               </select>
             </div>

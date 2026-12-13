@@ -14,6 +14,7 @@ import { triggerPrizeConfetti } from '@/utils/motion';
 import { useLanguage } from '../../../context/LanguageContext';
 import { FineArtsSummitScreen } from './FineArtsSummitScreen';
 import { StudentDriveUploadCard } from '../StudentDriveUploadCard';
+import { WingDocumentsSection } from '../../wing/WingDocumentsSection';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -290,6 +291,16 @@ export const ProgramsScreen = ({
                   );
                 })}
               </Card>
+            )}
+            {(wings || []).some((w) => Array.isArray(w.documents) && w.documents.length > 0) && (
+              <div className="pt-2">
+                <WingDocumentsSection
+                  wings={wings}
+                  selectedWingId={selectedWingFilter}
+                  canManage={false}
+                  compactHeader
+                />
+              </div>
             )}
           </div>
         )}

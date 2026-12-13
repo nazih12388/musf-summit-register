@@ -2,6 +2,7 @@ import React from 'react';
 import { RoleBadge } from '../common/Badge';
 import { CardSkeleton } from './CardSkeleton';
 import { User, ChevronRight } from 'lucide-react';
+import { DriveAvatar } from '../common/DriveAvatar';
 
 export const ProfileCard = ({
   name = 'Student Name',
@@ -65,13 +66,13 @@ export const ProfileCard = ({
       <div className="flex items-start justify-between gap-3 pt-0.5">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="relative w-13 h-13 rounded-full p-0.5 bg-gradient-to-tr from-[#0E7C86] via-[#6366F1] to-[#F59E0B] shadow-md shrink-0">
-            <div className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt={name} className="w-full h-full object-cover" />
-              ) : (
-                <User className="w-6 h-6 text-slate-400" />
-              )}
-            </div>
+            <DriveAvatar
+              src={avatarUrl}
+              name={name}
+              alt={name}
+              className="w-full h-full rounded-full overflow-hidden bg-white dark:bg-slate-900 flex items-center justify-center"
+              fallbackNode={<User className="w-6 h-6 text-slate-400" />}
+            />
           </div>
           <div className="min-w-0">
             <h3 className="text-[16px] font-bold text-slate-900 dark:text-white truncate">

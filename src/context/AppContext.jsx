@@ -12,7 +12,8 @@ import {
   getSummitLockState,
   normalizeFieldLocationsMap,
   resolveFieldLocationFromSummit,
-  isGenericDefaultVenue
+  isGenericDefaultVenue,
+  buildMissingSummitProgramsFromLibrary
 } from '../utils/summitSchedule';
 import {
   INITIAL_SECTIONS,
@@ -50,6 +51,7 @@ import {
   getDoc,
   getDocs,
   deleteDoc,
+  arrayUnion,
   query,
   where,
   orderBy,
@@ -163,6 +165,9 @@ export const AppProvider = ({ children }) => {
   const [attendance, setAttendance] = useState([]);
   const [notices, setNotices] = useState([]);
   const [notifications, setNotifications] = useState([]);
+  const [seenNotificationIds, setSeenNotificationIds] = useState([]);
+  const [lastSeenNotificationAt, setLastSeenNotificationAt] = useState(null);
+  const [userNotifsLoaded, setUserNotifsLoaded] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
   const [reportHistory, setReportHistory] = useState([]);
   const [certificates, setCertificates] = useState([]);
@@ -514,6 +519,45 @@ export const AppProvider = ({ children }) => {
       });
     };
   }, [authUid, authReady]);
+
+  // Subscribe to signed-in user's /users/{uid} seen notifications state in Firestore
+  useEffect(() => {
+    if (!db || isEmulatorMode) {
+      setUserNotifsLoaded(true);
+      return undefined;
+    }
+    if (!authReady || !authUid) {
+      setSeenNotificationIds([]);
+      setLastSeenNotificationAt(null);
+      setUserNotifsLoaded(false);
+      return undefined;
+    }
+    const userDocRef = doc(db, COLLECTIONS.USERS, authUid);
+    const unsub = onSnapshot(
+      userDocRef,
+      (snap) => {
+        if (snap.exists()) {
+          const data = snap.data() || {};
+          setSeenNotificationIds(
+            Array.isArray(data.seenNotificationIds) ? data.seenNotificationIds : []
+          );
+          setLastSeenNotificationAt(data.lastSeenNotificationAt || null);
+        } else {
+          setSeenNotificationIds([]);
+          setLastSeenNotificationAt(null);
+        }
+        setUserNotifsLoaded(true);
+      },
+      () => {
+        setUserNotifsLoaded(true);
+      }
+    );
+    return () => {
+      try {
+        unsub();
+      } catch (_) {}
+    };
+  }, [authReady, authUid]);
 
   // Private Executive Meeting Minutes listener (active ONLY for Union Executives & Fine Arts Officials / Admin)
   useEffect(() => {
@@ -902,7 +946,62 @@ export const AppProvider = ({ children }) => {
     return newNotif;
   };
 
+  const markNotificationsSeen = useCallback((notifIds = [], identityKeys = []) => {
+    const cleanIds = Array.from(new Set((Array.isArray(notifIds) ? notifIds : [notifIds]).filter(Boolean)));
+    if (cleanIds.length === 0) return;
+    const nowIso = new Date().toISOString();
+    const cleanKeys = Array.from(
+      new Set([
+        ...(Array.isArray(identityKeys) ? identityKeys : [identityKeys]),
+        authUid,
+        activeUser?.id,
+        activeUser?.studentId,
+        activeUser?.username,
+        activeUser?.cicNo
+      ].filter(Boolean))
+    );
+
+    const unseenForUid = cleanIds.filter((id) => !seenNotificationIds.includes(id));
+
+    if (unseenForUid.length > 0) {
+      setSeenNotificationIds((prev) => Array.from(new Set([...prev, ...unseenForUid])));
+      setLastSeenNotificationAt(nowIso);
+
+      if (db && authUid) {
+        setDoc(
+          doc(db, COLLECTIONS.USERS, authUid),
+          {
+            uid: authUid,
+            seenNotificationIds: arrayUnion(...unseenForUid),
+            lastSeenNotificationAt: nowIso,
+            updatedAt: nowIso
+          },
+          { merge: true }
+        ).catch(() => {});
+      }
+    }
+
+    if (cleanKeys.length > 0) {
+      setNotifications((prev) =>
+        prev.map((n) => {
+          if (!cleanIds.includes(n.id)) return n;
+          const existingSeenBy = Array.isArray(n.seenBy) ? n.seenBy : [];
+          const nextSeenBy = Array.from(new Set([...existingSeenBy, ...cleanKeys]));
+          if (nextSeenBy.length !== existingSeenBy.length && db) {
+            setDoc(
+              doc(db, COLLECTIONS.NOTIFICATIONS, n.id),
+              { seenBy: arrayUnion(...cleanKeys) },
+              { merge: true }
+            ).catch(() => {});
+          }
+          return { ...n, seenBy: nextSeenBy };
+        })
+      );
+    }
+  }, [authUid, activeUser, seenNotificationIds]);
+
   const markNotificationRead = (notifId, userId) => {
+    markNotificationsSeen([notifId], userId ? [userId] : []);
     setNotifications(prev => {
       const updated = prev.map(n => {
         if (n.id === notifId) {
@@ -925,15 +1024,23 @@ export const AppProvider = ({ children }) => {
   };
 
   const markAllNotificationsRead = (userId) => {
+    const allIds = (notifications || []).map((n) => n.id).filter(Boolean);
+    if (allIds.length > 0) {
+      markNotificationsSeen(allIds, userId ? [userId] : []);
+    }
     setNotifications(prev => {
       const updated = prev.map(n => {
         const isBroadcast = !n.userId || n.userId === 'all' || n.userId === 'students' || n.userId === 'leaders' || n.userId === 'judges';
         const currentReadBy = Array.isArray(n.readBy) ? n.readBy : [];
         const nextReadBy = userId && !currentReadBy.includes(userId) ? [...currentReadBy, userId] : currentReadBy;
+        const nextRead = isBroadcast ? n.read : (n.userId === userId ? true : n.read);
+        if (nextReadBy.length !== currentReadBy.length || nextRead !== n.read) {
+          saveDoc(COLLECTIONS.NOTIFICATIONS, n.id, { readBy: nextReadBy, read: nextRead });
+        }
         return {
           ...n,
           readBy: nextReadBy,
-          read: isBroadcast ? n.read : (n.userId === userId ? true : n.read)
+          read: nextRead
         };
       });
       return updated;
@@ -1009,14 +1116,28 @@ export const AppProvider = ({ children }) => {
           summitStats[sm.id] = { total: 0, present: 0, percentage: 0 };
         });
 
+        const stCic = st.cicNo ? String(st.cicNo).trim() : '';
         attendance.forEach(rec => {
-          if (rec.studentId === st.id) {
+          const rawStat = String(rec.status || '').trim().toLowerCase();
+          if (!rawStat || rawStat === 'not marked') return;
+          const matchesStudent =
+            rec.studentId === st.id ||
+            (stCic && rec.cicNo && String(rec.cicNo).trim() === stCic);
+          if (matchesStudent) {
             totalSessions++;
             if (isConsideredPresent(rec.status)) {
               presentSessions++;
             }
-            const sessKey = String(rec.session || '').trim().toUpperCase();
-            const isSummitSession = sessKey === 'START' || sessKey === 'MID' || sessKey === 'END';
+            const rawSess = String(rec.session || '').trim().toUpperCase();
+            const normSess =
+              rawSess === '1ST' || rawSess === 'SESSION_1' || rawSess === 'TIER_1'
+                ? 'START'
+                : rawSess === '2ND' || rawSess === 'SESSION_2' || rawSess === 'TIER_2'
+                  ? 'MID'
+                  : rawSess === '3RD' || rawSess === 'SESSION_3' || rawSess === 'TIER_3'
+                    ? 'END'
+                    : rawSess;
+            const isSummitSession = normSess === 'START' || normSess === 'MID' || normSess === 'END';
             if (rec.summitId && summitStats[rec.summitId] && (isSummitSession || !rec.programId)) {
               summitStats[rec.summitId].total++;
               if (isConsideredPresent(rec.status)) {
@@ -1067,12 +1188,22 @@ export const AppProvider = ({ children }) => {
           return;
         }
 
+        const progSummit = summits.find(s => s.id === program.summitId);
+        const isProgramOrSummitPublished = Boolean(
+          program.status === 'published' ||
+          program.resultsPublished === true ||
+          program.isPublished === true ||
+          progSummit?.status === 'published' ||
+          progSummit?.resultsPublished === true ||
+          progSummit?.isPublished === true
+        );
         const evaluatedList = progEntries.map(entry => {
           const student = entry.studentId ? students.find(s => s.id === entry.studentId) : null;
           const firstMember = (!student && Array.isArray(entry.memberIds) && entry.memberIds[0])
             ? students.find(s => s.id === entry.memberIds[0])
             : null;
           const resolvedTeamId = entry.teamId || student?.teamId || firstMember?.teamId || '';
+          const resolvedCic = entry.cicNo || entry.cic || student?.cicNo || '';
           const team = teams.find(t => t.id === resolvedTeamId);
 
           let participantName = '';
@@ -1088,10 +1219,20 @@ export const AppProvider = ({ children }) => {
             m.programId === program.id &&
             (m.entryId === entry.id ||
               (entry.studentId && m.studentId === entry.studentId) ||
+              (resolvedCic && m.cicNo && String(m.cicNo).trim() === String(resolvedCic).trim()) ||
               ((program.isGroup || program.type === 'group') && resolvedTeamId && m.teamId === resolvedTeamId)) &&
             m.status !== 'rejected' &&
             m.status !== 'draft'
           );
+
+          const readMarkVal = (m) => {
+            const v = m?.marks ?? m?.score ?? m?.finalMark ?? m?.mark;
+            if (v != null && v !== '' && !Number.isNaN(Number(v))) return Number(v);
+            if (m?.rawMark100 != null && m.rawMark100 !== '' && !Number.isNaN(Number(m.rawMark100))) {
+              return Number((Number(m.rawMark100) / 10).toFixed(2));
+            }
+            return 0;
+          };
 
           const isEntryAbsent = Boolean(
             entry.isAbsent ||
@@ -1114,26 +1255,30 @@ export const AppProvider = ({ children }) => {
             if (program.allowLeaderMarkEntry) {
               const leaderMark = entryMarks.find(m => m.sourceRole === 'leader');
               if (leaderMark) {
-                finalMark = Number(leaderMark.marks ?? leaderMark.score ?? 0);
+                finalMark = readMarkVal(leaderMark);
                 judgeBreakdown.push({
                   judgeId: leaderMark.enteredBy,
                   judgeName: leaderMark.enteredByName || 'Leader',
                   mark: finalMark
                 });
               } else {
-                finalMark = Number(entryMarks[0].marks ?? entryMarks[0].score ?? 0);
+                finalMark = readMarkVal(entryMarks[0]);
               }
             } else {
-              const sum = entryMarks.reduce((acc, curr) => acc + Number(curr.marks ?? curr.score ?? 0), 0);
+              const sum = entryMarks.reduce((acc, curr) => acc + readMarkVal(curr), 0);
               finalMark = sum / entryMarks.length;
               judgeBreakdown = entryMarks.map(m => ({
                 judgeId: m.enteredBy,
                 judgeName: m.enteredByName || 'Judge',
-                mark: Number(m.marks ?? m.score ?? 0)
+                mark: readMarkVal(m)
               }));
             }
           } else if (entry.score != null && entry.score !== '') {
             finalMark = Number(entry.score);
+          } else if (entry.finalMark != null && entry.finalMark !== '') {
+            finalMark = Number(entry.finalMark);
+          } else if (entry.rawMark100 != null && entry.rawMark100 !== '') {
+            finalMark = Number((Number(entry.rawMark100) / 10).toFixed(2));
           }
 
           const maxMarks = program.maxMarks || 10;
@@ -1143,6 +1288,7 @@ export const AppProvider = ({ children }) => {
           return {
             entryId: entry.id,
             studentId: entry.studentId,
+            cicNo: resolvedCic,
             memberIds: entry.memberIds || [],
             teamId: resolvedTeamId,
             teamName: team?.name || '-',
@@ -1154,6 +1300,7 @@ export const AppProvider = ({ children }) => {
             percentage,
             grade,
             isAbsent: isEntryAbsent,
+            isPublished: isProgramOrSummitPublished,
             points: isEntryAbsent ? 0 : undefined,
             judgeBreakdown,
             hasMarks: finalMark != null
@@ -1191,7 +1338,7 @@ export const AppProvider = ({ children }) => {
       });
 
       return map;
-    }, [programs, entries, marks, students, teams, calculateGrade]);
+    }, [programs, summits, entries, marks, students, teams, calculateGrade]);
 
     // STUDENT STANDINGS & RANKINGS (WITH SECTION-WISE RANKS)
     const studentStandings = useMemo(() => {
@@ -1212,11 +1359,24 @@ export const AppProvider = ({ children }) => {
 
         Object.entries(programResultsMap).forEach(([progId, results]) => {
           const prog = programs.find(p => p.id === progId);
-          if (prog && prog.status === 'published') {
+          const progSummit = summits.find(s => s.id === prog?.summitId);
+          const isProgPublished = prog && (
+            prog.status === 'published' ||
+            prog.resultsPublished === true ||
+            prog.isPublished === true ||
+            progSummit?.status === 'published' ||
+            progSummit?.resultsPublished === true ||
+            progSummit?.isPublished === true
+          );
+          if (isProgPublished) {
             results.forEach(res => {
-              if (res.studentId === student.id || (res.memberIds && res.memberIds.includes(student.id))) {
-                totalMarks += res.finalMark;
-                totalMaxMarks += res.maxMarks;
+              const matchesStu =
+                res.studentId === student.id ||
+                (res.memberIds && res.memberIds.includes(student.id)) ||
+                (student.cicNo && res.cicNo && String(res.cicNo).trim() === String(student.cicNo).trim());
+              if (matchesStu && res.finalMark != null) {
+                totalMarks += Number(res.finalMark);
+                totalMaxMarks += Number(res.maxMarks || 10);
                 programsAssignedCount++;
 
                 if (res.rank === 1) firstPlaces++;
@@ -1224,15 +1384,15 @@ export const AppProvider = ({ children }) => {
                 else if (res.rank === 3) thirdPlaces++;
 
                 if (prog.summitId && summitMarks[prog.summitId]) {
-                  summitMarks[prog.summitId].obtained += res.finalMark;
-                  summitMarks[prog.summitId].max += res.maxMarks;
+                  summitMarks[prog.summitId].obtained += Number(res.finalMark);
+                  summitMarks[prog.summitId].max += Number(res.maxMarks || 10);
                   summitMarks[prog.summitId].count++;
                 }
 
-                const mKey = prog.date?.slice(0, 7) || '2026-09';
+                const mKey = (prog.date || progSummit?.date)?.slice(0, 7) || '2026-09';
                 if (!monthMarks[mKey]) monthMarks[mKey] = { obtained: 0, max: 0, count: 0, percentage: 0 };
-                monthMarks[mKey].obtained += res.finalMark;
-                monthMarks[mKey].max += res.maxMarks;
+                monthMarks[mKey].obtained += Number(res.finalMark);
+                monthMarks[mKey].max += Number(res.maxMarks || 10);
                 monthMarks[mKey].count++;
               }
             });
@@ -1474,11 +1634,21 @@ export const AppProvider = ({ children }) => {
 
       Object.entries(programResultsMap).forEach(([progId, results]) => {
         const prog = programs.find(p => p.id === progId);
-        if (prog && prog.fieldId && map[prog.fieldId] && prog.status === 'published') {
+        const progSummit = summits.find(s => s.id === prog?.summitId);
+        const isProgPublished = Boolean(
+          prog &&
+          (prog.status === 'published' ||
+            prog.resultsPublished === true ||
+            prog.isPublished === true ||
+            progSummit?.status === 'published' ||
+            progSummit?.resultsPublished === true ||
+            progSummit?.isPublished === true)
+        );
+        if (prog && prog.fieldId && map[prog.fieldId] && isProgPublished) {
           results.forEach(res => {
-            if (res.teamId && map[prog.fieldId][res.teamId]) {
-              map[prog.fieldId][res.teamId].points += res.finalMark;
-              map[prog.fieldId][res.teamId].maxPoints += res.maxMarks;
+            if (res.teamId && map[prog.fieldId][res.teamId] && res.finalMark != null) {
+              map[prog.fieldId][res.teamId].points += Number(res.finalMark);
+              map[prog.fieldId][res.teamId].maxPoints += Number(res.maxMarks || 10);
               map[prog.fieldId][res.teamId].count++;
             }
           });
@@ -1493,7 +1663,7 @@ export const AppProvider = ({ children }) => {
       });
 
       return map;
-    }, [fields, teams, programs, programResultsMap]);
+    }, [fields, teams, programs, summits, programResultsMap]);
 
     // CLASS EVALUATIONS
     const classEvaluations = useMemo(() => {
@@ -3177,13 +3347,58 @@ export const AppProvider = ({ children }) => {
         reopenedAfterDeadline: false,
         status: data.status || 'open'
       };
+
+      const snapshotPrograms = buildMissingSummitProgramsFromLibrary({
+        summit: newSummit,
+        programLibrary,
+        existingSummitProgs: [],
+        teams,
+        fields
+      });
+
+      setSummits(prev => [...prev, newSummit]);
+      if (snapshotPrograms.length > 0) {
+        setPrograms(prev => [...prev, ...snapshotPrograms]);
+      }
+
       (async () => {
         await ensureAuthRoleDocSynced();
         await saveDoc(COLLECTIONS.SUMMITS, newSummit.id, newSummit);
+        if (snapshotPrograms.length > 0) {
+          await batchSaveDocs(COLLECTIONS.PROGRAMS, snapshotPrograms, 100);
+        }
       })();
-      setSummits(prev => [...prev, newSummit]);
-      addAuditLog(actor, 'ADD_SUMMIT', `Created summit: ${newSummit.name}`);
+      addAuditLog(actor, 'ADD_SUMMIT', `Created summit: ${newSummit.name} (${snapshotPrograms.length} library programs auto-loaded)`);
       return newSummit;
+    };
+
+    const syncSummitFromLibrary = async (summitId, actor) => {
+      const targetSummit = summitsMap[summitId] || summits.find((s) => s.id === summitId);
+      if (!targetSummit) return { addedCount: 0, added: [] };
+      const existingForSummit = (programs || []).filter((p) => p.summitId === summitId);
+      const added = buildMissingSummitProgramsFromLibrary({
+        summit: targetSummit,
+        programLibrary,
+        existingSummitProgs: existingForSummit,
+        teams,
+        fields
+      });
+      if (added.length === 0) return { addedCount: 0, added: [] };
+      setPrograms((prev) => [...prev, ...added]);
+      await ensureAuthRoleDocSynced();
+      await batchSaveDocs(COLLECTIONS.PROGRAMS, added, 100);
+      addAuditLog(actor, 'SYNC_SUMMIT_LIBRARY', `Added ${added.length} missing library program(s) to "${targetSummit.name}"`);
+      return { addedCount: added.length, added };
+    };
+
+    const batchUpdateSummitPrograms = async (updatedProgramsList = [], actor) => {
+      if (!Array.isArray(updatedProgramsList) || updatedProgramsList.length === 0) return false;
+      const updateMap = new Map(updatedProgramsList.map((p) => [p.id, p]));
+      setPrograms((prev) => prev.map((p) => updateMap.get(p.id) || p));
+      await ensureAuthRoleDocSynced();
+      await batchSaveDocs(COLLECTIONS.PROGRAMS, updatedProgramsList, 100);
+      addAuditLog(actor, 'BATCH_UPDATE_PROGRAMS', `Batch updated ${updatedProgramsList.length} summit program(s)`);
+      return true;
     };
 
     const bulkCreateWeeklySummits = ({ month, dayOfWeek = 5, venue = 'Wafy Central Auditorium', baseTitle = '' }, actor = 'admin') => {
@@ -3222,7 +3437,21 @@ export const AppProvider = ({ children }) => {
         };
       });
 
+      const bulkProgs = newSummits.flatMap((sm) =>
+        buildMissingSummitProgramsFromLibrary({
+          summit: sm,
+          programLibrary,
+          existingSummitProgs: [],
+          teams,
+          fields
+        })
+      );
+
       batchSaveDocs(COLLECTIONS.SUMMITS, newSummits, 400);
+      if (bulkProgs.length > 0) {
+        batchSaveDocs(COLLECTIONS.PROGRAMS, bulkProgs, 100);
+        setPrograms(prev => [...prev, ...bulkProgs]);
+      }
       setSummits(prev => [...prev, ...newSummits]);
       addAuditLog(actor, 'BULK_CREATE_SUMMITS', `Bulk-created ${newSummits.length} weekly summits for month ${month}`);
       return newSummits;
@@ -3696,23 +3925,36 @@ export const AppProvider = ({ children }) => {
 
     // ATTENDANCE
     const recordAttendance = (summitId, session, studentId, status, actor) => {
+      const sm = (summits || []).find(s => s.id === summitId);
+      const isLeaderActor = currentUser?.role === 'leader';
+      if (isLeaderActor) {
+        const isLockedByAdmin = Boolean(sm?.attendanceLocked || sm?.attendanceLocks?.[session]);
+        const existingRec = (attendance || []).find(a => a.summitId === summitId && a.session === session && a.studentId === studentId);
+        if (isLockedByAdmin || existingRec?.locked || existingRec?.leaderSubmitted) {
+          return false;
+        }
+      }
       let savedItem = null;
+      const nowIso = new Date().toISOString();
       setAttendance(prev => {
         const idx = prev.findIndex(a => a.summitId === summitId && a.session === session && a.studentId === studentId);
         if (idx >= 0) {
-          const updated = { ...prev[idx], status, markedBy: actor, timestamp: new Date().toISOString() };
+          const updated = { ...prev[idx], status, markedBy: actor, timestamp: nowIso };
           savedItem = updated;
           return prev.map((item, i) => i === idx ? updated : item);
         } else {
+          const stu = (students || []).find(s => s.id === studentId);
           const newItem = {
             id: `att_${summitId}_${session}_${studentId}`,
             summitId,
             session,
             studentId,
+            teamId: stu?.teamId || '',
             status,
             markedBy: actor,
             locked: false,
-            timestamp: new Date().toISOString()
+            leaderSubmitted: false,
+            timestamp: nowIso
           };
           savedItem = newItem;
           return [...prev, newItem];
@@ -3722,22 +3964,41 @@ export const AppProvider = ({ children }) => {
         saveDoc(COLLECTIONS.ATTENDANCE, savedItem.id, savedItem);
       }
       addAuditLog(actor, 'MARK_ATTENDANCE', `Marked attendance ${status} for student ${studentId} in session ${session}`);
+      return true;
     };
 
     const bulkRecordAttendance = (summitId, session, studentStatuses, actor, options = {}) => {
       const lockOnSave = Boolean(options?.lockOnSave);
+      const submitByLeader = Boolean(options?.submitByLeader || lockOnSave);
+      const teamId = options?.teamId || currentUser?.teamId || null;
+      const sm = (summits || []).find(s => s.id === summitId);
+      const isLeaderActor = currentUser?.role === 'leader' || submitByLeader;
+      if (currentUser?.role === 'leader') {
+        const isLockedByAdmin = Boolean(sm?.attendanceLocked || sm?.attendanceLocks?.[session]);
+        const subKey = `${session}_${teamId || 'all'}`;
+        const alreadySubmitted = Boolean(sm?.attendanceSubmissions?.[subKey]?.submitted);
+        if (isLockedByAdmin || alreadySubmitted) {
+          return { ok: false, reason: isLockedByAdmin ? 'locked_by_admin' : 'already_submitted' };
+        }
+      }
+      const nowIso = new Date().toISOString();
       const itemsToSave = [];
       setAttendance(prev => {
         const next = [...prev];
         Object.entries(studentStatuses).forEach(([sId, stat]) => {
+          const stu = (students || []).find(s => s.id === sId);
           const existingIdx = next.findIndex(a => a.summitId === summitId && a.session === session && a.studentId === sId);
           if (existingIdx >= 0) {
             const upd = {
               ...next[existingIdx],
               status: stat,
+              teamId: next[existingIdx].teamId || stu?.teamId || teamId || '',
               markedBy: actor,
-              locked: lockOnSave ? true : Boolean(next[existingIdx].locked),
-              timestamp: new Date().toISOString()
+              locked: submitByLeader ? true : Boolean(next[existingIdx].locked),
+              ...(submitByLeader
+                ? { leaderSubmitted: true, leaderSubmittedAt: nowIso, leaderSubmittedBy: actor }
+                : {}),
+              timestamp: nowIso
             };
             next[existingIdx] = upd;
             itemsToSave.push(upd);
@@ -3747,10 +4008,13 @@ export const AppProvider = ({ children }) => {
               summitId,
               session,
               studentId: sId,
+              teamId: stu?.teamId || teamId || '',
               status: stat,
               markedBy: actor,
-              locked: lockOnSave,
-              timestamp: new Date().toISOString()
+              locked: submitByLeader,
+              leaderSubmitted: submitByLeader,
+              ...(submitByLeader ? { leaderSubmittedAt: nowIso, leaderSubmittedBy: actor } : {}),
+              timestamp: nowIso
             };
             next.push(newItem);
             itemsToSave.push(newItem);
@@ -3761,19 +4025,137 @@ export const AppProvider = ({ children }) => {
       if (itemsToSave.length > 0) {
         batchSaveDocs(COLLECTIONS.ATTENDANCE, itemsToSave);
       }
-      addAuditLog(actor, 'BULK_ATTENDANCE', `Saved attendance for session ${session} (${Object.keys(studentStatuses).length} students)`);
+      if (submitByLeader && summitId && isLeaderActor) {
+        const subKey = `${session}_${teamId || 'all'}`;
+        const subInfo = {
+          submitted: true,
+          submittedAt: nowIso,
+          submittedBy: actor,
+          teamId: teamId || 'all',
+          session
+        };
+        let updatedSummit = null;
+        setSummits(prev => prev.map(s => {
+          if (s.id === summitId) {
+            updatedSummit = {
+              ...s,
+              attendanceSubmissions: {
+                ...(s.attendanceSubmissions || {}),
+                [subKey]: subInfo
+              }
+            };
+            return updatedSummit;
+          }
+          return s;
+        }));
+        if (updatedSummit) {
+          saveDoc(COLLECTIONS.SUMMITS, summitId, updatedSummit);
+        }
+      }
+      addAuditLog(actor, submitByLeader ? 'SUBMIT_LEADER_ATTENDANCE' : 'BULK_ATTENDANCE', `${submitByLeader ? 'Submitted' : 'Saved'} attendance for session ${session} (${Object.keys(studentStatuses).length} students)`);
+      return { ok: true, submittedAt: nowIso };
     };
 
     const toggleAttendanceSessionLock = (summitId, session, lockStatus, actor) => {
+      if (!summitId) return;
+      const isWholeSummit = !session || session === 'ALL';
+      const nowIso = new Date().toISOString();
+      let updatedSummit = null;
+      setSummits(prev => prev.map(s => {
+        if (s.id === summitId) {
+          if (isWholeSummit) {
+            updatedSummit = {
+              ...s,
+              attendanceLocked: Boolean(lockStatus),
+              attendanceLockedAt: nowIso,
+              attendanceLockedBy: actor || ''
+            };
+          } else {
+            updatedSummit = {
+              ...s,
+              attendanceLocks: {
+                ...(s.attendanceLocks || {}),
+                [session]: Boolean(lockStatus)
+              }
+            };
+          }
+          return updatedSummit;
+        }
+        return s;
+      }));
+      if (updatedSummit) {
+        saveDoc(COLLECTIONS.SUMMITS, summitId, updatedSummit);
+      }
+
+      const modifiedAtt = [];
       setAttendance(prev => prev.map(a => {
-        if (a.summitId === summitId && a.session === session) {
-          const upd = { ...a, locked: lockStatus };
-          saveDoc(COLLECTIONS.ATTENDANCE, a.id, upd);
+        if (a.summitId === summitId && (isWholeSummit || a.session === session)) {
+          const upd = { ...a, locked: Boolean(lockStatus) };
+          modifiedAtt.push(upd);
           return upd;
         }
         return a;
       }));
-      addAuditLog(actor, lockStatus ? 'LOCK_SESSION' : 'UNLOCK_SESSION', `Set lock=${lockStatus} for Summit ${summitId} session ${session}`);
+      if (modifiedAtt.length > 0) {
+        batchSaveDocs(COLLECTIONS.ATTENDANCE, modifiedAtt);
+      }
+      addAuditLog(actor, lockStatus ? 'LOCK_SESSION' : 'UNLOCK_SESSION', `Set lock=${lockStatus} for Summit ${summitId} (${isWholeSummit ? 'ALL' : session})`);
+    };
+
+    const reopenLeaderAttendanceSubmission = (summitId, session, teamId = null, actor = '') => {
+      if (!summitId || !session) return;
+      const nowIso = new Date().toISOString();
+      const targetTeamIds = teamId && teamId !== 'all'
+        ? new Set((students || []).filter(s => s.teamId === teamId).map(s => s.id))
+        : null;
+
+      let updatedSummit = null;
+      setSummits(prev => prev.map(s => {
+        if (s.id === summitId) {
+          const nextSubs = { ...(s.attendanceSubmissions || {}) };
+          if (teamId && teamId !== 'all') {
+            delete nextSubs[`${session}_${teamId}`];
+          } else {
+            Object.keys(nextSubs).forEach(k => {
+              if (k.startsWith(`${session}_`)) delete nextSubs[k];
+            });
+          }
+          const nextLocks = { ...(s.attendanceLocks || {}) };
+          if (nextLocks[session]) nextLocks[session] = false;
+          updatedSummit = {
+            ...s,
+            attendanceLocked: false,
+            attendanceLocks: nextLocks,
+            attendanceSubmissions: nextSubs
+          };
+          return updatedSummit;
+        }
+        return s;
+      }));
+      if (updatedSummit) {
+        saveDoc(COLLECTIONS.SUMMITS, summitId, updatedSummit);
+      }
+
+      const modifiedAtt = [];
+      setAttendance(prev => prev.map(a => {
+        if (a.summitId === summitId && a.session === session) {
+          if (targetTeamIds && !targetTeamIds.has(a.studentId)) return a;
+          const upd = {
+            ...a,
+            locked: false,
+            leaderSubmitted: false,
+            reopenedAt: nowIso,
+            reopenedBy: actor
+          };
+          modifiedAtt.push(upd);
+          return upd;
+        }
+        return a;
+      }));
+      if (modifiedAtt.length > 0) {
+        batchSaveDocs(COLLECTIONS.ATTENDANCE, modifiedAtt);
+      }
+      addAuditLog(actor, 'REOPEN_ATTENDANCE_FOR_LEADER', `Reopened ${session} attendance for ${teamId && teamId !== 'all' ? teamId : 'all teams'} in summit ${summitId}`);
     };
 
     const deleteAttendanceRecord = async (summitId, session, studentId, actor) => {
@@ -5715,6 +6097,9 @@ export const AppProvider = ({ children }) => {
         attendance,
         notices,
         notifications,
+        seenNotificationIds,
+        lastSeenNotificationAt,
+        userNotifsLoaded,
         auditLogs,
         settings,
         classesMap,
@@ -5777,6 +6162,8 @@ export const AppProvider = ({ children }) => {
         deleteJudge,
         toggleJudgeRestrictions,
         addSummit,
+        syncSummitFromLibrary,
+        batchUpdateSummitPrograms,
         bulkCreateWeeklySummits,
         bulkCreateAcademicYearSummits,
         updateSummit,
@@ -5801,6 +6188,7 @@ export const AppProvider = ({ children }) => {
         recordAttendance,
         bulkRecordAttendance,
         toggleAttendanceSessionLock,
+        reopenLeaderAttendanceSubmission,
         deleteAttendanceRecord,
         deleteAttendanceSession,
         updateEntryTopic,
@@ -5810,6 +6198,7 @@ export const AppProvider = ({ children }) => {
         deleteNotice,
         markNoticeRead,
         sendNotification,
+        markNotificationsSeen,
         markNotificationRead,
         markAllNotificationsRead,
         deleteNotification,

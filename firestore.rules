@@ -76,7 +76,15 @@ service cloud.firestore {
     match /sections/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
     match /fields/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
     match /categories/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
-    match /summits/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts'); }
+    match /summits/{id} {
+      allow read: if isSignedIn();
+      allow create, delete: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts');
+      allow update: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts') || (
+        isLeader() &&
+        resource.data.get('attendanceLocked', false) != true &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['attendanceSubmissions', 'updatedAt'])
+      );
+    }
     match /programs/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts'); }
     match /programLibrary/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts'); }
     match /settings/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts') || isTreasurer(); }
@@ -94,17 +102,36 @@ service cloud.firestore {
       allow create, delete: if isExecutive();
       allow update: if isExecutive() || (
         hasWingAccess(wingId) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds', 'updatedAt', 'description', 'certificateTemplate'])
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'memberIds',
+          'updatedAt',
+          'description',
+          'certificateTemplate',
+          'documents',
+          'wingFiles',
+          'files'
+        ])
       );
     }
 
     // Users & role mapping documents
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin());
-      allow create, update: if isAdmin() || (
+      allow create: if isAdmin() || (
         isSignedIn() &&
         request.auth.uid == userId &&
-        request.resource.data.role in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer']
+        (
+          request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer'] ||
+          request.resource.data.keys().hasOnly(['uid', 'seenNotificationIds', 'lastSeenNotificationAt', 'updatedAt'])
+        )
+      );
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == userId &&
+        (
+          request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer'] ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenNotificationIds', 'lastSeenNotificationAt', 'updatedAt'])
+        )
       );
       allow delete: if isAdmin();
     }
@@ -239,7 +266,26 @@ service cloud.firestore {
       );
     }
     match /marks/{id} { allow read: if isSignedIn(); allow write: if isJudge() || isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts'); }
-    match /attendance/{id} { allow read: if isSignedIn(); allow write: if isExecutive() || isLeader() || isConvener() || hasWingAccess('fine_arts'); }
+    function isSummitAttendanceLocked(summitId, session) {
+      let smPath = /databases/$(database)/documents/summits/$(summitId);
+      return summitId is string && exists(smPath) && (
+        get(smPath).data.get('attendanceLocked', false) == true ||
+        (session is string && get(smPath).data.get('attendanceLocks', {}).get(session, false) == true)
+      );
+    }
+
+    match /attendance/{id} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts') || (
+        isLeader() && !isSummitAttendanceLocked(request.resource.data.summitId, request.resource.data.session)
+      );
+      allow update, delete: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts') || (
+        isLeader() &&
+        resource.data.get('locked', false) != true &&
+        resource.data.get('leaderSubmitted', false) != true &&
+        !isSummitAttendanceLocked(resource.data.summitId, resource.data.session)
+      );
+    }
     match /certificates/{id} {
       allow read: if isSignedIn();
       allow create: if isAdmin() || isExecutive() || (
@@ -264,7 +310,7 @@ service cloud.firestore {
       allow create, delete: if isExecutive() || isConvener();
       allow update: if isExecutive() || isConvener() || (
         isSignedIn() &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'read'])
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'seenBy', 'read'])
       );
     }
 
