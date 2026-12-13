@@ -145,6 +145,7 @@ export const ProgramManagement = () => {
 
   // Bulk Row Selection & Bulk Judge Picker
   const [selectedProgramIds, setSelectedProgramIds] = useState([]);
+  const [showAlreadyAssignedStudents, setShowAlreadyAssignedStudents] = useState(false);
   const [isBulkJudgeModalOpen, setIsBulkJudgeModalOpen] = useState(false);
   const [bulkJudgeIds, setBulkJudgeIds] = useState([]);
 
@@ -2503,6 +2504,19 @@ export const ProgramManagement = () => {
                 const unnominated = divisionStudents.filter((s) => !alreadyNominatedIds.has(s.id));
                 const alreadyCount = divisionStudents.length - unnominated.length;
 
+                const summitProgIds = new Set(currentSummitPrograms.map((p) => p.id));
+                const summitAssignedIds = new Set();
+                entries.forEach((en) => {
+                  if (!summitProgIds.has(en.programId)) return;
+                  if (en.studentId) summitAssignedIds.add(en.studentId);
+                  if (Array.isArray(en.members)) en.members.forEach((m) => summitAssignedIds.add(m));
+                  if (Array.isArray(en.memberIds)) en.memberIds.forEach((m) => summitAssignedIds.add(m));
+                });
+                const alreadyInSummitCount = unnominated.filter((s) => summitAssignedIds.has(s.id)).length;
+                const availableStudents = showAlreadyAssignedStudents
+                  ? unnominated
+                  : unnominated.filter((s) => !summitAssignedIds.has(s.id));
+
                 if (managingProgram.type === 'group') {
                   return (
                     <div className="space-y-2">
@@ -2513,8 +2527,19 @@ export const ProgramManagement = () => {
                         placeholder="Group ensemble name (optional)"
                         className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold"
                       />
+                      {alreadyInSummitCount > 0 && (
+                        <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={showAlreadyAssignedStudents}
+                            onChange={(e) => setShowAlreadyAssignedStudents(e.target.checked)}
+                            className="rounded text-[#0E7C86] focus:ring-[#0E7C86]"
+                          />
+                          <span>Show students already in another program ({alreadyInSummitCount})</span>
+                        </label>
+                      )}
                       <NomineePickerList
-                        candidates={unnominated}
+                        candidates={availableStudents}
                         alreadyNominatedCount={alreadyCount}
                         selectedIds={selectedGroupMemberIds}
                         onToggleId={(id) =>
@@ -2534,20 +2559,33 @@ export const ProgramManagement = () => {
                 }
 
                 return (
-                  <NomineePickerList
-                    candidates={unnominated}
-                    alreadyNominatedCount={alreadyCount}
-                    selectedIds={selectedStudentIds}
-                    onToggleId={(id) =>
-                      setSelectedStudentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
-                    }
-                    searchQuery={participantSearch}
-                    onSearchChange={setParticipantSearch}
-                    classesMap={classesMap}
-                    fieldsMap={fieldsMap}
-                    programFieldId={managingProgram.fieldId || ''}
-                    programFieldName={fieldsMap[managingProgram.fieldId]?.name || ''}
-                  />
+                  <div className="space-y-2">
+                    {alreadyInSummitCount > 0 && (
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={showAlreadyAssignedStudents}
+                          onChange={(e) => setShowAlreadyAssignedStudents(e.target.checked)}
+                          className="rounded text-[#0E7C86] focus:ring-[#0E7C86]"
+                        />
+                        <span>Show students already in another program ({alreadyInSummitCount})</span>
+                      </label>
+                    )}
+                    <NomineePickerList
+                      candidates={availableStudents}
+                      alreadyNominatedCount={alreadyCount}
+                      selectedIds={selectedStudentIds}
+                      onToggleId={(id) =>
+                        setSelectedStudentIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
+                      }
+                      searchQuery={participantSearch}
+                      onSearchChange={setParticipantSearch}
+                      classesMap={classesMap}
+                      fieldsMap={fieldsMap}
+                      programFieldId={managingProgram.fieldId || ''}
+                      programFieldName={fieldsMap[managingProgram.fieldId]?.name || ''}
+                    />
+                  </div>
                 );
               })()}
 

@@ -637,6 +637,7 @@ function buildVenueGroups({
   });
 
   const venueMap = new Map();
+  let seqNo = 0;
   scopedPrograms.forEach((prog) => {
     const isProgOn = targetTeamId
       ? isTeamAssignedOnProgram(prog, targetTeamId)
@@ -660,7 +661,8 @@ function buildVenueGroups({
       });
     }
 
-    const masterNo = masterNumMap.get(prog.id) || String(venueMap.get(groupKey).rows.length + 1);
+    seqNo += 1;
+    const masterNo = String(seqNo);
     const progName = cleanValue(prog.name || prog.title) || 'Program';
 
     let participantHtml = '';

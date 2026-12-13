@@ -245,12 +245,13 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
     return programs.filter(p => {
       if (!p.allowLeaderMarkEntry) return false;
       if (p.status === 'draft' || p.status === 'planned') return false;
+      if (myTeam?.id && p.teamAllocations?.[myTeam.id]?.assigned !== true) return false;
       const pSummitId = p.summitId || defaultSummitId;
       if (nominationSummitId && pSummitId !== nominationSummitId) return false;
       if (p.summitId && !publishedSummitIds.has(p.summitId)) return false;
       return true;
     });
-  }, [programs, publishedSummitIds, nominationSummitId, defaultSummitId]);
+  }, [programs, publishedSummitIds, nominationSummitId, defaultSummitId, myTeam?.id]);
 
   const [selectedUploadProgramId, setSelectedUploadProgramId] = useState(leaderUploadPrograms[0]?.id || '');
   const [uploadMarksInput, setUploadMarksInput] = useState({});
@@ -271,6 +272,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
   const [nominationSectionFilter, setNominationSectionFilter] = useState('all');
   const [nominationFieldStudentId, setNominationFieldStudentId] = useState('');
   const [nominationFieldMatchOnly, setNominationFieldMatchOnly] = useState(true);
+  const [showAlreadyAssignedNominees, setShowAlreadyAssignedNominees] = useState(false);
   const [nominatingProgram, setNominatingProgram] = useState(null);
   const [selectedNomineeIds, setSelectedNomineeIds] = useState([]);
   const [nomineeSearch, setNomineeSearch] = useState('');
@@ -409,12 +411,9 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
       if (nominationSectionFilter !== 'all' && p.sectionId !== nominationSectionFilter && p.sectionId !== 'both') return false;
       if (hasStudentField && nominationFieldMatchOnly && !doesLeaderProgMatchStudentField(p)) return false;
 
-      // In Thamheediyya, automatically assigned to all teams
-      if (p.sectionId === 'thamheediyya') return true;
-
-      // In Aliya, check team allocation
-      const alloc = p.teamAllocations?.[myTeam.id];
-      return alloc ? alloc.assigned : true;
+      // Strictly show ONLY programs explicitly assigned to this leader's own team by Fine Arts
+      if (!myTeam?.id) return false;
+      return p.teamAllocations?.[myTeam.id]?.assigned === true;
     });
   }, [programs, nominationSummitId, nominationSectionFilter, myTeam, activeNominationSummit, defaultSummitId, selectedFieldFilterStudent, selectedFieldFilterLabel, nominationFieldMatchOnly, fieldsMap]);
 
@@ -2330,9 +2329,13 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
               );
               const unnominatedMembers = divisionMembers.filter((m) => !alreadyNominatedIds.has(m.id));
               const alreadyCount = divisionMembers.length - unnominatedMembers.length;
+              const alreadyInOtherProgCount = unnominatedMembers.filter((m) => memberProgramStats[m.id]?.hasProgram).length;
+              const availableUnassignedMembers = showAlreadyAssignedNominees
+                ? unnominatedMembers
+                : unnominatedMembers.filter((m) => !memberProgramStats[m.id]?.hasProgram);
 
               if (nominatingProgram.type === 'group') {
-                const groupCandidates = unnominatedMembers.filter((m) => {
+                const groupCandidates = availableUnassignedMembers.filter((m) => {
                   const st = memberProgramStats[m.id];
                   if (groupNomineeFilter === 'free') return !st?.hasProgram;
                   if (groupNomineeFilter === 'busy') return st?.hasProgram;
@@ -2400,11 +2403,24 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
 
               return (
                 <div className="space-y-2">
-                  <label className="block font-semibold text-xs">
-                    Select Members to Nominate ({nominatingProgram.sectionId === 'aliya' ? 'Aliya' : nominatingProgram.sectionId === 'both' ? 'All Sections' : 'Thamheediyya'}):
-                  </label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block font-semibold text-xs">
+                      Select Members to Nominate ({nominatingProgram.sectionId === 'aliya' ? 'Aliya' : nominatingProgram.sectionId === 'both' ? 'All Sections' : 'Thamheediyya'}):
+                    </label>
+                    {alreadyInOtherProgCount > 0 && (
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={showAlreadyAssignedNominees}
+                          onChange={(e) => setShowAlreadyAssignedNominees(e.target.checked)}
+                          className="rounded text-[#0E7C86] focus:ring-[#0E7C86]"
+                        />
+                        <span>Show already-assigned ({alreadyInOtherProgCount})</span>
+                      </label>
+                    )}
+                  </div>
                   <NomineePickerList
-                    candidates={unnominatedMembers}
+                    candidates={availableUnassignedMembers}
                     alreadyNominatedCount={alreadyCount}
                     selectedIds={selectedNomineeIds}
                     onToggleId={(id) =>
