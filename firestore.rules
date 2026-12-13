@@ -93,7 +93,7 @@ service cloud.firestore {
       allow read: if isSignedIn();
       allow create, update, delete: if isAdmin() || isExecutive();
     }
-    match /banners/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
+    match /banners/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener(); }
     match /instagramPosts/{id} { allow read: if isSignedIn(); allow write: if isAdmin(); }
     match /judges/{id} { allow read: if isSignedIn(); allow write: if isAdmin() || isExecutive() || isConvener() || hasWingAccess('fine_arts'); }
 
