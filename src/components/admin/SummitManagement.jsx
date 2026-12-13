@@ -22,6 +22,13 @@ import {
   BookOpen
 } from 'lucide-react';
 import { formatMonthLabel, getSummitRunningInfo } from '../../utils/reportCalculations';
+import {
+  getSummitLockState,
+  getSummitEventTime,
+  toTimeInputValue,
+  toDateTimeLocalInput,
+  formatTimeTo12h
+} from '../../utils/summitSchedule';
 
 export const SummitManagement = () => {
   const {
@@ -52,6 +59,9 @@ export const SummitManagement = () => {
   const [name, setName] = useState('');
   const [month, setMonth] = useState('2026-12');
   const [date, setDate] = useState('2026-12-04');
+  const [eventTime, setEventTime] = useState('10:00 AM');
+  const [registrationDeadline, setRegistrationDeadline] = useState('2026-12-04T18:00');
+  const [deadlineTouched, setDeadlineTouched] = useState(false);
   const [venue, setVenue] = useState('Wafy Central Auditorium');
   const [status, setStatus] = useState('open');
 
@@ -112,9 +122,23 @@ export const SummitManagement = () => {
 
   const handleAddSubmit = (e) => {
     e.preventDefault();
-    addSummit({ name, month, date, venue, status }, currentUser?.username);
+    addSummit(
+      {
+        name,
+        month,
+        date,
+        eventTime: formatTimeTo12h(eventTime) || '10:00 AM',
+        time: formatTimeTo12h(eventTime) || '10:00 AM',
+        registrationDeadline: registrationDeadline || `${date}T18:00`,
+        deadline: registrationDeadline || `${date}T18:00`,
+        venue,
+        status
+      },
+      currentUser?.username
+    );
     setIsAddOpen(false);
     setName('');
+    setDeadlineTouched(false);
   };
 
   const handleBulkSubmit = (e) => {
@@ -317,8 +341,10 @@ export const SummitManagement = () => {
           const summitEntries = entries.filter(e => summitPrograms.some(p => p.id === e.programId));
           const runningInfo = getSummitRunningInfo(summit, summits);
 
-          // Status badge styling
-          const isLocked = Boolean(summit.registrationLocked);
+          // Status badge styling (reflects manual lock OR automatic deadline lock)
+          const lockState = getSummitLockState(summit);
+          const isLocked = lockState.isLocked;
+          const summitTimeLabel = getSummitEventTime(summit);
           const statusText = summit.status || 'open';
 
           return (
@@ -350,14 +376,16 @@ export const SummitManagement = () => {
                         : 'bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300'
                     }`}>
                       {isLocked ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
-                      <span>{isLocked ? 'Locked' : 'Open'}</span>
+                      <span>
+                        {lockState.isDeadlineLocked ? 'Locked (Deadline Passed)' : isLocked ? 'Locked' : 'Open'}
+                      </span>
                     </span>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">
                     <button
                       title={isLocked ? "Unlock Registration" : "Lock Registration"}
-                      onClick={() => toggleSummitRegistrationLock(summit.id, currentUser?.username)}
+                      onClick={() => toggleSummitRegistrationLock(summit.id, !isLocked, currentUser?.username)}
                       className={`p-1.5 rounded-lg border transition ${
                         isLocked
                           ? 'border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/60'
@@ -367,7 +395,16 @@ export const SummitManagement = () => {
                       {isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
                     </button>
                     <button
-                      onClick={() => setEditingSummit({ ...summit })}
+                      onClick={() =>
+                        setEditingSummit({
+                          ...summit,
+                          eventTime: getSummitEventTime(summit) || '10:00 AM',
+                          registrationDeadline: toDateTimeLocalInput(
+                            summit.registrationDeadline || summit.deadline,
+                            summit.date
+                          )
+                        })
+                      }
                       className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
                       title="Edit Summit"
                     >
@@ -397,16 +434,38 @@ export const SummitManagement = () => {
                 <div className="text-xs text-slate-500 dark:text-slate-400 space-y-1 bg-slate-50 dark:bg-slate-800/40 p-2.5 rounded-xl">
                   <div className="flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                    <span><strong>Date:</strong> {summit.date} ({new Date(summit.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long' })})</span>
+                    <span>
+                      <strong>Date:</strong> {summit.date}
+                      {summit.date && !Number.isNaN(new Date(summit.date + 'T12:00:00Z').getTime())
+                        ? ` (${new Date(summit.date + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long' })})`
+                        : ''}
+                    </span>
                   </div>
+                  {summitTimeLabel && (
+                    <div className="flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#0E7C86] shrink-0" />
+                      <span><strong>Event Time:</strong> {summitTimeLabel}</span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-1.5">
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span><strong>Venue:</strong> {summit.venue}</span>
                   </div>
-                  {summit.registrationDeadline && (
-                    <div className="flex items-center gap-1.5">
-                      <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                      <span><strong>Deadline:</strong> {new Date(summit.registrationDeadline).toLocaleString()}</span>
+                  {lockState.deadlineRaw && (
+                    <div className="flex items-center justify-between gap-1.5 flex-wrap">
+                      <span className="flex items-center gap-1.5">
+                        <Clock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <span><strong>Deadline:</strong> {lockState.deadlineLabel}</span>
+                      </span>
+                      {lockState.deadlinePassed && (
+                        <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                          lockState.isDeadlineLocked
+                            ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300'
+                            : 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                        }`}>
+                          {lockState.isDeadlineLocked ? 'Auto-Locked' : 'Re-Opened'}
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
@@ -487,13 +546,49 @@ export const SummitManagement = () => {
                 required
                 value={date}
                 onChange={(e) => {
-                  setDate(e.target.value);
-                  if (e.target.value) setMonth(e.target.value.slice(0, 7));
+                  const nextDate = e.target.value;
+                  setDate(nextDate);
+                  if (nextDate) {
+                    setMonth(nextDate.slice(0, 7));
+                    if (!deadlineTouched) {
+                      setRegistrationDeadline(`${nextDate}T18:00`);
+                    }
+                  }
                 }}
                 className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
               />
             </div>
           </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block font-semibold mb-1">
+                Summit Event Time {eventTime ? <span className="text-[#0E7C86]">({formatTimeTo12h(eventTime)})</span> : null}
+              </label>
+              <input
+                type="time"
+                value={toTimeInputValue(eventTime, '10:00')}
+                onChange={(e) => setEventTime(formatTimeTo12h(e.target.value) || '10:00 AM')}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+              />
+            </div>
+            <div>
+              <label className="block font-semibold mb-1">Registration Deadline</label>
+              <input
+                type="datetime-local"
+                required
+                value={registrationDeadline}
+                onChange={(e) => {
+                  setDeadlineTouched(true);
+                  setRegistrationDeadline(e.target.value);
+                }}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+              />
+            </div>
+          </div>
+          <p className="text-[10px] text-slate-400">
+            Programs under this Summit will default to this Event Time unless customized per program. Registration closes automatically once the deadline passes.
+          </p>
 
           <div>
             <label className="block font-semibold mb-1">Venue</label>
@@ -660,6 +755,42 @@ export const SummitManagement = () => {
                 />
               </div>
             </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block font-semibold mb-1">
+                  Summit Event Time{' '}
+                  {editingSummit.eventTime ? <span className="text-[#0E7C86]">({formatTimeTo12h(editingSummit.eventTime)})</span> : null}
+                </label>
+                <input
+                  type="time"
+                  value={toTimeInputValue(editingSummit.eventTime || editingSummit.time, '10:00')}
+                  onChange={(e) => {
+                    const formatted = formatTimeTo12h(e.target.value) || '10:00 AM';
+                    setEditingSummit(prev => ({ ...prev, eventTime: formatted, time: formatted }));
+                  }}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold mb-1">Registration Deadline</label>
+                <input
+                  type="datetime-local"
+                  value={toDateTimeLocalInput(editingSummit.registrationDeadline || editingSummit.deadline, editingSummit.date)}
+                  onChange={(e) =>
+                    setEditingSummit(prev => ({
+                      ...prev,
+                      registrationDeadline: e.target.value,
+                      deadline: e.target.value
+                    }))
+                  }
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
+                />
+              </div>
+            </div>
+            <p className="text-[10px] text-slate-400">
+              Non-customized programs inherit this Summit Event Time. Extending the deadline to a future date/time automatically reopens registration unless manually locked.
+            </p>
 
             <div>
               <label className="block font-semibold mb-1">Venue</label>

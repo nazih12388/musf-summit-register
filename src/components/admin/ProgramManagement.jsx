@@ -8,6 +8,15 @@ import { NomineePickerList } from '../common/NomineePickerList';
 import { printFineArtsProgramList } from '../../utils/programListPrint';
 import { doesStudentMatchProgramSection } from '../../utils/classSection';
 import {
+  cleanTimeString,
+  formatTimeTo12h,
+  getSummitEventTime,
+  getEffectiveProgramTime,
+  getSummitLockState,
+  toTimeInputValue,
+  toDateTimeLocalInput
+} from '../../utils/summitSchedule';
+import {
   DEFAULT_DRIVE_FOLDER_URL,
   DEFAULT_APPS_SCRIPT_URL
 } from '../../services/driveUploadService';
@@ -85,6 +94,8 @@ export const ProgramManagement = () => {
   // Active Summit Selector
   const [selectedSummitId, setSelectedSummitId] = useState(summits[0]?.id || 'summit1');
   const activeSummit = summits.find(s => s.id === selectedSummitId) || summits[0];
+  const activeSummitDefaultTime = getSummitEventTime(activeSummit);
+  const activeSummitLock = getSummitLockState(activeSummit);
 
   // Section Tab
   const [activeSection, setActiveSection] = useState('thamheediyya'); // 'thamheediyya' or 'aliya'
@@ -101,7 +112,7 @@ export const ProgramManagement = () => {
   const [addMode, setAddMode] = useState('library'); // 'library' or 'custom'
   const [progSearchText, setProgSearchText] = useState('');
   const [addVenue, setAddVenue] = useState('Auditorium Stage');
-  const [addTime, setAddTime] = useState('10:00 AM');
+  const [addTime, setAddTime] = useState('');
   const [addAssignedJudges, setAddAssignedJudges] = useState([]);
 
   // Target Team Multi-Selection & Active Preview Team
@@ -138,7 +149,7 @@ export const ProgramManagement = () => {
     sectionId: 'thamheediyya',
     type: 'individual',
     stage: 'Auditorium Stage',
-    time: '10:00 AM',
+    time: '',
     defaultAllowedPerTeam: 1,
     allowLeaderMarkEntry: false
   });
@@ -188,20 +199,31 @@ export const ProgramManagement = () => {
 
   // Quick "+ New Summit" Modal State
   const [isNewSummitModalOpen, setIsNewSummitModalOpen] = useState(false);
-  const [newSummitForm, setNewSummitForm] = useState({
-    name: '',
-    date: new Date().toISOString().slice(0, 10),
-    venue: 'Campus Auditorium'
+  const [newSummitForm, setNewSummitForm] = useState(() => {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    return {
+      name: '',
+      date: todayIso,
+      eventTime: '10:00 AM',
+      registrationDeadline: `${todayIso}T18:00`,
+      venue: 'Campus Auditorium'
+    };
   });
 
   const handleCreateQuickSummit = (e) => {
     e.preventDefault();
     if (!newSummitForm.name.trim() || !addSummit) return;
+    const sDate = newSummitForm.date || new Date().toISOString().slice(0, 10);
+    const sTime = formatTimeTo12h(newSummitForm.eventTime) || '10:00 AM';
     const created = addSummit(
       {
         name: newSummitForm.name.trim(),
-        date: newSummitForm.date,
-        month: (newSummitForm.date || '').slice(0, 7) || new Date().toISOString().slice(0, 7),
+        date: sDate,
+        month: sDate.slice(0, 7) || new Date().toISOString().slice(0, 7),
+        eventTime: sTime,
+        time: sTime,
+        registrationDeadline: newSummitForm.registrationDeadline || `${sDate}T18:00`,
+        deadline: newSummitForm.registrationDeadline || `${sDate}T18:00`,
         venue: newSummitForm.venue.trim() || 'Campus Auditorium',
         status: 'open'
       },
@@ -211,7 +233,14 @@ export const ProgramManagement = () => {
       setSelectedSummitId(created.id);
     }
     setIsNewSummitModalOpen(false);
-    setNewSummitForm({ name: '', date: new Date().toISOString().slice(0, 10), venue: 'Campus Auditorium' });
+    const resetDate = new Date().toISOString().slice(0, 10);
+    setNewSummitForm({
+      name: '',
+      date: resetDate,
+      eventTime: '10:00 AM',
+      registrationDeadline: `${resetDate}T18:00`,
+      venue: 'Campus Auditorium'
+    });
   };
 
   // Programs for current summit & section (legacy untagged programs default to first summit)
@@ -431,7 +460,8 @@ export const ProgramManagement = () => {
           location: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
           venue: addVenue || libProg.venue || libProg.location || 'Auditorium Stage',
           date: activeSummit?.date,
-          time: addTime || '10:00 AM',
+          time: cleanTimeString(addTime) || activeSummitDefaultTime || '',
+          hasCustomTime: Boolean(cleanTimeString(addTime) && cleanTimeString(addTime) !== activeSummitDefaultTime),
           assignedJudges: addAssignedJudges,
           teamAllocations,
           allowLeaderMarkEntry: false,
@@ -505,7 +535,8 @@ export const ProgramManagement = () => {
         location: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
         venue: addVenue || libProg.venue || libProg.location || 'Auditorium Stage',
         date: activeSummit?.date,
-        time: addTime || '10:00 AM',
+        time: cleanTimeString(addTime) || activeSummitDefaultTime || '',
+        hasCustomTime: Boolean(cleanTimeString(addTime) && cleanTimeString(addTime) !== activeSummitDefaultTime),
         assignedJudges: addAssignedJudges,
         teamAllocations,
         allowLeaderMarkEntry: false,
@@ -552,7 +583,8 @@ export const ProgramManagement = () => {
       stage: newCustomProg.stage || 'Auditorium Stage',
       location: newCustomProg.stage || 'Auditorium Stage',
       venue: newCustomProg.stage || 'Auditorium Stage',
-      time: newCustomProg.time || '10:00 AM',
+      time: cleanTimeString(newCustomProg.time) || activeSummitDefaultTime || '',
+      hasCustomTime: Boolean(cleanTimeString(newCustomProg.time) && cleanTimeString(newCustomProg.time) !== activeSummitDefaultTime),
       assignedJudges: addAssignedJudges,
       sectionId: newCustomProg.sectionId || (assignSectionFilter !== 'all' ? assignSectionFilter : 'thamheediyya'),
       date: activeSummit?.date,
@@ -568,7 +600,7 @@ export const ProgramManagement = () => {
       sectionId: 'thamheediyya',
       type: 'individual',
       stage: 'Auditorium Stage',
-      time: '10:00 AM',
+      time: '',
       defaultAllowedPerTeam: 1,
       allowLeaderMarkEntry: false
     });
@@ -608,7 +640,7 @@ export const ProgramManagement = () => {
       name: prog.name,
       fieldId: prog.fieldId || fields[0]?.id || '',
       stage: prog.location || prog.stage || prog.venue || 'Auditorium Stage',
-      time: prog.time || '10:00 AM',
+      time: getEffectiveProgramTime(prog, activeSummit),
       maxMarks: prog.maxMarks || 10,
       defaultAllowedPerTeam: prog.defaultAllowedPerTeam || 1,
       assignedJudges: getEffectiveAssignedJudgeIds(prog),
@@ -637,6 +669,14 @@ export const ProgramManagement = () => {
   const handleSaveEditProgram = (e) => {
     e.preventDefault();
     if (!editingProgram) return;
+    const progSummit = summits.find((s) => s.id === (editProgForm.summitId || editingProgram.summitId)) || activeSummit;
+    const summitDefaultTime = getSummitEventTime(progSummit);
+    const normalizedInputTime = cleanTimeString(formatTimeTo12h(editProgForm.time));
+    const isCustom = Boolean(
+      normalizedInputTime &&
+      (!summitDefaultTime || normalizedInputTime !== summitDefaultTime)
+    );
+    const savedTime = normalizedInputTime || summitDefaultTime || '';
 
     updateProgram(editingProgram.id, {
       name: editProgForm.name,
@@ -644,7 +684,8 @@ export const ProgramManagement = () => {
       stage: editProgForm.stage,
       location: editProgForm.stage,
       venue: editProgForm.stage,
-      time: editProgForm.time,
+      time: savedTime,
+      hasCustomTime: isCustom,
       maxMarks: Number(editProgForm.maxMarks) || 10,
       defaultAllowedPerTeam: Number(editProgForm.defaultAllowedPerTeam) || 1,
       assignedJudges: editProgForm.assignedJudges,
@@ -1634,12 +1675,14 @@ export const ProgramManagement = () => {
                 />
               </div>
               <div>
-                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Scheduled Time</label>
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                  Scheduled Time {activeSummitDefaultTime ? <span className="text-[10px] text-[#0E7C86] font-normal">(Blank = Summit {activeSummitDefaultTime})</span> : null}
+                </label>
                 <input
                   type="text"
                   value={newCustomProg.time}
                   onChange={(e) => setNewCustomProg(prev => ({ ...prev, time: e.target.value }))}
-                  placeholder="e.g., 10:00 AM"
+                  placeholder={activeSummitDefaultTime || 'e.g., 10:00 AM'}
                   className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-xs"
                 />
               </div>
@@ -1698,9 +1741,13 @@ export const ProgramManagement = () => {
               Active Summit Management
             </span>
             <span className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
-              activeSummit.registrationLocked ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+              activeSummitLock.isLocked ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300' : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
             }`}>
-              {activeSummit.registrationLocked ? 'Registration Locked' : 'Registration Open'}
+              {activeSummitLock.isDeadlineLocked
+                ? 'Registration Locked (Deadline Passed)'
+                : activeSummitLock.isLocked
+                  ? 'Registration Locked'
+                  : 'Registration Open'}
             </span>
           </div>
 
@@ -1734,25 +1781,37 @@ export const ProgramManagement = () => {
               <Calendar className="w-3.5 h-3.5 text-[#0E7C86]" />
               {activeSummit.date}
             </span>
+            {activeSummitDefaultTime && (
+              <span className="flex items-center gap-1 font-mono font-semibold text-[#0E7C86] dark:text-teal-300">
+                <Clock className="w-3.5 h-3.5" />
+                {activeSummitDefaultTime}
+              </span>
+            )}
             <span className="flex items-center gap-1">
               <MapPin className="w-3.5 h-3.5 text-[#334E73]" />
               {activeSummit.venue}
             </span>
+            {activeSummitLock.deadlineLabel && (
+              <span className={`flex items-center gap-1 text-[11px] font-semibold ${activeSummitLock.isDeadlineLocked ? 'text-rose-600 dark:text-rose-400' : 'text-slate-500'}`}>
+                <Clock className="w-3 h-3" />
+                Deadline: {activeSummitLock.deadlineLabel}
+              </span>
+            )}
           </div>
         </div>
 
         {/* Header Action Buttons: Responsive 2-col on mobile, flex on desktop */}
         <div className="grid grid-cols-2 sm:flex sm:items-center gap-2 w-full sm:w-auto pt-2 sm:pt-0">
           <button
-            onClick={() => toggleSummitRegistrationLock(activeSummit.id, !activeSummit.registrationLocked, currentUser?.username)}
+            onClick={() => toggleSummitRegistrationLock(activeSummit.id, !activeSummitLock.isLocked, currentUser?.username)}
             className={`min-h-[44px] py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition active:scale-95 ${
-              activeSummit.registrationLocked
+              activeSummitLock.isLocked
                 ? 'bg-rose-50 text-rose-700 hover:bg-rose-100 dark:bg-rose-950/40 dark:text-rose-300'
                 : 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
             }`}
           >
-            {activeSummit.registrationLocked ? <Lock className="w-4 h-4 text-rose-600 shrink-0" /> : <Unlock className="w-4 h-4 text-emerald-600 shrink-0" />}
-            <span className="truncate">{activeSummit.registrationLocked ? 'Unlock Registrations' : 'Lock Registrations'}</span>
+            {activeSummitLock.isLocked ? <Lock className="w-4 h-4 text-rose-600 shrink-0" /> : <Unlock className="w-4 h-4 text-emerald-600 shrink-0" />}
+            <span className="truncate">{activeSummitLock.isLocked ? 'Unlock Registrations' : 'Lock Registrations'}</span>
           </button>
 
           <button
@@ -1913,7 +1972,7 @@ export const ProgramManagement = () => {
                               {fieldObj?.name || 'Foundational'}
                             </span>
                             <span className="font-mono uppercase">{prog.type} ({prog.defaultAllowedPerTeam}/team)</span>
-                            <span>• {prog.time || '10:00 AM'}</span>
+                            <span>• {getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</span>
                             <span className="inline-flex items-center gap-0.5 font-medium text-slate-700 dark:text-slate-300">
                               <MapPin className="w-3 h-3 text-[#0E7C86]" />
                               {prog.location || prog.stage || prog.venue || 'Main Hall'}
@@ -2066,7 +2125,7 @@ export const ProgramManagement = () => {
                           </td>
 
                           <td className="py-3 px-4 text-[11px]">
-                            <div className="font-mono font-semibold text-slate-800 dark:text-slate-200">{prog.time || '10:00 AM'}</div>
+                            <div className="font-mono font-semibold text-slate-800 dark:text-slate-200">{getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</div>
                             <div className="text-slate-500 font-sans text-[11px] flex items-center gap-1 mt-0.5">
                               <MapPin className="w-3 h-3 text-[#0E7C86] shrink-0" />
                               <span className="font-medium text-slate-700 dark:text-slate-300">{prog.location || prog.stage || prog.venue || 'Main Hall'}</span>
@@ -2222,7 +2281,7 @@ export const ProgramManagement = () => {
                                 {fieldObj?.name || 'General'}
                               </span>
                               <span className="font-mono uppercase">{prog.type}</span>
-                              <span>• {prog.time || '10:00 AM'}</span>
+                              <span>• {getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</span>
                               <span className="inline-flex items-center gap-0.5 font-medium text-slate-700 dark:text-slate-300">
                                 <MapPin className="w-3 h-3 text-[#0E7C86]" />
                                 {prog.location || prog.stage || prog.venue || 'Auditorium'}
@@ -2449,7 +2508,7 @@ export const ProgramManagement = () => {
                                 <span className="px-1.5 py-0.2 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 font-semibold">
                                   {fieldObj?.name || 'General'}
                                 </span>
-                                <span>• {prog.time || '10:00 AM'}</span>
+                                <span>• {getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</span>
                                 <span className="flex items-center gap-0.5 text-slate-500 font-medium">
                                   <MapPin className="w-2.5 h-2.5 text-[#0E7C86]" />
                                   <span>{prog.location || prog.stage || prog.venue || 'Auditorium'}</span>
@@ -2674,7 +2733,7 @@ export const ProgramManagement = () => {
                       </h4>
 
                       <div className="flex items-center flex-wrap gap-2 text-xs text-slate-500">
-                        <span className="font-mono">{prog.time || '10:00 AM'}</span>
+                        <span className="font-mono">{getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</span>
                         <span>•</span>
                         <span className="flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
                           <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
@@ -2817,13 +2876,24 @@ export const ProgramManagement = () => {
                 </div>
               </div>
               <div>
-                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Scheduled Time</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300">Scheduled Time</label>
+                  {activeSummitDefaultTime && editProgForm.time !== activeSummitDefaultTime && (
+                    <button
+                      type="button"
+                      onClick={() => setEditProgForm(prev => ({ ...prev, time: activeSummitDefaultTime }))}
+                      className="text-[10px] font-bold text-[#0E7C86] hover:underline cursor-pointer"
+                    >
+                      Use Summit ({activeSummitDefaultTime})
+                    </button>
+                  )}
+                </div>
                 <div className="relative">
                   <input
                     type="text"
                     value={editProgForm.time}
                     onChange={(e) => setEditProgForm(prev => ({ ...prev, time: e.target.value }))}
-                    placeholder="10:00 AM"
+                    placeholder={activeSummitDefaultTime || '10:00 AM'}
                     className="w-full p-2.5 pl-8 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
                   />
                   <Clock className="w-4 h-4 text-slate-400 absolute left-2.5 top-3" />
@@ -3661,7 +3731,14 @@ export const ProgramManagement = () => {
                   type="date"
                   required
                   value={newSummitForm.date}
-                  onChange={(e) => setNewSummitForm({ ...newSummitForm, date: e.target.value })}
+                  onChange={(e) => {
+                    const nextDate = e.target.value;
+                    setNewSummitForm(prev => ({
+                      ...prev,
+                      date: nextDate,
+                      registrationDeadline: nextDate ? `${nextDate}T18:00` : prev.registrationDeadline
+                    }));
+                  }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                 />
               </div>
@@ -3675,6 +3752,31 @@ export const ProgramManagement = () => {
                   onChange={(e) => setNewSummitForm({ ...newSummitForm, venue: e.target.value })}
                   placeholder="Campus Auditorium"
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
+                />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Event Time {newSummitForm.eventTime ? <span className="text-[#0E7C86]">({formatTimeTo12h(newSummitForm.eventTime)})</span> : null}
+                </label>
+                <input
+                  type="time"
+                  value={toTimeInputValue(newSummitForm.eventTime, '10:00')}
+                  onChange={(e) => setNewSummitForm(prev => ({ ...prev, eventTime: formatTimeTo12h(e.target.value) || '10:00 AM' }))}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                />
+              </div>
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Registration Deadline
+                </label>
+                <input
+                  type="datetime-local"
+                  required
+                  value={toDateTimeLocalInput(newSummitForm.registrationDeadline, newSummitForm.date)}
+                  onChange={(e) => setNewSummitForm(prev => ({ ...prev, registrationDeadline: e.target.value }))}
+                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px]"
                 />
               </div>
             </div>

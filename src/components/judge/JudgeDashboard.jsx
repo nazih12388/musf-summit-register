@@ -2,6 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { getEffectiveProgramTime } from '../../utils/summitSchedule';
 import {
   Gavel,
   Lock,
@@ -842,7 +843,9 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                       ? getSectionDisplayName(prog.sectionId, sections)
                       : prog.division || 'All';
                     const formatLabel = prog.type === 'group' || prog.isGroup ? 'Group' : 'Individual';
-                    const timeVenue = [prog.date, prog.time, prog.location || prog.venue || prog.stage].filter(Boolean).join(' • ');
+                    const smObj = (summits || []).find((s) => s.id === prog.summitId);
+                    const effTime = getEffectiveProgramTime(prog, smObj);
+                    const timeVenue = [prog.date, effTime, prog.location || prog.venue || prog.stage].filter(Boolean).join(' • ');
 
                     const badgeText = progLocked ? 'Closed' : isScored ? 'Scored' : 'Open';
                     const badgeClass = progLocked
@@ -1334,7 +1337,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                         <div className="min-w-0">
                           <p className="font-bold text-sm truncate">{prog.name}</p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {sm?.name || 'Summit'} &middot; {[prog.location || prog.venue || prog.stage, prog.time].filter(Boolean).join(' • ') || 'Venue not set'}
+                            {sm?.name || 'Summit'} &middot; {[prog.location || prog.venue || prog.stage, getEffectiveProgramTime(prog, sm)].filter(Boolean).join(' • ') || 'Venue not set'}
                           </p>
                         </div>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${

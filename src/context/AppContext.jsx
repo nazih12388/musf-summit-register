@@ -6,6 +6,12 @@ import {
   doesStudentMatchProgramSection
 } from '../utils/classSection';
 import {
+  cleanTimeString,
+  formatTimeTo12h,
+  getSummitEventTime,
+  getSummitLockState
+} from '../utils/summitSchedule';
+import {
   INITIAL_SECTIONS,
   INITIAL_CLASSES,
   INITIAL_TEAMS,
@@ -1868,6 +1874,21 @@ export const AppProvider = ({ children }) => {
         });
       }
 
+      const targetSummitObj = summitsMap[summitId] || summits.find(s => s.id === summitId);
+      const summitDefaultTime = getSummitEventTime(targetSummitObj);
+      const rawProgramTime = cleanTimeString(formatTimeTo12h(programData.time || ''));
+      const hasCustomTime =
+        programData.hasCustomTime === true ||
+        Boolean(
+          rawProgramTime &&
+          summitDefaultTime &&
+          rawProgramTime !== summitDefaultTime &&
+          rawProgramTime !== '10:00 AM'
+        );
+      const resolvedProgramTime = hasCustomTime
+        ? rawProgramTime
+        : summitDefaultTime || rawProgramTime || '';
+
       const newProg = {
         id: 'p_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
         summitId,
@@ -1880,8 +1901,9 @@ export const AppProvider = ({ children }) => {
         location: programData.location || programData.stage || programData.venue || 'Auditorium',
         venue: programData.venue || programData.location || programData.stage || 'Auditorium',
         topic: String(programData.topic || '').trim(),
-        date: programData.date || summitsMap[summitId]?.date || summitsMap[summitId]?.startDate || '',
-        time: programData.time || '10:00 AM',
+        date: programData.date || targetSummitObj?.date || targetSummitObj?.startDate || '',
+        time: resolvedProgramTime,
+        hasCustomTime: Boolean(hasCustomTime),
         maxMarks: 10,
         defaultAllowedPerTeam: allowed,
         teamAllocations,
@@ -2024,19 +2046,51 @@ export const AppProvider = ({ children }) => {
       return cloned.length;
     };
 
-    const toggleSummitRegistrationLock = (summitId, locked, actor) => {
-      const summit = summitsMap[summitId];
-      setSummits(prev => prev.map(s => s.id === summitId ? { ...s, registrationLocked: locked } : s));
-      setPrograms(prev => prev.map(p => p.summitId === summitId ? { ...p, registrationLocked: locked } : p));
-      addAuditLog(actor, locked ? 'LOCK_REGISTRATION' : 'UNLOCK_REGISTRATION', `Set registration lock=${locked} for Summit ${summitId}`);
+    const toggleSummitRegistrationLock = async (summitId, lockedOrActor, maybeActor) => {
+      const summit = summitsMap[summitId] || summits.find(s => s.id === summitId);
+      if (!summit) return;
+      const currentLockState = getSummitLockState(summit);
+      const isBoolArg = typeof lockedOrActor === 'boolean';
+      const finalLocked = isBoolArg ? lockedOrActor : !currentLockState.isLocked;
+      const actor = isBoolArg ? maybeActor : lockedOrActor;
+
+      const updatedSummit = {
+        ...summit,
+        registrationLocked: finalLocked,
+        reopenedAfterDeadline: finalLocked ? false : Boolean(currentLockState.deadlinePassed)
+      };
+
+      setSummits(prev => prev.map(s => (s.id === summitId ? updatedSummit : s)));
+      const affectedProgs = [];
+      setPrograms(prev =>
+        prev.map(p => {
+          if (p.summitId === summitId) {
+            const nextP = {
+              ...p,
+              registrationLocked: finalLocked,
+              reopenedAfterDeadline: finalLocked ? false : Boolean(currentLockState.deadlinePassed)
+            };
+            affectedProgs.push(nextP);
+            return nextP;
+          }
+          return p;
+        })
+      );
+
+      await ensureAuthRoleDocSynced();
+      await saveDoc(COLLECTIONS.SUMMITS, summitId, updatedSummit);
+      if (affectedProgs.length > 0) {
+        await batchSaveDocs(COLLECTIONS.PROGRAMS, affectedProgs, 50).catch(() => {});
+      }
+      addAuditLog(actor, finalLocked ? 'LOCK_REGISTRATION' : 'UNLOCK_REGISTRATION', `Set registration lock=${finalLocked} for Summit ${summitId}`);
 
       // Notify all team leaders
       const allLeaders = students.filter(s => s.isLeader);
       allLeaders.forEach(ldr => {
         sendNotification(
           ldr.id,
-          locked ? 'Registration Locked' : 'Registration Re-Opened',
-          `Student nomination & registration for "${summit?.name || 'Summit'}" is now ${locked ? 'LOCKED' : 'OPEN'}.`,
+          finalLocked ? 'Registration Locked' : 'Registration Re-Opened',
+          `Student nomination & registration for "${summit?.name || 'Summit'}" is now ${finalLocked ? 'LOCKED' : 'OPEN'}.`,
           'alert'
         );
       });
@@ -2058,8 +2112,14 @@ export const AppProvider = ({ children }) => {
         actor?.includes?.('chairman') ||
         actor?.role === 'executive';
       const summit = summitsMap[prog.summitId];
-      if ((prog.registrationLocked || summit?.registrationLocked) && !isAdmin) {
-        return { success: false, error: 'Registration is locked for this summit/program. Only administrators can make modifications.' };
+      const lockState = getSummitLockState(summit, prog);
+      if (lockState.isLocked && !isAdmin) {
+        return {
+          success: false,
+          error: lockState.isDeadlineLocked
+            ? 'Registration deadline has passed and nominations are automatically locked for this summit.'
+            : 'Registration is locked for this summit/program. Only administrators can make modifications.'
+        };
       }
 
       const team = teamsMap[teamId] || teams.find(t => t.id === teamId) || teams[0];
@@ -2262,8 +2322,14 @@ export const AppProvider = ({ children }) => {
         actor?.includes?.('chairman') ||
         actor?.role === 'executive';
 
-      if ((prog?.registrationLocked || summit?.registrationLocked) && !isAdmin) {
-        return { success: false, error: 'Registration is locked for this summit. Only administrators can remove entries.' };
+      const lockState = getSummitLockState(summit, prog);
+      if (lockState.isLocked && !isAdmin) {
+        return {
+          success: false,
+          error: lockState.isDeadlineLocked
+            ? 'Registration deadline has passed and entries are automatically locked.'
+            : 'Registration is locked for this summit. Only administrators can remove entries.'
+        };
       }
 
       const st = students.find(s => s.id === entry.studentId);
@@ -3071,21 +3137,31 @@ export const AppProvider = ({ children }) => {
 
     // SUMMITS CRUD
     const addSummit = (data, actor) => {
-      const monthKey = data.month || (data.date ? data.date.slice(0, 7) : new Date().toISOString().slice(0, 7));
+      const summitDate = data.date || new Date().toISOString().slice(0, 10);
+      const monthKey = data.month || summitDate.slice(0, 7);
       const countInMonth = summits.filter(s => (s.month || s.date?.slice(0, 7)) === monthKey).length;
       const autoName = `${formatMonthLabel(monthKey)} - Summit ${countInMonth + 1}`;
+      const normalizedEventTime = cleanTimeString(formatTimeTo12h(data.eventTime ?? data.time ?? '')) || '10:00 AM';
+      const normalizedDeadline = String(data.registrationDeadline || data.deadline || `${summitDate}T18:00`).trim();
 
       const newSummit = {
         id: 'summit_' + Date.now(),
         name: data.name || autoName,
         month: monthKey,
-        date: data.date || new Date().toISOString().slice(0, 10),
+        date: summitDate,
+        eventTime: normalizedEventTime,
+        time: normalizedEventTime,
         venue: data.venue || 'College Auditorium',
-        registrationDeadline: data.registrationDeadline || `${data.date || new Date().toISOString().slice(0, 10)}T18:00`,
-        registrationLocked: false,
+        registrationDeadline: normalizedDeadline,
+        deadline: normalizedDeadline,
+        registrationLocked: Boolean(data.registrationLocked),
+        reopenedAfterDeadline: false,
         status: data.status || 'open'
       };
-      saveDoc(COLLECTIONS.SUMMITS, newSummit.id, newSummit);
+      (async () => {
+        await ensureAuthRoleDocSynced();
+        await saveDoc(COLLECTIONS.SUMMITS, newSummit.id, newSummit);
+      })();
       setSummits(prev => [...prev, newSummit]);
       addAuditLog(actor, 'ADD_SUMMIT', `Created summit: ${newSummit.name}`);
       return newSummit;
@@ -3205,14 +3281,63 @@ export const AppProvider = ({ children }) => {
     };
 
     const updateSummit = (id, updates, actor) => {
-      setSummits(prev => prev.map(s => {
-        if (s.id === id) {
-          const next = { ...s, ...updates };
-          saveDoc(COLLECTIONS.SUMMITS, id, next);
-          return next;
+      const existing = summits.find(s => s.id === id);
+      if (!existing) return;
+
+      const normalizedUpdates = { ...updates };
+      if (updates.eventTime !== undefined || updates.time !== undefined) {
+        const nextEventTime = cleanTimeString(formatTimeTo12h(updates.eventTime ?? updates.time ?? ''));
+        normalizedUpdates.eventTime = nextEventTime;
+        normalizedUpdates.time = nextEventTime;
+      }
+      if (updates.registrationDeadline !== undefined || updates.deadline !== undefined) {
+        const nextDeadline = String(updates.registrationDeadline ?? updates.deadline ?? '').trim();
+        normalizedUpdates.registrationDeadline = nextDeadline;
+        normalizedUpdates.deadline = nextDeadline;
+        if (nextDeadline !== (existing.registrationDeadline || existing.deadline || '')) {
+          normalizedUpdates.reopenedAfterDeadline = false;
         }
-        return s;
-      }));
+      }
+      if (updates.registrationLocked === false && existing.registrationLocked === true) {
+        const lockInfo = getSummitLockState({ ...existing, ...normalizedUpdates });
+        if (lockInfo.deadlinePassed) {
+          normalizedUpdates.reopenedAfterDeadline = true;
+        }
+      } else if (updates.registrationLocked === true) {
+        normalizedUpdates.reopenedAfterDeadline = false;
+      }
+
+      const nextSummit = { ...existing, ...normalizedUpdates };
+      setSummits(prev => prev.map(s => (s.id === id ? nextSummit : s)));
+
+      const oldEventTime = getSummitEventTime(existing);
+      const nextEventTime = getSummitEventTime(nextSummit);
+      const updatedProgs = [];
+      if (nextEventTime && nextEventTime !== oldEventTime) {
+        setPrograms(prev =>
+          prev.map(p => {
+            if (p.summitId !== id || p.hasCustomTime === true) return p;
+            const pTime = cleanTimeString(formatTimeTo12h(p.time || ''));
+            const shouldInherit =
+              p.hasCustomTime === false ||
+              !pTime ||
+              pTime === oldEventTime ||
+              (!oldEventTime && pTime === '10:00 AM');
+            if (!shouldInherit) return p;
+            const nextProg = { ...p, time: nextEventTime, hasCustomTime: false };
+            updatedProgs.push(nextProg);
+            return nextProg;
+          })
+        );
+      }
+
+      (async () => {
+        await ensureAuthRoleDocSynced();
+        await saveDoc(COLLECTIONS.SUMMITS, id, nextSummit);
+        if (updatedProgs.length > 0) {
+          await batchSaveDocs(COLLECTIONS.PROGRAMS, updatedProgs, 50).catch(() => {});
+        }
+      })();
       addAuditLog(actor, 'UPDATE_SUMMIT', `Updated summit ${id}`);
     };
 

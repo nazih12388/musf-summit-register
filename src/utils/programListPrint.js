@@ -1,4 +1,5 @@
 import { printHtmlDocument } from './printHelper';
+import { getEffectiveProgramTime } from './summitSchedule';
 
 function esc(val) {
   return String(val ?? '')
@@ -541,7 +542,7 @@ function buildVenueGroups({
       cleanValue(summit?.venue) ||
       'Main Venue';
     const venueTitle = toProperTitleCase(rawVenue) || 'Main Venue';
-    const timeLabel = formatTimeLabel(prog.time);
+    const timeLabel = formatTimeLabel(getEffectiveProgramTime(prog, summit));
     const groupKey = `${venueTitle.toLowerCase()}__${timeLabel.toLowerCase()}`;
     if (!venueMap.has(groupKey)) {
       venueMap.set(groupKey, {

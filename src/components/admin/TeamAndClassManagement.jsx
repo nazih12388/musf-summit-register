@@ -5,6 +5,7 @@ import { useLanguage } from '../../context/LanguageContext';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { BulkTeamAssignment } from './BulkTeamAssignment';
+import { getEffectiveProgramTime } from '../../utils/summitSchedule';
 import {
   Shield,
   Layers,
@@ -857,7 +858,7 @@ export const TeamAndClassManagement = () => {
                                     </td>
                                     <td className="p-3 text-slate-500">
                                       <div>{prog.location || prog.stage || prog.venue || activeSummit?.venue || 'College Auditorium'}</div>
-                                      <div className="text-[10px] text-slate-400">{prog.time || activeSummit?.date || 'Scheduled'}</div>
+                                      <div className="text-[10px] text-slate-400">{getEffectiveProgramTime(prog, activeSummit) || activeSummit?.date || 'Scheduled'}</div>
                                     </td>
                                     <td className="p-3">
                                       {progEntries.length === 0 ? (
@@ -1225,7 +1226,7 @@ export const TeamAndClassManagement = () => {
                             </td>
                             <td className="border border-slate-300 p-2 font-bold text-slate-900">
                               {prog.name}
-                              <div className="text-[10px] text-slate-500 font-normal">{prog.venue || summit?.venue || 'Campus'} • {prog.time || 'Scheduled'}</div>
+                              <div className="text-[10px] text-slate-500 font-normal">{prog.venue || summit?.venue || 'Campus'} • {getEffectiveProgramTime(prog, summit) || 'Scheduled'}</div>
                             </td>
                             <td className="border border-slate-300 p-2 uppercase font-mono text-[10px] font-semibold">
                               {prog.sectionId === 'thamheediyya' ? 'Thamheediyya' : 'Aliya'}

@@ -1,0 +1,238 @@
+/**
+ * Shared Summit Event Time, Program Default Time Inheritance,
+ * and Automatic Deadline Lock Utilities.
+ */
+
+export function cleanTimeString(val) {
+  const s = String(val ?? '').trim();
+  if (!s || /^(nill|nil|null|undefined|tbd|schedule tbd|n\/a|none|—|-)$/i.test(s)) {
+    return '';
+  }
+  return s;
+}
+
+export function formatTimeTo12h(raw) {
+  const cleaned = cleanTimeString(raw);
+  if (!cleaned) return '';
+  // Already 12-hour formatted (e.g. "10:00 AM", "2:30 pm")
+  const match12 = cleaned.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (match12) {
+    const h = Number(match12[1]);
+    const m = String(match12[2] || '00').padStart(2, '0');
+    const ap = match12[3].toUpperCase();
+    return `${String(h).padStart(2, '0')}:${m} ${ap}`;
+  }
+  // 24-hour HH:MM (e.g. from <input type="time">)
+  const match24 = cleaned.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (match24) {
+    const h24 = Number(match24[1]);
+    const m = String(match24[2]).padStart(2, '0');
+    const ap = h24 >= 12 ? 'PM' : 'AM';
+    const h12 = h24 % 12 || 12;
+    return `${String(h12).padStart(2, '0')}:${m} ${ap}`;
+  }
+  return cleaned;
+}
+
+export function toTimeInputValue(raw, fallback = '10:00') {
+  const cleaned = cleanTimeString(raw);
+  if (!cleaned) return fallback;
+  const match12 = cleaned.match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)$/i);
+  if (match12) {
+    let h = Number(match12[1]) % 12;
+    if (match12[3].toUpperCase() === 'PM') h += 12;
+    const m = String(match12[2] || '00').padStart(2, '0');
+    return `${String(h).padStart(2, '0')}:${m}`;
+  }
+  const match24 = cleaned.match(/^(\d{1,2}):(\d{2})/);
+  if (match24) {
+    return `${String(Number(match24[1])).padStart(2, '0')}:${String(match24[2]).padStart(2, '0')}`;
+  }
+  return fallback;
+}
+
+export function toDateTimeLocalInput(raw, fallbackDate = '') {
+  const s = String(raw ?? '').trim();
+  if (s) {
+    const direct = s.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/);
+    if (direct) return `${direct[1]}T${direct[2]}`;
+    const dOnly = s.match(/^(\d{4}-\d{2}-\d{2})$/);
+    if (dOnly) return `${dOnly[1]}T18:00`;
+    const parsed = new Date(s);
+    if (!Number.isNaN(parsed.getTime())) {
+      const y = parsed.getFullYear();
+      const mo = String(parsed.getMonth() + 1).padStart(2, '0');
+      const d = String(parsed.getDate()).padStart(2, '0');
+      const hh = String(parsed.getHours()).padStart(2, '0');
+      const mm = String(parsed.getMinutes()).padStart(2, '0');
+      return `${y}-${mo}-${d}T${hh}:${mm}`;
+    }
+  }
+  if (fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(String(fallbackDate).trim())) {
+    return `${String(fallbackDate).trim()}T18:00`;
+  }
+  return '';
+}
+
+export function getSummitEventTime(summit) {
+  if (!summit) return '';
+  return formatTimeTo12h(summit.eventTime || summit.time || '');
+}
+
+export function getEffectiveProgramTime(program, summit = null) {
+  if (!program) return getSummitEventTime(summit);
+  const summitTime = getSummitEventTime(summit);
+  const progTime = cleanTimeString(program.time);
+
+  if (program.hasCustomTime === true) {
+    return progTime ? formatTimeTo12h(progTime) : summitTime;
+  }
+  if (program.hasCustomTime === false) {
+    return summitTime || (progTime ? formatTimeTo12h(progTime) : '');
+  }
+  // Legacy records without explicit hasCustomTime flag
+  if (!progTime) return summitTime;
+  if (summitTime && progTime.toUpperCase() === '10:00 AM' && summitTime.toUpperCase() !== '10:00 AM') {
+    return summitTime;
+  }
+  return formatTimeTo12h(progTime);
+}
+
+export function getNowISTNumericKey() {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(new Date());
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    const y = Number(map.year);
+    const mo = Number(map.month);
+    const d = Number(map.day);
+    const h = Number(map.hour) % 24;
+    const mi = Number(map.minute);
+    return y * 100000000 + mo * 1000000 + d * 10000 + h * 100 + mi;
+  } catch {
+    const dt = new Date();
+    return (
+      dt.getFullYear() * 100000000 +
+      (dt.getMonth() + 1) * 1000000 +
+      dt.getDate() * 10000 +
+      dt.getHours() * 100 +
+      dt.getMinutes()
+    );
+  }
+}
+
+export function parseDeadlineNumericKey(deadlineStr) {
+  const s = String(deadlineStr ?? '').trim();
+  if (!s) return null;
+
+  const isoLocal = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/);
+  if (isoLocal && !/[Zz]|[+-]\d{2}:\d{2}$/.test(s)) {
+    const y = Number(isoLocal[1]);
+    const mo = Number(isoLocal[2]);
+    const d = Number(isoLocal[3]);
+    const h = isoLocal[4] != null ? Number(isoLocal[4]) : 23;
+    const mi = isoLocal[5] != null ? Number(isoLocal[5]) : 59;
+    return y * 100000000 + mo * 1000000 + d * 10000 + h * 100 + mi;
+  }
+
+  const parsed = new Date(s);
+  if (Number.isNaN(parsed.getTime())) return null;
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kolkata',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false
+    }).formatToParts(parsed);
+    const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+    return (
+      Number(map.year) * 100000000 +
+      Number(map.month) * 1000000 +
+      Number(map.day) * 10000 +
+      (Number(map.hour) % 24) * 100 +
+      Number(map.minute)
+    );
+  } catch {
+    return (
+      parsed.getFullYear() * 100000000 +
+      (parsed.getMonth() + 1) * 1000000 +
+      parsed.getDate() * 10000 +
+      parsed.getHours() * 100 +
+      parsed.getMinutes()
+    );
+  }
+}
+
+export function isDeadlinePassed(deadlineStr) {
+  const key = parseDeadlineNumericKey(deadlineStr);
+  if (!key) return false;
+  return getNowISTNumericKey() > key;
+}
+
+export function formatDeadlineDisplay(deadlineStr) {
+  const s = String(deadlineStr ?? '').trim();
+  if (!s) return '';
+  const isoLocal = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/);
+  if (isoLocal && !/[Zz]|[+-]\d{2}:\d{2}$/.test(s)) {
+    const d = new Date(
+      Number(isoLocal[1]),
+      Number(isoLocal[2]) - 1,
+      Number(isoLocal[3]),
+      isoLocal[4] != null ? Number(isoLocal[4]) : 18,
+      isoLocal[5] != null ? Number(isoLocal[5]) : 0
+    );
+    if (!Number.isNaN(d.getTime())) {
+      return d.toLocaleString('en-GB', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+    }
+  }
+  const parsed = new Date(s);
+  if (Number.isNaN(parsed.getTime())) return s;
+  return parsed.toLocaleString('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: true
+  });
+}
+
+export function getSummitLockState(summit, program = null) {
+  const deadlineRaw = summit?.registrationDeadline || summit?.deadline || '';
+  const deadlinePassed = isDeadlinePassed(deadlineRaw);
+  const isManuallyLocked = Boolean(program?.registrationLocked || summit?.registrationLocked);
+  const reopened = Boolean(program?.reopenedAfterDeadline || summit?.reopenedAfterDeadline);
+  const isDeadlineLocked = Boolean(deadlinePassed && !reopened);
+  const isLocked = Boolean(isManuallyLocked || isDeadlineLocked);
+
+  return {
+    isLocked,
+    isManuallyLocked,
+    isDeadlineLocked,
+    deadlinePassed,
+    deadlineRaw,
+    deadlineLabel: formatDeadlineDisplay(deadlineRaw),
+    reason: isManuallyLocked
+      ? 'Locked by Official'
+      : isDeadlineLocked
+        ? 'Deadline Passed'
+        : 'Open'
+  };
+}

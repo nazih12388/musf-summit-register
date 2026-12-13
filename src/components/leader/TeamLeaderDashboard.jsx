@@ -18,6 +18,11 @@ import { isNotificationForUser } from '../../utils/notifications';
 import { printTeamLeaderProgramList } from '../../utils/programListPrint';
 import { printSingleStudentReport } from '../../utils/studentReportPrint';
 import {
+  getEffectiveProgramTime,
+  getSummitEventTime,
+  getSummitLockState
+} from '../../utils/summitSchedule';
+import {
   doesStudentMatchProgramSection,
   getEffectiveStudentSectionId,
   getSectionDisplayName
@@ -369,6 +374,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
   }, [publishedSummits, nominationSummitId]);
 
   const activeNominationSummit = publishedSummits.find(s => s.id === nominationSummitId) || publishedSummits[0];
+  const nominationLockState = getSummitLockState(activeNominationSummit);
+  const nominationSummitEventTime = getSummitEventTime(activeNominationSummit);
 
   const selectedFieldFilterStudent = useMemo(
     () => myMembers.find((m) => m.id === nominationFieldStudentId) || null,
@@ -453,6 +460,14 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
   const handleNominateSubmit = (e) => {
     e.preventDefault();
     if (!nominatingProgram) return;
+    if (nominationLockState.isLocked) {
+      setNominationError(
+        nominationLockState.isDeadlineLocked
+          ? 'Registration deadline has passed and nominations are locked.'
+          : 'Registration is locked for this summit.'
+      );
+      return;
+    }
 
     const leaderTitle = `${currentUser.name} (${currentUser.leaderRole === 'leader2' ? 'Leader 2' : 'Leader 1'})`;
 
@@ -609,7 +624,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
           id: `prog_${prog.id}`,
           name: prog.name || 'Summit Program',
           date: prog.date || '',
-          time: prog.time || '',
+          time: getEffectiveProgramTime(prog, activeNominationSummit) || '',
           source: 'summit'
         });
       }
@@ -1318,14 +1333,35 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {nominationSummitEventTime && (
+                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 flex items-center gap-1">
+                  <Clock className="w-3.5 h-3.5" />
+                  <span>{nominationSummitEventTime}</span>
+                </span>
+              )}
+              {nominationLockState.deadlineLabel && (
+                <span className={`px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1 ${
+                  nominationLockState.isDeadlineLocked
+                    ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300'
+                    : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                }`}>
+                  <span>Deadline: {nominationLockState.deadlineLabel}</span>
+                </span>
+              )}
               {activeNominationSummit && (
-                <span className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${activeNominationSummit.registrationLocked
+                <span className={`px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 ${nominationLockState.isLocked
                     ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
                     : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
                   }`}>
-                  {activeNominationSummit.registrationLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
-                  <span>{activeNominationSummit.registrationLocked ? 'Registration Locked by Admin' : 'Nomination Window Open'}</span>
+                  {nominationLockState.isLocked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
+                  <span>
+                    {nominationLockState.isDeadlineLocked
+                      ? 'Registration Locked (Deadline Passed)'
+                      : nominationLockState.isLocked
+                        ? 'Registration Locked by Admin'
+                        : 'Nomination Window Open'}
+                  </span>
                 </span>
               )}
             </div>
@@ -1372,7 +1408,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
 
                       <div className="text-xs text-slate-400 flex items-center flex-wrap gap-3">
                         <span>Format: <strong className="text-slate-700 dark:text-slate-300 uppercase font-mono">{prog.type}</strong></span>
-                        <span>Time: <strong className="text-slate-700 dark:text-slate-300">{prog.time}</strong></span>
+                        <span>Time: <strong className="text-slate-700 dark:text-slate-300">{getEffectiveProgramTime(prog, activeNominationSummit) || 'TBD'}</strong></span>
                         <span>Venue: <strong className="text-slate-700 dark:text-slate-300">{prog.location || prog.stage || prog.venue}</strong></span>
                       </div>
 
@@ -1425,7 +1461,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                                     <div className="min-w-0">
                                       <strong className="text-slate-900 dark:text-white font-semibold">{displayTitle}</strong>
                                     </div>
-                                    {!activeNominationSummit.registrationLocked && (
+                                    {!nominationLockState.isLocked && (
                                       <button
                                         onClick={() => removeStudentEntry(
                                           e.id,
@@ -1461,11 +1497,17 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                     <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end">
                       <button
                         onClick={() => handleOpenNominateModal(prog)}
-                        disabled={activeNominationSummit.registrationLocked || isFilled}
+                        disabled={nominationLockState.isLocked || isFilled}
                         className="px-3.5 py-1.5 rounded-xl bg-[#0F2A4A] hover:bg-[#1E3A5F] text-white text-xs font-semibold flex items-center gap-1.5 transition disabled:opacity-50"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
-                        <span>{isFilled ? 'Slots Full' : 'Nominate Student'}</span>
+                        <span>
+                          {nominationLockState.isLocked
+                            ? 'Registration Locked'
+                            : isFilled
+                              ? 'Slots Full'
+                              : 'Nominate Student'}
+                        </span>
                       </button>
                     </div>
                   </div>

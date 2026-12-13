@@ -18,6 +18,7 @@ import { isNotificationForUser } from '../../utils/notifications';
 import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 import { SummitHistoryScreen } from './screens/SummitHistoryScreen';
 import { getSectionDisplayName } from '../../utils/classSection';
+import { getEffectiveProgramTime } from '../../utils/summitSchedule';
 
 export { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
 
@@ -479,7 +480,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     if (targetDayNum > todayDayNum) return 'Upcoming';
     if (targetDayNum < todayDayNum) return 'Completed';
 
-    const rawTime = cleanSchedStr(entry?.time || prog.time);
+    const rawTime = cleanSchedStr(entry?.time || getEffectiveProgramTime(prog, sm));
     const rawExplicitEnd = cleanSchedStr(entry?.endTime || prog.endTime);
     const timeParts = rawTime ? rawTime.split(/\s*[-–to]+\s*/i) : [];
     const startMins = timeParts[0] ? parseTimeToMinutes(timeParts[0]) : null;
@@ -583,7 +584,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         const divisionLabel = prog.sectionId
           ? getSectionDisplayName(prog.sectionId, sections)
           : prog.division || 'All';
-        const cleanTime = prog.time && !/^nill$/i.test(String(prog.time).trim()) ? String(prog.time).trim() : '';
+        const effectiveTime = getEffectiveProgramTime(prog, sm);
+        const cleanTime = effectiveTime && !/^nill$/i.test(String(effectiveTime).trim()) ? String(effectiveTime).trim() : '';
         const rawStage = prog.location || prog.stage || prog.venue || '';
         const cleanStage = rawStage && !/^nill$/i.test(String(rawStage).trim()) ? String(rawStage).trim() : '';
         const timeVenue = [cleanTime, cleanStage].filter(Boolean).join(' • ') || 'Schedule TBD';
