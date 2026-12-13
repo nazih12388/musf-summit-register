@@ -56,20 +56,27 @@ function deriveClassAndSection(student, fallbackClassName, classesMap, sections)
   };
 }
 
-function resolveParticipantDetails(prog, teamId, entries, students, classesMap, sections) {
+function getSavedTeamColor(team) {
+  const c = String(team?.color || '').trim();
+  return c || '#0E7C86';
+}
+
+function resolveParticipantDetails(prog, teamId, entries, students, classesMap, sections, teamColor = '') {
   const progEntries = (entries || []).filter(
     (e) => e.programId === prog.id && (!teamId || e.teamId === teamId)
   );
   if (progEntries.length === 0) {
     return {
-      namesHtml: '<span style="color:#94a3b8;font-style:italic;">Not nominated yet</span>',
+      namesHtml: '<span style="color:#94a3b8;font-style:italic;font-weight:400;">Not nominated yet</span>',
       classSectionHtml: '—',
+      topicsHtml: '',
       minClassNum: 9999
     };
   }
 
   const nameLines = [];
   const classLines = [];
+  const topicLines = [];
   let minClassNum = 9999;
 
   const isPlaceholderName = (name) => {
@@ -100,24 +107,29 @@ function resolveParticipantDetails(prog, teamId, entries, students, classesMap, 
     return list;
   };
 
+  const nameStyle = teamColor ? `color:${esc(teamColor)};font-weight:700;` : 'font-weight:700;';
+
   progEntries.forEach((entry) => {
     const members = resolvePrintMembers(entry);
     const topicBadge = entry.topic
       ? ` <span style="display:inline-block;margin-left:4px;padding:1px 5px;border-radius:4px;background:#E6F4F1;color:#0E7C86;font-size:8pt;font-weight:700;">Topic: ${esc(entry.topic)}</span>`
       : '';
+    if (entry.topic && String(entry.topic).trim()) {
+      topicLines.push(String(entry.topic).trim());
+    }
     if (members.length > 0) {
       members.forEach((m, idx) => {
-        const cic = m.cicNo ? ` <span style="color:#64748b;font-size:9pt;">(${esc(m.cicNo)})</span>` : '';
+        const cic = m.cicNo ? ` <span style="color:#64748b;font-size:8.5pt;font-weight:500;">(${esc(m.cicNo)})</span>` : '';
         const prefix = members.length > 1 ? `${idx + 1}. ` : '';
         const badgeSuffix = idx === 0 ? topicBadge : '';
-        nameLines.push(`${prefix}${esc(m.name || 'Student')}${cic}${badgeSuffix}`);
+        nameLines.push(`${prefix}<span style="${nameStyle}">${esc(m.name || 'Student')}</span>${cic}${badgeSuffix}`);
         const derived = deriveClassAndSection(m, entry.className, classesMap, sections);
         if (derived.classNum < minClassNum) minClassNum = derived.classNum;
         classLines.push(esc(derived.label));
       });
     } else if (!isPlaceholderName(entry.studentName || entry.participantName || entry.groupName)) {
       const stName = entry.studentName || entry.participantName || 'Student';
-      nameLines.push(`${esc(stName)}${topicBadge}`);
+      nameLines.push(`<span style="${nameStyle}">${esc(stName)}</span>${topicBadge}`);
       const derived = deriveClassAndSection(null, entry.className, classesMap, sections);
       if (derived.classNum < minClassNum) minClassNum = derived.classNum;
       classLines.push(esc(derived.label));
@@ -127,11 +139,119 @@ function resolveParticipantDetails(prog, teamId, entries, students, classesMap, 
   return {
     namesHtml: nameLines.join('<br/>'),
     classSectionHtml: classLines.join('<br/>'),
+    topicsHtml: Array.from(new Set(topicLines)).map((tp) => esc(tp)).join('<br/>'),
     minClassNum
   };
 }
 
 const COMMON_PRINT_STYLES = `
+  @page {
+    size: A4 portrait;
+    margin: 11mm 10mm 15mm 10mm;
+    @bottom-left {
+      content: "musf-wafy-union.web.app";
+      font-size: 8pt;
+      color: #64748b;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+    @bottom-right {
+      content: "Page " counter(page) " of " counter(pages);
+      font-size: 8pt;
+      color: #64748b;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    }
+  }
+  .pl-navy-header {
+    background: #0F2A4A !important;
+    color: #ffffff !important;
+    padding: 12px 16px;
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+  .pl-eyebrow {
+    font-size: 8pt;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #5EEAD4 !important;
+    margin: 0 0 2px 0;
+  }
+  .pl-navy-title {
+    font-size: 16pt;
+    font-weight: 800;
+    color: #ffffff !important;
+    margin: 0;
+    line-height: 1.15;
+  }
+  .pl-navy-sub {
+    font-size: 9pt;
+    color: #CBD5E1 !important;
+    margin: 3px 0 0 0;
+  }
+  .pl-navy-meta {
+    text-align: right;
+    font-size: 8.5pt;
+    color: #E2E8F0 !important;
+    line-height: 1.45;
+  }
+  .pl-field-banner {
+    background: #FEF9E7 !important;
+    border: 1.5px solid #C9A227 !important;
+    border-radius: 6px;
+    padding: 7px 12px;
+    margin-bottom: 8px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 9.5pt;
+  }
+  .pl-field-label {
+    font-size: 8.5pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: #92400E !important;
+  }
+  .pl-field-value {
+    font-size: 11pt;
+    font-weight: 800;
+    color: #0F2A4A !important;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+    margin-left: 6px;
+  }
+  .pl-team-legend {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px;
+    padding: 5px 10px;
+    background: #F8FAFC !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 6px;
+    margin-bottom: 12px;
+    font-size: 8.5pt;
+  }
+  .pl-venue-bar {
+    background: #0E7C86 !important;
+    color: #ffffff !important;
+    padding: 5px 10px;
+    border-radius: 5px 5px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font-size: 9.5pt;
+    font-weight: 800;
+    margin-top: 10px;
+    page-break-after: avoid;
+    break-after: avoid;
+  }
   .pl-header {
     display: flex;
     justify-content: space-between;
@@ -155,26 +275,29 @@ const COMMON_PRINT_STYLES = `
     font-size: 9.5pt;
   }
   .pl-section-heading {
-    font-size: 11.5pt;
+    font-size: 11pt;
     font-weight: 700;
-    color: #0E7C86;
-    margin: 14px 0 6px 0;
+    color: #0F2A4A;
+    margin: 12px 0 6px 0;
     padding-bottom: 3px;
-    border-bottom: 1px solid #CBD5E1;
+    border-bottom: 1.5px solid #0E7C86;
+  }
+  .pl-table {
+    margin-bottom: 10px;
   }
   .pl-table th {
     background: #0F2A4A !important;
     color: #ffffff !important;
-    font-size: 8.5pt;
+    font-size: 8pt;
     text-transform: uppercase;
     letter-spacing: 0.04em;
-    padding: 7px 8px;
+    padding: 6px 8px;
     text-align: left;
     border: 1px solid #0F2A4A;
   }
   .pl-table td {
     padding: 6px 8px;
-    font-size: 9.5pt;
+    font-size: 9pt;
     border: 1px solid #CBD5E1;
     vertical-align: top;
   }
@@ -187,6 +310,15 @@ const COMMON_PRINT_STYLES = `
     font-weight: 700;
     background: #E0F2F1;
     color: #0E7C86;
+  }
+  .pl-footer-strip {
+    margin-top: 12px;
+    padding-top: 6px;
+    border-top: 1px solid #CBD5E1;
+    display: flex;
+    justify-content: space-between;
+    font-size: 8pt;
+    color: #64748b;
   }
 `;
 
@@ -224,10 +356,11 @@ export function printTeamLeaderProgramList({
     year: 'numeric'
   });
 
+  const teamColor = getSavedTeamColor(team);
   const sortedAssigned = assignedPrograms
     .map((prog) => ({
       prog,
-      details: resolveParticipantDetails(prog, teamId, entries, students, classesMap, sections)
+      details: resolveParticipantDetails(prog, teamId, entries, students, classesMap, sections, teamColor)
     }))
     .sort((a, b) => a.details.minClassNum - b.details.minClassNum);
 
@@ -301,25 +434,35 @@ export function printTeamLeaderProgramList({
       : '';
   const summitTitlePrefix = summit?.name ? `${esc(summit.name)} — ` : '';
   const contentHtml = `
-    <div class="pl-header">
+    <div class="pl-navy-header">
       <div>
-        <h1 class="pl-title">MUSF Union • ${summitTitlePrefix}Team Program List</h1>
-        <p class="pl-sub">Majlis Umariyya Students Federation • Official House Allocation Sheet</p>
+        <div class="pl-eyebrow">MUSF UNION | FINE ARTS</div>
+        <h1 class="pl-navy-title">${summitTitlePrefix}Program List</h1>
+        <p class="pl-navy-sub">Programme schedule with team nominations</p>
       </div>
-      <div class="pl-meta">
-        <div><strong>Printed:</strong> ${esc(printedDate)}</div>
-        ${summit?.name ? `<div><strong>Summit:</strong> ${esc(summit.name)}</div>` : ''}
-        ${activeSkillLabel ? `<div><strong>Skill:</strong> ${esc(activeSkillLabel)}</div>` : ''}
-        <div><strong>Team:</strong> ${esc(team?.name || 'House Team')}</div>
+      <div class="pl-navy-meta">
+        <div><strong>Date:</strong> ${esc(summit?.date || printedDate)}</div>
+        ${summit?.venue ? `<div><strong>Venue:</strong> ${esc(summit.venue)}</div>` : ''}
+        <div><strong>Leader:</strong> ${esc(leaderName || 'Team Leader')}</div>
       </div>
     </div>
 
-    <div class="pl-summary">
-      ${summit?.name ? `<div><strong>Summit:</strong> ${esc(summit.name)}</div>` : ''}
-      ${activeSkillLabel ? `<div><strong>Skill:</strong> ${esc(activeSkillLabel)}</div>` : ''}
-      <div><strong>Team Name:</strong> ${esc(team?.name || 'House Team')}</div>
-      <div><strong>Team Leader:</strong> ${esc(leaderName || 'Team Leader')}</div>
-      <div><strong>Assigned Programs:</strong> ${assignedPrograms.length}</div>
+    <div class="pl-field-banner">
+      <div>
+        <span class="pl-field-label">FIELD:</span>
+        <span class="pl-field-value">${esc(activeSkillLabel ? activeSkillLabel.toUpperCase() : 'ALL FIELDS')}</span>
+      </div>
+      <div style="font-size:8.5pt;color:#475569;">
+        <strong>Assigned Programs:</strong> ${assignedPrograms.length}
+      </div>
+    </div>
+
+    <div class="pl-team-legend">
+      <strong>Team colour:</strong>
+      <span style="display:inline-flex;align-items:center;gap:4px;">
+        <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${esc(teamColor)};"></span>
+        <span style="color:${esc(teamColor)};font-weight:700;">${esc(team?.name || 'House Team')}</span>
+      </span>
     </div>
 
     <table class="pl-table">
@@ -337,6 +480,10 @@ export function printTeamLeaderProgramList({
       </tbody>
     </table>
     ${scheduleSectionHtml}
+    <div class="pl-footer-strip">
+      <span>musf-wafy-union.web.app</span>
+      <span>MUSF Union • Printed ${esc(printedDate)}</span>
+    </div>
   `;
 
   return printHtmlDocument({
@@ -382,56 +529,78 @@ export function printFineArtsProgramList({
   });
 
   const renderProgramRow = (prog, idx, targetTeamId = null) => {
-    const summit = summitsMap[prog.summitId];
-    const stage = prog.location || prog.stage || prog.venue || 'Main Stage';
-    const schedule = [prog.date || summit?.date, prog.time].filter(Boolean).join(' • ') || 'TBD';
-    const status = prog.status === 'completed' || prog.resultsPublished ? 'Completed' : prog.registrationLocked ? 'Locked' : 'Open';
+    const summitObj = summitsMap[prog.summitId] || summit;
     const secLabel = prog.sectionId === 'both' ? 'All Sections' : getSectionDisplayName(prog.sectionId, sections);
-    const progTopicHtml = prog.topic
-      ? `<div style="font-size:8pt;color:#0E7C86;font-weight:700;margin-top:2px;">Topic: ${esc(prog.topic)}</div>`
-      : '';
+    const fldName = getProgramSkillLabel(prog, fieldsMap);
 
     let participantsCell = '';
-    let classCell = '';
+    const topicSet = [];
+    if (prog.topic && String(prog.topic).trim()) {
+      topicSet.push(esc(String(prog.topic).trim()));
+    }
 
     if (targetTeamId) {
-      const { namesHtml, classSectionHtml } = resolveParticipantDetails(
+      const targetTeamObj = (teams || []).find((t) => t.id === targetTeamId);
+      const tColor = getSavedTeamColor(targetTeamObj);
+      const { namesHtml } = resolveParticipantDetails(
         prog,
         targetTeamId,
         entries,
         students,
         classesMap,
-        sections
+        sections,
+        tColor
       );
       participantsCell = namesHtml;
-      classCell = classSectionHtml;
+      (entries || [])
+        .filter((e) => e.programId === prog.id && e.teamId === targetTeamId && e.topic && String(e.topic).trim())
+        .forEach((e) => {
+          const tp = esc(String(e.topic).trim());
+          if (!topicSet.includes(tp)) topicSet.push(tp);
+        });
     } else {
       const teamParts = (teams || [])
         .filter((t) => prog.teamAllocations?.[t.id]?.assigned !== false)
         .map((t) => {
-          const { namesHtml } = resolveParticipantDetails(prog, t.id, entries, students, classesMap, sections);
-          return `<div><strong>${esc(t.name)}:</strong> ${namesHtml}</div>`;
+          const tColor = getSavedTeamColor(t);
+          const { namesHtml } = resolveParticipantDetails(
+            prog,
+            t.id,
+            entries,
+            students,
+            classesMap,
+            sections,
+            tColor
+          );
+          const teamTopicEntries = (entries || []).filter(
+            (e) => e.programId === prog.id && e.teamId === t.id && e.topic && String(e.topic).trim()
+          );
+          teamTopicEntries.forEach((e) => {
+            const label = `<span style="color:${esc(tColor)};font-weight:700;">${esc(t.name)}:</span> ${esc(String(e.topic).trim())}`;
+            if (!topicSet.includes(label)) topicSet.push(label);
+          });
+          return `<div style="margin-bottom:2px;"><span style="color:${esc(tColor)};font-weight:700;">${esc(t.name)}:</span> ${namesHtml}</div>`;
         });
-      participantsCell = teamParts.join('<hr style="border:none;border-top:1px dashed #E2E8F0;margin:3px 0;"/>') || '—';
-      const { classSectionHtml } = resolveParticipantDetails(prog, null, entries, students, classesMap, sections);
-      classCell = classSectionHtml;
+      participantsCell = teamParts.join('') || '<span style="color:#94a3b8;font-style:italic;">Not nominated yet</span>';
     }
+
+    const topicCell = topicSet.length > 0 ? topicSet.join('<br/>') : '<span style="color:#94a3b8;">—</span>';
+    const metaParts = [
+      secLabel,
+      prog.type || 'individual',
+      prog.time || null,
+      !activeSkillLabel && fldName ? fldName : null
+    ].filter(Boolean);
 
     return `
       <tr class="print-no-break">
-        <td style="width:32px;text-align:center;">${idx + 1}</td>
+        <td style="width:34px;text-align:center;font-weight:700;">${idx + 1}</td>
         <td>
           <strong>${esc(prog.name || prog.title)}</strong><br/>
-          <span style="font-size:8.5pt;color:#64748b;">${esc(secLabel)} • ${esc(prog.type || 'individual')}</span>
-          ${progTopicHtml}
+          <span style="font-size:8pt;color:#64748b;">${esc(metaParts.join(' • '))}</span>
         </td>
         <td>${participantsCell}</td>
-        <td>${classCell}</td>
-        <td>
-          <div><strong>${esc(stage)}</strong></div>
-          <div style="font-size:8.5pt;color:#475569;">${esc(schedule)}</div>
-          <span class="pl-badge">${esc(status)}</span>
-        </td>
+        <td>${topicCell}</td>
       </tr>
     `;
   };
@@ -443,7 +612,75 @@ export function printFineArtsProgramList({
       return aMin - bMin;
     });
 
+  const renderVenueGroupedTables = (progsList, targetTeamId = null) => {
+    const sorted = sortProgramsByClass(progsList, targetTeamId);
+    if (sorted.length === 0) {
+      return `
+        <table class="pl-table">
+          <thead>
+            <tr>
+              <th style="width:34px;text-align:center;">NO.</th>
+              <th style="width:28%;">PROGRAM</th>
+              <th style="width:46%;">PARTICIPANT</th>
+              <th style="width:22%;">TOPIC</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td colspan="4" style="text-align:center;color:#64748b;padding:14px;">No programs found.</td></tr>
+          </tbody>
+        </table>
+      `;
+    }
+
+    const venueMap = new Map();
+    sorted.forEach((p) => {
+      const vName = String(p.location || p.stage || p.venue || summit?.venue || 'Main Venue').trim();
+      const key = vName.toLowerCase();
+      if (!venueMap.has(key)) {
+        venueMap.set(key, { name: vName, progs: [] });
+      }
+      venueMap.get(key).progs.push(p);
+    });
+
+    return Array.from(venueMap.values())
+      .map((vg, vIdx) => {
+        const times = Array.from(
+          new Set(
+            vg.progs
+              .map((p) => String(p.time || '').trim())
+              .filter((tm) => tm && !/^nill$/i.test(tm))
+          )
+        );
+        const timeLabel = times.length > 0 ? times.join(', ') : (summit?.date || 'TBD');
+        const venueNo = String(vIdx + 1).padStart(2, '0');
+        return `
+          <div class="pl-venue-bar">
+            <span>${venueNo} &nbsp; ${esc(vg.name.toUpperCase())}</span>
+            <span style="font-size:8.5pt;font-weight:700;">TIME: ${esc(timeLabel)}</span>
+          </div>
+          <table class="pl-table" style="margin-top:0;">
+            <thead>
+              <tr>
+                <th style="width:34px;text-align:center;">NO.</th>
+                <th style="width:28%;">PROGRAM</th>
+                <th style="width:46%;">PARTICIPANT</th>
+                <th style="width:22%;">TOPIC</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${vg.progs.map((p, i) => renderProgramRow(p, i, targetTeamId)).join('')}
+            </tbody>
+          </table>
+        `;
+      })
+      .join('');
+  };
+
   let bodyHtml = '';
+  const activeSkillLabel =
+    skillFilter && skillFilter !== 'all'
+      ? fieldsMap?.[skillFilter]?.name || skillFilter
+      : '';
 
   if (filterMode === 'team') {
     const targetTeams =
@@ -453,26 +690,13 @@ export function printFineArtsProgramList({
 
     bodyHtml = targetTeams
       .map((t) => {
-        const teamProgs = sortProgramsByClass(
-          scopedPrograms.filter((p) => p.teamAllocations?.[t.id]?.assigned !== false),
-          t.id
-        );
+        const teamProgs = scopedPrograms.filter((p) => p.teamAllocations?.[t.id]?.assigned !== false);
+        const tColor = getSavedTeamColor(t);
         return `
-          <div class="pl-section-heading">${esc(t.name)} (${teamProgs.length} Programs)</div>
-          <table class="pl-table">
-            <thead>
-              <tr>
-                <th style="width:32px;text-align:center;">#</th>
-                <th>Program Name</th>
-                <th>Assigned Participants</th>
-                <th>Class &amp; Section</th>
-                <th>Location / Schedule / Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${teamProgs.map((p, i) => renderProgramRow(p, i, t.id)).join('') || '<tr><td colspan="5" style="text-align:center;color:#64748b;">No programs assigned.</td></tr>'}
-            </tbody>
-          </table>
+          <div class="pl-section-heading" style="color:${esc(tColor)};border-bottom-color:${esc(tColor)};">
+            ${esc(t.name)} (${teamProgs.length} Programs)
+          </div>
+          ${renderVenueGroupedTables(teamProgs, t.id)}
         `;
       })
       .join('');
@@ -488,49 +712,17 @@ export function printFineArtsProgramList({
 
     bodyHtml = targetGroups
       .map((secId) => {
-        const secProgs = sortProgramsByClass(
-          filteredProgs.filter((p) => (p.sectionId || 'thamheediyya') === secId),
-          null
-        );
+        const secProgs = filteredProgs.filter((p) => (p.sectionId || 'thamheediyya') === secId);
         if (secProgs.length === 0) return '';
         const secTitle = secId === 'both' ? 'All Sections / Combined' : getSectionDisplayName(secId, sections);
         return `
           <div class="pl-section-heading">${esc(secTitle)} (${secProgs.length} Programs)</div>
-          <table class="pl-table">
-            <thead>
-              <tr>
-                <th style="width:32px;text-align:center;">#</th>
-                <th>Program Name</th>
-                <th>Assigned Participants (By Team)</th>
-                <th>Class &amp; Section</th>
-                <th>Location / Schedule / Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              ${secProgs.map((p, i) => renderProgramRow(p, i, null)).join('')}
-            </tbody>
-          </table>
+          ${renderVenueGroupedTables(secProgs, null)}
         `;
       })
       .join('');
   } else {
-    const sortedAll = sortProgramsByClass(scopedPrograms, null);
-    bodyHtml = `
-      <table class="pl-table">
-        <thead>
-          <tr>
-            <th style="width:32px;text-align:center;">#</th>
-            <th>Program Name</th>
-            <th>Assigned Participants (By Team)</th>
-            <th>Class &amp; Section</th>
-            <th>Location / Schedule / Status</th>
-          </tr>
-        </thead>
-        <tbody>
-          ${sortedAll.map((p, i) => renderProgramRow(p, i, null)).join('') || '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No programs found.</td></tr>'}
-        </tbody>
-      </table>
-    `;
+    bodyHtml = renderVenueGroupedTables(scopedPrograms, null);
   }
 
   const baseFilterDesc =
@@ -539,32 +731,61 @@ export function printFineArtsProgramList({
       : filterMode === 'section'
         ? `By Section${filterValue !== 'all' ? `: ${getSectionDisplayName(filterValue, sections)}` : ' (All Sections)'}`
         : 'All Programs';
-  const activeSkillLabel =
-    skillFilter && skillFilter !== 'all'
-      ? fieldsMap?.[skillFilter]?.name || skillFilter
-      : '';
-  const filterDesc = activeSkillLabel ? `${baseFilterDesc} • Skill: ${activeSkillLabel}` : baseFilterDesc;
+
+  const legendTeams =
+    filterMode === 'team' && filterValue && filterValue !== 'all'
+      ? (teams || []).filter((t) => t.id === filterValue)
+      : teams || [];
+
+  const teamLegendHtml = legendTeams
+    .map((t) => {
+      const tColor = getSavedTeamColor(t);
+      return `
+        <span style="display:inline-flex;align-items:center;gap:4px;">
+          <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${esc(tColor)};"></span>
+          <span style="color:${esc(tColor)};font-weight:700;">${esc(t.name)}</span>
+        </span>
+      `;
+    })
+    .join('');
+
+  const summitHeaderTitle = summit?.name ? `${summit.name} — Program List` : title;
 
   const contentHtml = `
-    <div class="pl-header">
+    <div class="pl-navy-header">
       <div>
-        <h1 class="pl-title">${esc(title)}</h1>
-        <p class="pl-sub">${esc(subtitle)}</p>
+        <div class="pl-eyebrow">MUSF UNION | FINE ARTS</div>
+        <h1 class="pl-navy-title">${esc(summitHeaderTitle)}</h1>
+        <p class="pl-navy-sub">Programme schedule with team nominations</p>
       </div>
-      <div class="pl-meta">
-        <div><strong>Date:</strong> ${esc(printedDate)}</div>
-        <div><strong>Filter:</strong> ${esc(filterDesc)}</div>
+      <div class="pl-navy-meta">
+        <div><strong>Date:</strong> ${esc(summit?.date || printedDate)}</div>
+        ${summit?.venue ? `<div><strong>Venue:</strong> ${esc(summit.venue)}</div>` : ''}
+        <div><strong>Filter:</strong> ${esc(baseFilterDesc)}</div>
       </div>
     </div>
 
-    <div class="pl-summary">
-      ${summit?.name ? `<div><strong>Summit:</strong> ${esc(summit.name)}</div>` : ''}
-      <div><strong>Total Programs:</strong> ${scopedPrograms.length}</div>
-      <div><strong>Teams:</strong> ${(teams || []).length}</div>
-      <div><strong>Total Entries:</strong> ${(entries || []).length}</div>
+    <div class="pl-field-banner">
+      <div>
+        <span class="pl-field-label">FIELD:</span>
+        <span class="pl-field-value">${esc(activeSkillLabel ? activeSkillLabel.toUpperCase() : 'ALL FIELDS')}</span>
+      </div>
+      <div style="font-size:8.5pt;color:#475569;">
+        <strong>Programs:</strong> ${scopedPrograms.length} &bull; <strong>Teams:</strong> ${(teams || []).length} &bull; <strong>Nominations:</strong> ${(entries || []).length}
+      </div>
+    </div>
+
+    <div class="pl-team-legend">
+      <strong>Team colour:</strong>
+      ${teamLegendHtml || '<span>—</span>'}
     </div>
 
     ${bodyHtml}
+
+    <div class="pl-footer-strip">
+      <span>musf-wafy-union.web.app</span>
+      <span>Printed ${esc(printedDate)} &bull; ${esc(summit?.name || 'MUSF Fine Arts')}</span>
+    </div>
   `;
 
   return printHtmlDocument({

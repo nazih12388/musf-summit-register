@@ -101,6 +101,7 @@ export const StudentHomeScreen = ({
   team,
   studentAttendanceSummary = null,
   myProgramsList = [],
+  myAllSummitPrograms = [],
   mySummitHistory = [],
   banners = [],
   instagramPosts = [],
@@ -429,8 +430,17 @@ export const StudentHomeScreen = ({
           />
         </div>
 
-        {/* 2.5 SUMMIT ATTENDANCE & MY EVENTS (Visible immediately when attendance is marked or events exist) */}
-        {(studentAttendanceSummary?.firstAttendanceTaken || myProgramsList.length > 0) && (
+        {/* 2.5 SUMMIT ATTENDANCE & MY EVENTS (Always show assigned Summit programs on Student Home) */}
+        {(() => {
+          const homeSummitPrograms =
+            myAllSummitPrograms && myAllSummitPrograms.length > 0
+              ? [
+                  ...myAllSummitPrograms.filter((i) => !i.isCompletedOrPast),
+                  ...myAllSummitPrograms.filter((i) => i.isCompletedOrPast)
+                ]
+              : myProgramsList;
+          if (!studentAttendanceSummary?.firstAttendanceTaken && homeSummitPrograms.length === 0) return null;
+          return (
           <div className="space-y-2.5">
             <SectionHeader
               title={tr('Summit attendance & my events', 'സമ്മിറ്റ് ഹാജറും എന്റെ മത്സരങ്ങളും')}
@@ -478,13 +488,13 @@ export const StudentHomeScreen = ({
                 </div>
               )}
 
-              {myProgramsList.length > 0 && (
+              {homeSummitPrograms.length > 0 && (
                 <div className="divide-y divide-slate-100 dark:divide-white/[0.06] border-t border-slate-100 dark:border-white/[0.06] pt-2">
-                  {myProgramsList.slice(0, 3).map((item, idx) => (
+                  {homeSummitPrograms.slice(0, 4).map((item, idx) => (
                     <button
                       key={item.program?.id || idx}
                       type="button"
-                      onClick={() => onNavigate('programs', { segment: 'my_programs' })}
+                      onClick={() => onNavigate('programs', { segment: 'summit' })}
                       className="w-full py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:opacity-85 transition"
                     >
                       <div className="min-w-0">
@@ -492,19 +502,23 @@ export const StudentHomeScreen = ({
                           {item.programName || item.program?.name || 'Summit Competition'}
                         </p>
                         <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {[item.summitName, item.timeVenue].filter(Boolean).join(' • ')}
+                          {[item.summitName, item.timeVenue, item.topic ? `Topic: ${item.topic}` : null].filter(Boolean).join(' • ')}
                         </p>
                       </div>
                       <Tag
                         variant={
-                          item.completionStatus === 'Attended' || item.timeStatus === 'Live Now'
-                            ? 'success'
-                            : 'teal'
+                          item.isAbsent
+                            ? 'danger'
+                            : item.completionStatus === 'Attended' || item.timeStatus === 'Live Now'
+                              ? 'success'
+                              : 'teal'
                         }
                       >
-                        {item.completionStatus === 'Attended'
-                          ? 'Attended'
-                          : item.timeStatus || 'Upcoming'}
+                        {item.isAbsent
+                          ? 'Registered • Absent'
+                          : item.isPublished && item.obtainedMark != null
+                            ? `${Number(item.obtainedMark).toFixed(1)}/${item.maxMarks}${item.grade && item.grade !== '-' ? ` (${item.grade})` : ''}`
+                            : item.completionStatus || item.timeStatus || 'Upcoming'}
                       </Tag>
                     </button>
                   ))}
@@ -512,7 +526,8 @@ export const StudentHomeScreen = ({
               )}
             </Card>
           </div>
-        )}
+          );
+        })()}
 
         {/* 3. COMING UP (1px-bordered Card with hairline-divided DateBlock rows) */}
         <div className="space-y-2.5">

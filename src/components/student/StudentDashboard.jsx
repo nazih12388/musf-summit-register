@@ -370,24 +370,37 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     return null;
   };
 
-  const getProgramTimeStatus = (prog, sm) => {
+  const parseScheduleDate = (rawDateStr) => {
+    const raw = String(rawDateStr || '').trim();
+    if (!raw) return null;
+    const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if (isoMatch) {
+      return { year: Number(isoMatch[1]), month: Number(isoMatch[2]) - 1, day: Number(isoMatch[3]) };
+    }
+    const dmyMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+    if (dmyMatch) {
+      return { year: Number(dmyMatch[3]), month: Number(dmyMatch[2]) - 1, day: Number(dmyMatch[1]) };
+    }
+    const parsed = new Date(raw);
+    if (!Number.isNaN(parsed.getTime())) {
+      return { year: parsed.getFullYear(), month: parsed.getMonth(), day: parsed.getDate() };
+    }
+    return null;
+  };
+
+  const getProgramTimeStatus = (prog, sm, entry = null) => {
     if (!prog) return 'Upcoming';
-    if (prog.status === 'completed' || prog.status === 'published') return 'Completed';
-    const rawDate = String(prog.date || sm?.date || '').trim();
-    if (!rawDate) {
+    const rawDate = String(entry?.date || prog.date || sm?.date || '').trim();
+    const rawTime = String(entry?.time || prog.time || '').trim();
+    const parsedDate = parseScheduleDate(rawDate);
+    if (!parsedDate) {
       return sm?.status === 'active' || sm?.status === 'open' ? 'Live Now' : 'Upcoming';
     }
-    const dateParts = rawDate.match(/^(\d{4})-(\d{2})-(\d{2})/);
-    if (!dateParts) {
-      const parsed = Date.parse(rawDate);
-      return !Number.isNaN(parsed) && parsed <= Date.now() ? 'Completed' : 'Upcoming';
-    }
-    const year = Number(dateParts[1]);
-    const month = Number(dateParts[2]) - 1;
-    const day = Number(dateParts[3]);
+    const { year, month, day } = parsedDate;
     const now = Date.now();
 
-    const timeParts = String(prog.time || '').split(/\s*[-–to]+\s*/i);
+    const cleanTime = /^nill$|^tbd$|^schedule tbd$/i.test(rawTime) ? '' : rawTime;
+    const timeParts = cleanTime.split(/\s*[-–to]+\s*/i);
     const startMins = parseTimeToMinutes(timeParts[0]);
     const endMins = timeParts[1] ? parseTimeToMinutes(timeParts[1]) : null;
 
@@ -409,7 +422,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     return 'Upcoming';
   };
 
-  const isProgramPastDateTime = (prog, sm) => getProgramTimeStatus(prog, sm) === 'Completed';
+  const isProgramPastDateTime = (prog, sm, entry = null) => getProgramTimeStatus(prog, sm, entry) === 'Completed';
 
   const myAllSummitPrograms = useMemo(() => {
     const list = [];
@@ -468,7 +481,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
         const normalizedAtt = rawAtt ? String(rawAtt).trim().toLowerCase() : '';
         const isAbsentEntry = normalizedAtt === 'absent' || Boolean(myEntry.isAbsent || String(myEntry.status || '').toUpperCase() === 'ABSENT' || res?.isAbsent);
 
-        const timeStatus = getProgramTimeStatus(prog, sm);
+        const timeStatus = getProgramTimeStatus(prog, sm, myEntry);
+        const timeHasPassed = isProgramPastDateTime(prog, sm, myEntry);
         let completionStatus = null;
         if (isAbsentEntry) {
           completionStatus = 'Registered • Absent';
@@ -480,12 +494,14 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           normalizedAtt === 'excused'
         ) {
           completionStatus = 'Attended';
-        } else if (timeStatus === 'Completed') {
-          completionStatus = isPublished && res && !res.isAbsent ? 'Attended' : 'Time Completed';
+        } else if (isPublished && res && !res.isAbsent) {
+          completionStatus = 'Attended';
+        } else if (timeHasPassed) {
+          completionStatus = 'Time Completed';
         }
 
         const isCompletedOrPast = Boolean(
-          isPublished || timeStatus === 'Completed' || isAbsentEntry
+          isPublished || timeHasPassed || isAbsentEntry
         );
         const progTeam = teamsMap[myEntry.teamId || student?.teamId] || team;
         const divisionLabel = prog.sectionId
@@ -855,6 +871,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             team={team}
             studentAttendanceSummary={studentAttendanceSummary}
             myProgramsList={myProgramsList}
+            myAllSummitPrograms={myAllSummitPrograms}
             mySummitHistory={mySummitHistory}
             banners={banners}
             instagramPosts={instagramPosts}
