@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useMemo, useCallback, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
@@ -49,7 +49,10 @@ import {
   Info,
   Minus,
   FileText,
-  Tag as TagIcon
+  Tag as TagIcon,
+  Save,
+  RotateCcw,
+  Filter
 } from 'lucide-react';
 
 const TEAM_PILL_THEMES = [
@@ -122,7 +125,23 @@ export const ProgramManagement = () => {
   // Toolbar Filters
   const [searchText, setSearchText] = useState('');
   const [selectedFieldFilter, setSelectedFieldFilter] = useState('all');
+  const [selectedTeamFilter, setSelectedTeamFilter] = useState('all');
   const [unassignedOnly, setUnassignedOnly] = useState(false);
+
+  // Explicit Draft State for Team Assignments (only persisted to Firestore when Save is clicked)
+  const [pendingAllocations, setPendingAllocations] = useState({});
+  const [isSavingAllocations, setIsSavingAllocations] = useState(false);
+  const pendingChangeCount = useMemo(() => Object.keys(pendingAllocations).length, [pendingAllocations]);
+
+  useEffect(() => {
+    if (pendingChangeCount === 0) return;
+    const handleBeforeUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    return () => window.removeEventListener('beforeunload', handleBeforeUnload);
+  }, [pendingChangeCount]);
 
   // Bulk Row Selection & Bulk Judge Picker
   const [selectedProgramIds, setSelectedProgramIds] = useState([]);
@@ -265,28 +284,61 @@ export const ProgramManagement = () => {
     return Array.from(new Set([...fromProg, ...fromJudges].filter(Boolean)));
   }, [judges]);
 
-  const getAssignedTeamsForProgram = useCallback((prog) => {
-    return (teams || []).filter((t) => prog.teamAllocations?.[t.id]?.assigned === true);
+  const getEffectiveAllocMap = useCallback((prog) => {
+    if (!prog) return {};
+    return pendingAllocations[prog.id] || prog.teamAllocations || {};
+  }, [pendingAllocations]);
+
+  const areAllocMapsEqual = useCallback((mapA = {}, mapB = {}, progDefault = 1) => {
+    const keys = new Set([
+      ...(teams || []).map((t) => t.id),
+      ...Object.keys(mapA || {}),
+      ...Object.keys(mapB || {})
+    ]);
+    for (const k of keys) {
+      const aOn = mapA?.[k]?.assigned === true;
+      const bOn = mapB?.[k]?.assigned === true;
+      if (aOn !== bOn) return false;
+      if (aOn) {
+        const aCnt = Math.max(1, Number(mapA?.[k]?.allowedCount) || progDefault || 1);
+        const bCnt = Math.max(1, Number(mapB?.[k]?.allowedCount) || progDefault || 1);
+        if (aCnt !== bCnt) return false;
+      }
+    }
+    return true;
   }, [teams]);
 
-  // Stats Row calculations for current section
+  const getAssignedTeamsForProgram = useCallback((prog) => {
+    const allocMap = getEffectiveAllocMap(prog);
+    return (teams || []).filter((t) => allocMap?.[t.id]?.assigned === true);
+  }, [teams, getEffectiveAllocMap]);
+
+  // Stats Row & per-team assigned counts for current section
   const sectionStats = useMemo(() => {
     let assignedCount = 0;
     let unassignedCount = 0;
     let withoutJudgeCount = 0;
+    const perTeamCounts = {};
+    (teams || []).forEach((t) => {
+      perTeamCounts[t.id] = 0;
+    });
     sectionPrograms.forEach((p) => {
       const assignedTeams = getAssignedTeamsForProgram(p);
       if (assignedTeams.length > 0) assignedCount++;
       else unassignedCount++;
+      assignedTeams.forEach((t) => {
+        perTeamCounts[t.id] = (perTeamCounts[t.id] || 0) + 1;
+      });
       if (getEffectiveAssignedJudgeIds(p).length === 0) withoutJudgeCount++;
     });
     return {
       total: sectionPrograms.length,
       assigned: assignedCount,
       unassigned: unassignedCount,
-      withoutJudge: withoutJudgeCount
+      withoutJudge: withoutJudgeCount,
+      perTeamCounts
     };
-  }, [sectionPrograms, getAssignedTeamsForProgram, getEffectiveAssignedJudgeIds]);
+  }, [sectionPrograms, teams, getAssignedTeamsForProgram, getEffectiveAssignedJudgeIds]);
 
   // Field Filter Chips for current section
   const availableSectionFields = useMemo(() => {
@@ -313,6 +365,12 @@ export const ProgramManagement = () => {
         const fid = p.fieldId || '__other__';
         if (fid !== selectedFieldFilter) return false;
       }
+      if (selectedTeamFilter !== 'all') {
+        const allocMap = getEffectiveAllocMap(p);
+        const isCurrentlyAssigned = allocMap?.[selectedTeamFilter]?.assigned === true;
+        const wasSavedAssignedWithPending = Boolean(pendingAllocations[p.id]) && p.teamAllocations?.[selectedTeamFilter]?.assigned === true;
+        if (!isCurrentlyAssigned && !wasSavedAssignedWithPending) return false;
+      }
       if (unassignedOnly && getAssignedTeamsForProgram(p).length > 0) {
         return false;
       }
@@ -334,7 +392,7 @@ export const ProgramManagement = () => {
       }
       return true;
     });
-  }, [sectionPrograms, selectedFieldFilter, unassignedOnly, searchText, fieldsMap, activeSummit, fields, judges, getAssignedTeamsForProgram, getEffectiveAssignedJudgeIds]);
+  }, [sectionPrograms, selectedFieldFilter, selectedTeamFilter, unassignedOnly, searchText, fieldsMap, activeSummit, fields, judges, getEffectiveAllocMap, pendingAllocations, getAssignedTeamsForProgram, getEffectiveAssignedJudgeIds]);
 
   // Group Filtered Programs by Field
   const groupedByField = useMemo(() => {
@@ -421,63 +479,91 @@ export const ProgramManagement = () => {
     }
   };
 
-  // Single Team Pill Toggle & Stepper
+  // Stage Single Team Pill Toggle & Stepper in local draft (committed only on explicit Save)
+  const stageProgramTeamAllocation = useCallback((prog, teamId, patch) => {
+    setPendingAllocations((prev) => {
+      const baseMap = prev[prog.id] || prog.teamAllocations || {};
+      const nextMap = {
+        ...baseMap,
+        [teamId]: {
+          assigned: patch.assigned === true,
+          allowedCount: Math.max(1, Number(patch.allowedCount) || prog.defaultAllowedPerTeam || 1)
+        }
+      };
+      const nextPending = { ...prev };
+      if (areAllocMapsEqual(nextMap, prog.teamAllocations || {}, prog.defaultAllowedPerTeam || 1)) {
+        delete nextPending[prog.id];
+      } else {
+        nextPending[prog.id] = nextMap;
+      }
+      return nextPending;
+    });
+  }, [areAllocMapsEqual]);
+
   const handleToggleTeamPill = (prog, team) => {
-    const curAlloc = prog.teamAllocations?.[team.id];
+    const allocMap = getEffectiveAllocMap(prog);
+    const curAlloc = allocMap?.[team.id];
     const isOn = curAlloc?.assigned === true;
     const nextAssigned = !isOn;
     const nextCount = Math.max(1, Number(curAlloc?.allowedCount) || prog.defaultAllowedPerTeam || 1);
-    updateSummitProgramAllocation(
-      prog.id,
-      team.id,
-      { assigned: nextAssigned, allowedCount: nextCount },
-      currentUser?.username
-    );
+    stageProgramTeamAllocation(prog, team.id, { assigned: nextAssigned, allowedCount: nextCount });
   };
 
   const handleStepTeamCount = (e, prog, team, delta) => {
     e.stopPropagation();
-    const curAlloc = prog.teamAllocations?.[team.id];
+    const allocMap = getEffectiveAllocMap(prog);
+    const curAlloc = allocMap?.[team.id];
     const curCount = Math.max(1, Number(curAlloc?.allowedCount) || prog.defaultAllowedPerTeam || 1);
     const nextCount = Math.max(1, curCount + delta);
     if (nextCount === curCount) return;
-    updateSummitProgramAllocation(
-      prog.id,
-      team.id,
-      { assigned: true, allowedCount: nextCount },
-      currentUser?.username
-    );
+    stageProgramTeamAllocation(prog, team.id, { assigned: true, allowedCount: nextCount });
   };
 
-  // Field Quick Button: "All -> A/B/C"
-  const handleAssignFieldToTeam = async (fieldProgs, team) => {
-    if (!team || !fieldProgs || fieldProgs.length === 0) return;
-    const toUpdate = [];
-    fieldProgs.forEach((prog) => {
-      const curAlloc = prog.teamAllocations?.[team.id];
-      if (curAlloc?.assigned === true) return;
-      const count = Math.max(1, Number(curAlloc?.allowedCount) || prog.defaultAllowedPerTeam || 1);
-      toUpdate.push({
-        ...prog,
-        teamAllocations: {
-          ...(prog.teamAllocations || {}),
-          [team.id]: { assigned: true, allowedCount: count }
+  // Explicit Save to Firestore for all staged team assignments & counts
+  const handleSavePendingAllocations = async () => {
+    const dirtyEntries = Object.entries(pendingAllocations);
+    if (dirtyEntries.length === 0 || isSavingAllocations) return;
+    setIsSavingAllocations(true);
+    try {
+      const toUpdate = dirtyEntries
+        .map(([progId, allocMap]) => {
+          const baseProg = programs.find((p) => p.id === progId);
+          if (!baseProg) return null;
+          return {
+            ...baseProg,
+            teamAllocations: allocMap
+          };
+        })
+        .filter(Boolean);
+
+      if (toUpdate.length === 0) {
+        setPendingAllocations({});
+        return;
+      }
+
+      if (typeof batchUpdateSummitPrograms === 'function') {
+        await batchUpdateSummitPrograms(toUpdate, currentUser?.username);
+      } else {
+        for (const p of toUpdate) {
+          for (const [tId, alloc] of Object.entries(p.teamAllocations || {})) {
+            await updateSummitProgramAllocation(p.id, tId, alloc, currentUser?.username);
+          }
         }
-      });
-    });
-    if (toUpdate.length === 0) {
-      notifyToast(`All visible programs in this field are already switched ON for ${team.name}.`);
-      return;
+      }
+      setPendingAllocations({});
+      notifyToast(`Saved changes for ${toUpdate.length} program(s) to Firestore.`);
+    } catch (err) {
+      console.error('[ProgramManagement] Failed saving staged team allocations:', err);
+      notifyToast(`Save failed: ${err?.message || 'Unable to write changes to Firestore'}`);
+    } finally {
+      setIsSavingAllocations(false);
     }
-    if (typeof batchUpdateSummitPrograms === 'function') {
-      await batchUpdateSummitPrograms(toUpdate, currentUser?.username);
-    } else {
-      toUpdate.forEach((p) => {
-        const count = p.teamAllocations[team.id].allowedCount;
-        updateSummitProgramAllocation(p.id, team.id, { assigned: true, allowedCount: count }, currentUser?.username);
-      });
-    }
-    notifyToast(`Switched ${team.name} ON for ${toUpdate.length} program(s).`);
+  };
+
+  const handleDiscardPendingAllocations = () => {
+    if (pendingChangeCount === 0) return;
+    setPendingAllocations({});
+    notifyToast('Discarded unsaved changes.');
   };
 
   // Selection Toggle
@@ -487,28 +573,25 @@ export const ProgramManagement = () => {
     );
   };
 
-  // Floating Bulk Bar: Assign Selected to Team
-  const handleBulkAssignSelectedToTeam = async (team) => {
+  // Floating Bulk Bar: Stage Selected for Team (requires Save click to persist)
+  const handleBulkAssignSelectedToTeam = (team) => {
     if (!team || selectedProgramIds.length === 0) return;
     const selectedSet = new Set(selectedProgramIds);
-    const updatedList = [];
+    let stagedCount = 0;
     currentSummitPrograms.forEach((prog) => {
       if (!selectedSet.has(prog.id)) return;
-      const curAlloc = prog.teamAllocations?.[team.id];
+      const allocMap = getEffectiveAllocMap(prog);
+      const curAlloc = allocMap?.[team.id];
       if (curAlloc?.assigned === true) return;
       const count = Math.max(1, Number(curAlloc?.allowedCount) || prog.defaultAllowedPerTeam || 1);
-      updatedList.push({
-        ...prog,
-        teamAllocations: {
-          ...(prog.teamAllocations || {}),
-          [team.id]: { assigned: true, allowedCount: count }
-        }
-      });
+      stageProgramTeamAllocation(prog, team.id, { assigned: true, allowedCount: count });
+      stagedCount++;
     });
-    if (updatedList.length > 0 && typeof batchUpdateSummitPrograms === 'function') {
-      await batchUpdateSummitPrograms(updatedList, currentUser?.username);
+    if (stagedCount === 0) {
+      notifyToast(`Selected programs are already assigned to ${team.name}.`);
+      return;
     }
-    notifyToast(`Assigned ${selectedProgramIds.length} selected program(s) to ${team.name}.`);
+    notifyToast(`Staged ${stagedCount} program(s) for ${team.name}. Click Save to persist.`);
   };
 
   // Floating Bulk Bar: Apply Set Judge
@@ -854,9 +937,14 @@ export const ProgramManagement = () => {
             <select
               value={activeSummit.id}
               onChange={(e) => {
+                if (pendingChangeCount > 0 && !window.confirm('You have unsaved team assignment changes. Switch summit and discard them?')) {
+                  return;
+                }
+                setPendingAllocations({});
                 setSelectedSummitId(e.target.value);
                 setSelectedProgramIds([]);
                 setSelectedFieldFilter('all');
+                setSelectedTeamFilter('all');
               }}
               className="w-full min-[900px]:max-w-md text-base sm:text-lg font-bold text-[#0F2A4A] dark:text-white bg-transparent border-b-2 border-[#0E7C86] pb-1 focus:outline-none cursor-pointer"
             >
@@ -967,10 +1055,44 @@ export const ProgramManagement = () => {
                 setNewCustomProg((prev) => ({ ...prev, sectionId: activeSection }));
                 setIsCustomEventModalOpen(true);
               }}
-              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
+              <Plus className="w-3.5 h-3.5 text-[#0E7C86]" />
               <span>Add Custom Program</span>
+            </button>
+
+            {pendingChangeCount > 0 && (
+              <button
+                type="button"
+                onClick={handleDiscardPendingAllocations}
+                disabled={isSavingAllocations}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                title="Discard unsaved team assignment edits"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                <span>Discard</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleSavePendingAllocations}
+              disabled={pendingChangeCount === 0 || isSavingAllocations}
+              className={`min-h-[38px] px-4 py-1.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition ${
+                pendingChangeCount > 0
+                  ? 'bg-[#0E7C86] hover:bg-[#0B666E] text-white cursor-pointer shadow-sm ring-2 ring-[#0E7C86]/25'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 cursor-not-allowed'
+              }`}
+              title={pendingChangeCount > 0 ? 'Save all pending team assignment changes to Firestore' : 'All changes saved'}
+            >
+              <Save className="w-3.5 h-3.5" />
+              <span>
+                {isSavingAllocations
+                  ? 'Saving...'
+                  : pendingChangeCount > 0
+                    ? `Save (${pendingChangeCount})`
+                    : 'Save'}
+              </span>
             </button>
           </div>
         </div>
@@ -1041,11 +1163,18 @@ export const ProgramManagement = () => {
       )}
 
       {/* 2. Info Strip */}
-      <div className="px-3.5 py-2.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-[#0E7C86]/25 text-xs text-[#0F2A4A] dark:text-teal-200 flex items-center gap-2">
-        <Info className="w-4 h-4 text-[#0E7C86] shrink-0" />
-        <span>
-          All programs from the Events Library are loaded for this summit automatically. Switch a team on to assign, set the participant count, then pick a judge.
-        </span>
+      <div className="px-3.5 py-2.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-[#0E7C86]/25 text-xs text-[#0F2A4A] dark:text-teal-200 flex items-center justify-between gap-2 flex-wrap">
+        <div className="flex items-center gap-2">
+          <Info className="w-4 h-4 text-[#0E7C86] shrink-0" />
+          <span>
+            Toggle teams on/off and set participant counts, then click <strong>Save</strong> to update Firestore. Click any team filter button to view only that team&apos;s assigned programs.
+          </span>
+        </div>
+        {pendingChangeCount > 0 && (
+          <span className="px-2.5 py-1 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-300 dark:border-amber-700 text-[11px] font-bold">
+            {pendingChangeCount} unsaved change{pendingChangeCount === 1 ? '' : 's'}
+          </span>
+        )}
       </div>
 
       {/* 3. Stats Row */}
@@ -1111,6 +1240,44 @@ export const ProgramManagement = () => {
           </button>
         </div>
 
+        {/* Team Filter Buttons (All / Team A / Team B / Team C) */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-100 dark:border-slate-800">
+          <span className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 mr-1">
+            <Filter className="w-3.5 h-3.5 text-[#0E7C86]" />
+            Team:
+          </span>
+          <button
+            type="button"
+            onClick={() => setSelectedTeamFilter('all')}
+            className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              selectedTeamFilter === 'all'
+                ? 'bg-[#0F2A4A] border-[#0F2A4A] text-white dark:bg-[#0E7C86] dark:border-[#0E7C86]'
+                : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0E7C86]/40'
+            }`}
+          >
+            All ({sectionStats.total})
+          </button>
+          {teams.map((tm, tIdx) => {
+            const theme = getTeamTheme(tm, tIdx);
+            const isActive = selectedTeamFilter === tm.id;
+            const count = sectionStats.perTeamCounts?.[tm.id] || 0;
+            return (
+              <button
+                key={tm.id}
+                type="button"
+                onClick={() => setSelectedTeamFilter(isActive ? 'all' : tm.id)}
+                className={`min-h-[36px] px-3 py-1 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                  isActive
+                    ? theme.onBg
+                    : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-[#0E7C86]/40'
+                }`}
+              >
+                {tm.name || `Team ${theme.short}`} ({count})
+              </button>
+            );
+          })}
+        </div>
+
         {/* Field Filter Chips */}
         <div className="flex flex-wrap items-center gap-1.5">
           <button
@@ -1154,9 +1321,20 @@ export const ProgramManagement = () => {
             <p className="text-xs text-slate-500 max-w-md mx-auto">
               {sectionPrograms.length === 0
                 ? 'Click "Sync from Library" to load all library events into this summit automatically, or add a custom program.'
-                : 'Try clearing the search query, selecting "All Fields", or turning off "Unassigned only".'}
+                : 'Try clearing the search query, selecting "All" teams, selecting "All Fields", or turning off "Unassigned only".'}
             </p>
           </div>
+          {sectionPrograms.length > 0 && selectedTeamFilter !== 'all' && (
+            <div className="flex justify-center pt-1">
+              <button
+                type="button"
+                onClick={() => setSelectedTeamFilter('all')}
+                className="min-h-[38px] px-4 py-2 rounded-xl bg-[#0E7C86] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Show All Programs</span>
+              </button>
+            </div>
+          )}
           {sectionPrograms.length === 0 && (
             <div className="flex justify-center gap-2 pt-1">
               <button
@@ -1208,19 +1386,34 @@ export const ProgramManagement = () => {
                     </span>
                   </div>
 
-                  {/* Quick buttons All -> A/B/C (wrap cleanly under field name on mobile <900px) */}
+                  {/* Team Filter Buttons: All / Team A / Team B / Team C (wrap cleanly on mobile <900px) */}
                   <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setSelectedTeamFilter('all')}
+                      className={`min-h-[36px] px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                        selectedTeamFilter === 'all'
+                          ? 'bg-[#0E7C86] text-white border-[#0E7C86] shadow-2xs'
+                          : 'bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:border-[#0E7C86]/50'
+                      }`}
+                      title="Show all programs"
+                    >
+                      <span>All</span>
+                    </button>
                     {teams.map((tm, tIdx) => {
                       const theme = getTeamTheme(tm, tIdx);
+                      const isActive = selectedTeamFilter === tm.id;
                       return (
                         <button
                           key={tm.id}
                           type="button"
-                          onClick={() => handleAssignFieldToTeam(group.progs, tm)}
-                          className={`min-h-[36px] px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${theme.quickBtn}`}
-                          title={`Switch ${tm.name} ON for every program in ${group.fieldName}`}
+                          onClick={() => setSelectedTeamFilter(isActive ? 'all' : tm.id)}
+                          className={`min-h-[36px] px-2.5 py-1 rounded-xl border text-[11px] font-bold inline-flex items-center gap-1 transition cursor-pointer ${
+                            isActive ? `${theme.onBg} shadow-2xs` : theme.quickBtn
+                          }`}
+                          title={`Show only programs assigned to ${tm.name}`}
                         >
-                          <span>All &rarr; {theme.short}</span>
+                          <span>{tm.name || `Team ${theme.short}`}</span>
                         </button>
                       );
                     })}
@@ -1245,6 +1438,8 @@ export const ProgramManagement = () => {
                 <div className="divide-y divide-slate-100 dark:divide-slate-800">
                   {group.progs.map((prog) => {
                     const isChecked = selectedProgramIds.includes(prog.id);
+                    const isRowDirty = Boolean(pendingAllocations[prog.id]);
+                    const effectiveAllocMap = getEffectiveAllocMap(prog);
                     const assignedTeams = getAssignedTeamsForProgram(prog);
                     const hasNoTeam = assignedTeams.length === 0;
                     const judgeIds = getEffectiveAssignedJudgeIds(prog);
@@ -1253,13 +1448,13 @@ export const ProgramManagement = () => {
                       .filter(Boolean);
                     const progEntries = entries.filter((e) => e.programId === prog.id);
                     const totalParticipantsAllowed = assignedTeams.reduce(
-                      (sum, tm) => sum + Math.max(1, Number(prog.teamAllocations?.[tm.id]?.allowedCount) || prog.defaultAllowedPerTeam || 1),
+                      (sum, tm) => sum + Math.max(1, Number(effectiveAllocMap?.[tm.id]?.allowedCount) || prog.defaultAllowedPerTeam || 1),
                       0
                     );
 
                     const renderTeamPillControl = (tm, tIdx, isMobile = false) => {
                       const theme = getTeamTheme(tm, tIdx);
-                      const alloc = prog.teamAllocations?.[tm.id];
+                      const alloc = effectiveAllocMap?.[tm.id];
                       const isOn = alloc?.assigned === true;
                       const count = Math.max(1, Number(alloc?.allowedCount) || prog.defaultAllowedPerTeam || 1);
 
@@ -1337,7 +1532,11 @@ export const ProgramManagement = () => {
                       <div
                         key={prog.id}
                         className={`transition ${
-                          hasNoTeam ? 'border-l-4 border-l-amber-500' : 'border-l-4 border-l-transparent'
+                          isRowDirty
+                            ? 'border-l-4 border-l-[#0E7C86] bg-amber-50/35 dark:bg-amber-950/15'
+                            : hasNoTeam
+                              ? 'border-l-4 border-l-amber-500'
+                              : 'border-l-4 border-l-transparent'
                         } ${isChecked ? 'bg-teal-50/40 dark:bg-teal-950/20' : 'hover:bg-slate-50/70 dark:hover:bg-slate-800/30'}`}
                       >
                         {/* DESKTOP ROW (>= 900px) */}
@@ -1363,6 +1562,11 @@ export const ProgramManagement = () => {
                                 className="text-left font-bold text-xs sm:text-[13px] text-[#0F2A4A] dark:text-white hover:text-[#0E7C86] dark:hover:text-teal-300 transition cursor-pointer truncate"
                               >
                                 {prog.name}
+                                {isRowDirty && (
+                                  <span className="ml-1.5 inline-block px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[9px] font-bold uppercase align-middle">
+                                    Unsaved
+                                  </span>
+                                )}
                               </button>
                               <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[10px] lowercase shrink-0">
                                 {prog.type || 'individual'}
@@ -1458,6 +1662,11 @@ export const ProgramManagement = () => {
                               >
                                 <span className="font-bold text-xs text-[#0F2A4A] dark:text-white truncate">
                                   {prog.name}
+                                  {isRowDirty && (
+                                    <span className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 text-[9px] font-bold uppercase shrink-0">
+                                      Unsaved
+                                    </span>
+                                  )}
                                 </span>
                                 <span className="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono text-[10px] lowercase shrink-0">
                                   {prog.type || 'individual'}
@@ -1521,47 +1730,80 @@ export const ProgramManagement = () => {
         </div>
       )}
 
-      {/* 6. Floating Bulk Action Bar */}
-      {selectedProgramIds.length > 0 && (
-        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+72px)] min-[900px]:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-3xl">
-          <div className="p-2.5 sm:p-3 rounded-2xl bg-[#0F2A4A] text-white shadow-xl border border-white/15 flex flex-wrap items-center justify-between gap-2">
-            <span className="px-2.5 py-1 rounded-xl bg-white/15 text-xs font-bold font-mono">
-              {selectedProgramIds.length} selected
-            </span>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {teams.slice(0, 3).map((tm, idx) => {
-                const theme = getTeamTheme(tm, idx);
-                return (
-                  <button
-                    key={tm.id}
-                    type="button"
-                    onClick={() => handleBulkAssignSelectedToTeam(tm)}
-                    className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#0E7C86] hover:bg-[#14919D] text-white text-xs font-bold cursor-pointer transition"
-                  >
-                    Assign to Team {theme.short}
-                  </button>
-                );
-              })}
-              <button
-                type="button"
-                onClick={() => {
-                  setBulkJudgeIds([]);
-                  setIsBulkJudgeModalOpen(true);
-                }}
-                className="min-h-[36px] px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
-              >
-                <Gavel className="w-3.5 h-3.5" />
-                <span>Set judge</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedProgramIds([])}
-                className="min-h-[36px] px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold cursor-pointer transition"
-              >
-                Clear
-              </button>
+      {/* 6. Sticky Bottom Action Bars (Explicit Save + Bulk Selection, never overlapping) */}
+      {(pendingChangeCount > 0 || selectedProgramIds.length > 0) && (
+        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+72px)] min-[900px]:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-3xl flex flex-col gap-2">
+          {pendingChangeCount > 0 && (
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-[#0F2A4A] text-white shadow-xl border border-[#0E7C86]/50 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-amber-400 animate-pulse shrink-0" />
+                <span className="text-xs font-bold">
+                  {pendingChangeCount} unsaved program change{pendingChangeCount === 1 ? '' : 's'}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 ml-auto">
+                <button
+                  type="button"
+                  onClick={handleDiscardPendingAllocations}
+                  disabled={isSavingAllocations}
+                  className="min-h-[38px] px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 transition"
+                >
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Discard</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSavePendingAllocations}
+                  disabled={isSavingAllocations}
+                  className="min-h-[38px] px-4 py-1.5 rounded-xl bg-[#0E7C86] hover:bg-[#14919D] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60 shadow-sm transition"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{isSavingAllocations ? 'Saving...' : 'Save Changes'}</span>
+                </button>
+              </div>
             </div>
-          </div>
+          )}
+
+          {selectedProgramIds.length > 0 && (
+            <div className="p-2.5 sm:p-3 rounded-2xl bg-[#0F2A4A] text-white shadow-xl border border-white/15 flex flex-wrap items-center justify-between gap-2">
+              <span className="px-2.5 py-1 rounded-xl bg-white/15 text-xs font-bold font-mono">
+                {selectedProgramIds.length} selected
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {teams.slice(0, 3).map((tm, idx) => {
+                  const theme = getTeamTheme(tm, idx);
+                  return (
+                    <button
+                      key={tm.id}
+                      type="button"
+                      onClick={() => handleBulkAssignSelectedToTeam(tm)}
+                      className="min-h-[36px] px-2.5 py-1 rounded-xl bg-[#0E7C86] hover:bg-[#14919D] text-white text-xs font-bold cursor-pointer transition"
+                    >
+                      Assign to Team {theme.short}
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBulkJudgeIds([]);
+                    setIsBulkJudgeModalOpen(true);
+                  }}
+                  className="min-h-[36px] px-2.5 py-1 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold inline-flex items-center gap-1 cursor-pointer transition"
+                >
+                  <Gavel className="w-3.5 h-3.5" />
+                  <span>Set judge</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedProgramIds([])}
+                  className="min-h-[36px] px-2.5 py-1 rounded-xl bg-white/10 hover:bg-white/20 text-slate-200 text-xs font-semibold cursor-pointer transition"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 
