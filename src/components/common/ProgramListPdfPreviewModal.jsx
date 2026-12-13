@@ -140,8 +140,10 @@ export const ProgramListPdfPreviewModal = () => {
     const isStandalonePwa = Boolean(
       window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true
     );
-    if (isStandalonePwa && typeof window.print !== 'function') {
+    if (isStandalonePwa) {
       await handleDownload();
+      setStatusMsg('Installed app mode: PDF downloaded — open it to print or share.');
+      setTimeout(() => setStatusMsg(''), 4000);
       return;
     }
     try {
