@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect } from 'react';
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
@@ -150,10 +150,18 @@ export const ProgramManagement = () => {
 
   // Toast Feedback
   const [actionToast, setActionToast] = useState('');
-  const notifyToast = (msg) => {
+  const [toastTone, setToastTone] = useState('success');
+  const [justSavedAllocations, setJustSavedAllocations] = useState(false);
+  const toastTimerRef = useRef(null);
+  const notifyToast = useCallback((msg, tone = 'success') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToastTone(tone);
     setActionToast(msg);
-    setTimeout(() => setActionToast(''), 3400);
-  };
+    toastTimerRef.current = setTimeout(() => setActionToast(''), 4000);
+  }, []);
+  useEffect(() => () => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+  }, []);
 
   // Syncing State
   const [isSyncingLibrary, setIsSyncingLibrary] = useState(false);
@@ -522,12 +530,18 @@ export const ProgramManagement = () => {
   // Explicit Save to Firestore for all staged team assignments & counts
   const handleSavePendingAllocations = async () => {
     const dirtyEntries = Object.entries(pendingAllocations);
-    if (dirtyEntries.length === 0 || isSavingAllocations) return;
+    if (isSavingAllocations) return;
+    if (dirtyEntries.length === 0) {
+      setJustSavedAllocations(true);
+      setTimeout(() => setJustSavedAllocations(false), 2000);
+      notifyToast('All changes are already saved to Firestore.', 'info');
+      return;
+    }
     setIsSavingAllocations(true);
     try {
       const toUpdate = dirtyEntries
         .map(([progId, allocMap]) => {
-          const baseProg = programs.find((p) => p.id === progId);
+          const baseProg = programs.find((p) => p.id === progId) || currentSummitPrograms.find((p) => p.id === progId);
           if (!baseProg) return null;
           return {
             ...baseProg,
@@ -538,11 +552,15 @@ export const ProgramManagement = () => {
 
       if (toUpdate.length === 0) {
         setPendingAllocations({});
+        notifyToast('All changes are already saved to Firestore.', 'info');
         return;
       }
 
       if (typeof batchUpdateSummitPrograms === 'function') {
-        await batchUpdateSummitPrograms(toUpdate, currentUser?.username);
+        const ok = await batchUpdateSummitPrograms(toUpdate, currentUser?.username);
+        if (ok === false) {
+          throw new Error('Could not save changes to Firestore.');
+        }
       } else {
         for (const p of toUpdate) {
           for (const [tId, alloc] of Object.entries(p.teamAllocations || {})) {
@@ -551,10 +569,12 @@ export const ProgramManagement = () => {
         }
       }
       setPendingAllocations({});
-      notifyToast(`Saved changes for ${toUpdate.length} program(s) to Firestore.`);
+      setJustSavedAllocations(true);
+      setTimeout(() => setJustSavedAllocations(false), 2500);
+      notifyToast(`Saved changes for ${toUpdate.length} program(s) to Firestore.`, 'success');
     } catch (err) {
       console.error('[ProgramManagement] Failed saving staged team allocations:', err);
-      notifyToast(`Save failed: ${err?.message || 'Unable to write changes to Firestore'}`);
+      notifyToast(`Save failed: ${err?.message || 'Unable to write changes to Firestore'}`, 'error');
     } finally {
       setIsSavingAllocations(false);
     }
@@ -691,9 +711,15 @@ export const ProgramManagement = () => {
   };
 
   // Save Right-Side Edit Drawer
-  const handleSaveEditDrawer = (e) => {
+  const [isSavingDrawer, setIsSavingDrawer] = useState(false);
+  const handleSaveEditDrawer = async (e) => {
     e.preventDefault();
-    if (!editingProgram) return;
+    if (!editingProgram || isSavingDrawer) return;
+    const trimmedName = (editProgForm.name || '').trim();
+    if (!trimmedName) {
+      notifyToast('Program Name is required.', 'error');
+      return;
+    }
     const progSummit = summits.find((s) => s.id === (editProgForm.summitId || editingProgram.summitId)) || activeSummit;
     const summitDefaultTime = getSummitEventTime(progSummit);
     const normalizedInputTime = cleanTimeString(formatTimeTo12h(editProgForm.time));
@@ -715,34 +741,44 @@ export const ProgramManagement = () => {
       : Boolean(didEditStage || editProgForm._wasCustomLocation);
     const savedLocation = cleanedStageInput || fieldDefaultLoc || 'Auditorium Stage';
 
-    updateProgram(
-      editingProgram.id,
-      {
-        name: editProgForm.name.trim() || editingProgram.name,
-        fieldId: editProgForm.fieldId,
-        type: editProgForm.type || 'individual',
-        stage: savedLocation,
-        location: savedLocation,
-        venue: savedLocation,
-        hasCustomLocation: isCustomLoc,
-        time: savedTime,
-        hasCustomTime: isCustom,
-        maxMarks: Number(editProgForm.maxMarks) || 10,
-        defaultAllowedPerTeam: Number(editProgForm.defaultAllowedPerTeam) || 1,
-        assignedJudges: editProgForm.assignedJudges,
-        summitId: editProgForm.summitId,
-        enableDriveUpload: Boolean(editProgForm.enableDriveUpload),
-        allowDriveUpload: Boolean(editProgForm.enableDriveUpload),
-        requiresDriveUpload: Boolean(editProgForm.enableDriveUpload),
-        driveFolderUrl: (editProgForm.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL).trim(),
-        driveScriptUrl: (editProgForm.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL).trim(),
-        topic: (editProgForm.topic || '').trim()
-      },
-      currentUser?.username
-    );
-
-    setEditingProgram(null);
-    notifyToast(`Saved changes for "${editProgForm.name}".`);
+    setIsSavingDrawer(true);
+    try {
+      const ok = await updateProgram(
+        editingProgram.id,
+        {
+          name: trimmedName,
+          fieldId: editProgForm.fieldId,
+          type: editProgForm.type || 'individual',
+          stage: savedLocation,
+          location: savedLocation,
+          venue: savedLocation,
+          hasCustomLocation: isCustomLoc,
+          time: savedTime,
+          hasCustomTime: isCustom,
+          maxMarks: Number(editProgForm.maxMarks) || 10,
+          defaultAllowedPerTeam: Number(editProgForm.defaultAllowedPerTeam) || 1,
+          assignedJudges: editProgForm.assignedJudges,
+          summitId: editProgForm.summitId,
+          enableDriveUpload: Boolean(editProgForm.enableDriveUpload),
+          allowDriveUpload: Boolean(editProgForm.enableDriveUpload),
+          requiresDriveUpload: Boolean(editProgForm.enableDriveUpload),
+          driveFolderUrl: (editProgForm.driveFolderUrl || DEFAULT_DRIVE_FOLDER_URL).trim(),
+          driveScriptUrl: (editProgForm.driveScriptUrl || DEFAULT_APPS_SCRIPT_URL).trim(),
+          topic: (editProgForm.topic || '').trim()
+        },
+        currentUser?.username
+      );
+      if (ok === false) {
+        notifyToast('Save failed: Missing permissions or Firestore write error.', 'error');
+        return;
+      }
+      setEditingProgram(null);
+      notifyToast(`Saved changes for "${trimmedName}".`, 'success');
+    } catch (err) {
+      notifyToast(`Save failed: ${err?.message || 'Unable to save program edits'}`, 'error');
+    } finally {
+      setIsSavingDrawer(false);
+    }
   };
 
   const toggleJudgeSelection = (judgeId) => {
@@ -897,15 +933,27 @@ export const ProgramManagement = () => {
   }
 
   return (
-    <div className={`space-y-4 ${selectedProgramIds.length > 0 ? 'pb-28 sm:pb-24' : 'pb-6'}`}>
-      {/* Toast Notification Banner */}
+    <div className={`space-y-4 ${(pendingChangeCount > 0 || selectedProgramIds.length > 0) ? 'pb-36 sm:pb-28' : 'pb-6'}`}>
+      {/* Floating Fixed Toast Banner (always visible regardless of scroll position) */}
       {actionToast && (
-        <div className="p-3 rounded-xl bg-teal-50 dark:bg-teal-950/80 border border-teal-300 dark:border-teal-800 text-teal-900 dark:text-teal-200 flex items-center justify-between shadow-xs text-xs font-semibold">
-          <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-4 h-4 text-[#0E7C86] dark:text-teal-400 shrink-0" />
-            <span>{actionToast}</span>
+        <div
+          className={`fixed top-4 right-4 left-4 sm:left-auto sm:max-w-md z-[120] p-3.5 rounded-2xl border shadow-2xl flex items-center justify-between gap-3 text-xs font-bold ${
+            toastTone === 'error'
+              ? 'bg-rose-600 border-rose-500 text-white'
+              : toastTone === 'info'
+                ? 'bg-[#0F2A4A] border-slate-700 text-white'
+                : 'bg-[#0E7C86] border-teal-500 text-white'
+          }`}
+        >
+          <div className="flex items-center gap-2 min-w-0">
+            {toastTone === 'error' ? (
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+            ) : (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            )}
+            <span className="leading-snug">{actionToast}</span>
           </div>
-          <button type="button" onClick={() => setActionToast('')} className="p-1 rounded hover:bg-teal-100 dark:hover:bg-teal-900">
+          <button type="button" onClick={() => setActionToast('')} className="p-1 rounded-lg hover:bg-white/15 shrink-0 cursor-pointer">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -1077,21 +1125,25 @@ export const ProgramManagement = () => {
             <button
               type="button"
               onClick={handleSavePendingAllocations}
-              disabled={pendingChangeCount === 0 || isSavingAllocations}
-              className={`min-h-[38px] px-4 py-1.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 transition ${
+              disabled={isSavingAllocations}
+              className={`min-h-[38px] px-4 py-1.5 rounded-xl font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer transition disabled:opacity-60 ${
                 pendingChangeCount > 0
-                  ? 'bg-[#0E7C86] hover:bg-[#0B666E] text-white cursor-pointer shadow-sm ring-2 ring-[#0E7C86]/25'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 border border-slate-200 dark:border-slate-700 cursor-not-allowed'
+                  ? 'bg-[#0E7C86] hover:bg-[#0B666E] text-white shadow-sm ring-2 ring-[#0E7C86]/25'
+                  : justSavedAllocations
+                    ? 'bg-emerald-600 text-white border border-emerald-600 shadow-xs'
+                    : 'bg-emerald-50 hover:bg-emerald-100 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
               }`}
-              title={pendingChangeCount > 0 ? 'Save all pending team assignment changes to Firestore' : 'All changes saved'}
+              title={pendingChangeCount > 0 ? 'Save all pending team assignment changes to Firestore' : 'Check / confirm saved status'}
             >
-              <Save className="w-3.5 h-3.5" />
+              {justSavedAllocations ? <Check className="w-3.5 h-3.5" /> : <Save className="w-3.5 h-3.5" />}
               <span>
                 {isSavingAllocations
                   ? 'Saving...'
                   : pendingChangeCount > 0
                     ? `Save (${pendingChangeCount})`
-                    : 'Save'}
+                    : justSavedAllocations
+                      ? 'Saved'
+                      : 'Save'}
               </span>
             </button>
           </div>
@@ -1730,9 +1782,9 @@ export const ProgramManagement = () => {
         </div>
       )}
 
-      {/* 6. Sticky Bottom Action Bars (Explicit Save + Bulk Selection, never overlapping) */}
+      {/* 6. Sticky Bottom Action Bars (Explicit Save + Bulk Selection, above mobile bottom bar) */}
       {(pendingChangeCount > 0 || selectedProgramIds.length > 0) && (
-        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+72px)] min-[900px]:bottom-5 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-24px)] max-w-3xl flex flex-col gap-2">
+        <div className="fixed bottom-[calc(env(safe-area-inset-bottom)+76px)] min-[900px]:bottom-5 left-1/2 -translate-x-1/2 z-[55] w-[calc(100%-24px)] max-w-3xl flex flex-col gap-2">
           {pendingChangeCount > 0 && (
             <div className="p-2.5 sm:p-3 rounded-2xl bg-[#0F2A4A] text-white shadow-xl border border-[#0E7C86]/50 flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -1807,9 +1859,9 @@ export const ProgramManagement = () => {
         </div>
       )}
 
-      {/* 7. Right-Side Edit Drawer */}
+      {/* 7. Right-Side Edit Drawer (z-[80] so mobile bottom tab bar never covers Save button) */}
       {editingProgram && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-[80] flex justify-end">
           <div
             className="fixed inset-0 bg-slate-950/45 backdrop-blur-[1px]"
             onClick={() => setEditingProgram(null)}
@@ -1835,7 +1887,7 @@ export const ProgramManagement = () => {
             </div>
 
             {/* Drawer Scrollable Body */}
-            <form id="edit-program-drawer-form" onSubmit={handleSaveEditDrawer} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
+            <form id="edit-program-drawer-form" noValidate onSubmit={handleSaveEditDrawer} className="flex-1 overflow-y-auto p-5 space-y-4 text-xs">
               <div>
                 <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Program Name</label>
                 <input
@@ -2074,9 +2126,10 @@ export const ProgramManagement = () => {
               <button
                 type="submit"
                 form="edit-program-drawer-form"
-                className="min-h-[40px] px-5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-bold text-xs shadow-xs cursor-pointer"
+                disabled={isSavingDrawer}
+                className="min-h-[40px] px-5 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-bold text-xs shadow-xs cursor-pointer disabled:opacity-60"
               >
-                Save
+                {isSavingDrawer ? 'Saving...' : 'Save'}
               </button>
             </div>
           </div>

@@ -1982,10 +1982,24 @@ export const AppProvider = ({ children }) => {
       const wingIdsArr = Array.isArray(activeUser.assignedWingIds)
         ? [...activeUser.assignedWingIds]
         : (activeUser.assignedWingId && activeUser.assignedWingId !== 'all' ? [activeUser.assignedWingId] : []);
+      const isFineArtsWingObj = (w) =>
+        w && (w.id === 'fine_arts' || w.id === 'fine-arts' || w.isSummitModule || String(w.name || '').toLowerCase().includes('fine art'));
+      const activeIds = [activeUser.id, activeUser.studentId].filter(Boolean);
+      const isFineArtsMember = (wings || []).some((w) => {
+        if (!isFineArtsWingObj(w)) return false;
+        const members = [
+          w.leaderId,
+          w.assistantLeaderId,
+          ...(Array.isArray(w.memberIds) ? w.memberIds : []),
+          ...(Array.isArray(w.officialIds) ? w.officialIds : [])
+        ].filter(Boolean);
+        return activeIds.some((aid) => members.includes(aid));
+      });
       const hasFineArtsRef =
+        isFineArtsMember ||
         String(activeUser.assignedWingId || '').toLowerCase().includes('fine') ||
         wingIdsArr.some(w => String(w || '').toLowerCase().includes('fine')) ||
-        (wings || []).some(w => (w.id === activeUser.assignedWingId || wingIdsArr.includes(w.id)) && (w.isSummitModule || String(w.name || '').toLowerCase().includes('fine art')));
+        (wings || []).some(w => (w.id === activeUser.assignedWingId || wingIdsArr.includes(w.id)) && isFineArtsWingObj(w));
       if (hasFineArtsRef && !wingIdsArr.includes('fine_arts')) {
         wingIdsArr.push('fine_arts');
       }
@@ -3393,10 +3407,10 @@ export const AppProvider = ({ children }) => {
 
     const batchUpdateSummitPrograms = async (updatedProgramsList = [], actor) => {
       if (!Array.isArray(updatedProgramsList) || updatedProgramsList.length === 0) return false;
-      const updateMap = new Map(updatedProgramsList.map((p) => [p.id, p]));
-      setPrograms((prev) => prev.map((p) => updateMap.get(p.id) || p));
       await ensureAuthRoleDocSynced();
       await batchSaveDocs(COLLECTIONS.PROGRAMS, updatedProgramsList, 100);
+      const updateMap = new Map(updatedProgramsList.map((p) => [p.id, p]));
+      setPrograms((prev) => prev.map((p) => updateMap.get(p.id) || p));
       addAuditLog(actor, 'BATCH_UPDATE_PROGRAMS', `Batch updated ${updatedProgramsList.length} summit program(s)`);
       return true;
     };
@@ -3684,9 +3698,12 @@ export const AppProvider = ({ children }) => {
 
       const existingProg = (programs || []).find(p => p.id === id);
       const nextProg = existingProg ? { ...existingProg, ...enrichedUpdates } : { id, ...enrichedUpdates };
-      setPrograms(prev => prev.map(p => (p.id === id ? { ...p, ...enrichedUpdates } : p)));
       await ensureAuthRoleDocSynced();
-      await saveDoc(COLLECTIONS.PROGRAMS, id, nextProg);
+      const saved = await saveDoc(COLLECTIONS.PROGRAMS, id, nextProg);
+      if (saved === false) {
+        return false;
+      }
+      setPrograms(prev => prev.map(p => (p.id === id ? { ...p, ...enrichedUpdates } : p)));
       addAuditLog(actor, 'UPDATE_PROGRAM', `Updated program: ${existingProg?.name || id}`);
 
       if (updates.assignedJudges !== undefined) {
@@ -3712,6 +3729,7 @@ export const AppProvider = ({ children }) => {
           await batchSaveDocs(COLLECTIONS.JUDGES, changedJudges);
         }
       }
+      return true;
     };
 
     const duplicateProgram = (id, actor) => {
