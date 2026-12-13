@@ -355,14 +355,53 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     return combined;
   }, [certificates, wingPrograms, wings, student, cl, team]);
 
+  const cleanSchedStr = (val) => {
+    const s = String(val ?? '').trim();
+    if (!s || /^(nill|nil|null|undefined|tbd|schedule tbd|n\/a|none|—|-)$/i.test(s)) return '';
+    return s;
+  };
+
+  const getNowPartsIST = () => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(new Date());
+      const map = Object.fromEntries(parts.map((p) => [p.type, p.value]));
+      return {
+        year: Number(map.year),
+        month: Number(map.month) - 1,
+        day: Number(map.day),
+        mins: (Number(map.hour) % 24) * 60 + Number(map.minute)
+      };
+    } catch {
+      const d = new Date();
+      return {
+        year: d.getFullYear(),
+        month: d.getMonth(),
+        day: d.getDate(),
+        mins: d.getHours() * 60 + d.getMinutes()
+      };
+    }
+  };
+
+  const toDayNum = (parsed) =>
+    parsed ? parsed.year * 10000 + (parsed.month + 1) * 100 + parsed.day : 0;
+
   const parseTimeToMinutes = (timeStr) => {
-    if (!timeStr) return null;
-    const match12 = String(timeStr).trim().match(/(\d{1,2}):(\d{2})\s*(AM|PM)/i);
-    const match24 = String(timeStr).trim().match(/(\d{1,2}):(\d{2})/);
+    const cleaned = cleanSchedStr(timeStr);
+    if (!cleaned) return null;
+    const match12 = cleaned.match(/(\d{1,2})(?::(\d{2}))?\s*(AM|PM)/i);
+    const match24 = cleaned.match(/(\d{1,2}):(\d{2})/);
     if (match12) {
       let h = Number(match12[1]) % 12;
       if (match12[3].toUpperCase() === 'PM') h += 12;
-      return h * 60 + Number(match12[2]);
+      return h * 60 + Number(match12[2] || 0);
     }
     if (match24) {
       return Number(match24[1]) * 60 + Number(match24[2]);
@@ -371,7 +410,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   };
 
   const parseScheduleDate = (rawDateStr) => {
-    const raw = String(rawDateStr || '').trim();
+    const raw = cleanSchedStr(rawDateStr);
     if (!raw) return null;
     const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
     if (isoMatch) {
@@ -380,6 +419,14 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     const dmyMatch = raw.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
     if (dmyMatch) {
       return { year: Number(dmyMatch[3]), month: Number(dmyMatch[2]) - 1, day: Number(dmyMatch[1]) };
+    }
+    // Handle ranges like "10-12 December 2026" by picking the end date in that range
+    const rangeMonthMatch = raw.match(/^(\d{1,2})\s*[-–to]+\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/i);
+    if (rangeMonthMatch) {
+      const parsedEnd = new Date(`${rangeMonthMatch[2]} ${rangeMonthMatch[3]} ${rangeMonthMatch[4]}`);
+      if (!Number.isNaN(parsedEnd.getTime())) {
+        return { year: parsedEnd.getFullYear(), month: parsedEnd.getMonth(), day: parsedEnd.getDate() };
+      }
     }
     const parsed = new Date(raw);
     if (!Number.isNaN(parsed.getTime())) {
@@ -390,36 +437,65 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
 
   const getProgramTimeStatus = (prog, sm, entry = null) => {
     if (!prog) return 'Upcoming';
-    const rawDate = String(entry?.date || prog.date || sm?.date || '').trim();
-    const rawTime = String(entry?.time || prog.time || '').trim();
-    const parsedDate = parseScheduleDate(rawDate);
-    if (!parsedDate) {
-      return sm?.status === 'active' || sm?.status === 'open' ? 'Live Now' : 'Upcoming';
+    const parsedEntryDate = parseScheduleDate(entry?.date);
+    const parsedProgDate = parseScheduleDate(prog.date);
+    const parsedSummitDate =
+      parseScheduleDate(sm?.endDate) ||
+      parseScheduleDate(sm?.date) ||
+      parseScheduleDate(sm?.startDate);
+
+    let effectiveDate = parsedEntryDate || parsedProgDate || parsedSummitDate;
+
+    // Guard against legacy auto-stamped creation date on program (AppContext used to stamp today's ISO date when created)
+    if (!parsedEntryDate && parsedProgDate && parsedSummitDate) {
+      const progDay = toDayNum(parsedProgDate);
+      const summitDay = toDayNum(parsedSummitDate);
+      if (summitDay > progDay) {
+        const idTsMatch = String(prog.id || '').match(/^p_(\d{10,14})_/);
+        const createdMs = idTsMatch
+          ? Number(idTsMatch[1])
+          : prog.createdAt
+            ? new Date(prog.createdAt).getTime()
+            : null;
+        if (createdMs && !Number.isNaN(createdMs)) {
+          const cd = new Date(createdMs);
+          const createdDay = cd.getFullYear() * 10000 + (cd.getMonth() + 1) * 100 + cd.getDate();
+          const utcCreatedDay = cd.getUTCFullYear() * 10000 + (cd.getUTCMonth() + 1) * 100 + cd.getUTCDate();
+          if (progDay === createdDay || progDay === utcCreatedDay) {
+            effectiveDate = parsedSummitDate;
+          }
+        }
+      }
     }
-    const { year, month, day } = parsedDate;
-    const now = Date.now();
 
-    const cleanTime = /^nill$|^tbd$|^schedule tbd$/i.test(rawTime) ? '' : rawTime;
-    const timeParts = cleanTime.split(/\s*[-–to]+\s*/i);
-    const startMins = parseTimeToMinutes(timeParts[0]);
-    const endMins = timeParts[1] ? parseTimeToMinutes(timeParts[1]) : null;
-
-    if (startMins != null) {
-      const startMs = new Date(year, month, day, Math.floor(startMins / 60), startMins % 60, 0, 0).getTime();
-      const effectiveEndMs =
-        endMins != null
-          ? new Date(year, month, day, Math.floor(endMins / 60), endMins % 60, 0, 0).getTime()
-          : startMs + 2 * 60 * 60 * 1000;
-      if (now >= startMs && now <= effectiveEndMs) return 'Live Now';
-      if (now > effectiveEndMs) return 'Completed';
+    if (!effectiveDate) {
       return 'Upcoming';
     }
 
-    const dayStartMs = new Date(year, month, day, 0, 0, 0, 0).getTime();
-    const dayEndMs = new Date(year, month, day, 23, 59, 59, 999).getTime();
-    if (now >= dayStartMs && now <= dayEndMs) return 'Live Now';
-    if (now > dayEndMs) return 'Completed';
-    return 'Upcoming';
+    const nowIST = getNowPartsIST();
+    const targetDayNum = toDayNum(effectiveDate);
+    const todayDayNum = nowIST.year * 10000 + (nowIST.month + 1) * 100 + nowIST.day;
+
+    if (targetDayNum > todayDayNum) return 'Upcoming';
+    if (targetDayNum < todayDayNum) return 'Completed';
+
+    const rawTime = cleanSchedStr(entry?.time || prog.time);
+    const rawExplicitEnd = cleanSchedStr(entry?.endTime || prog.endTime);
+    const timeParts = rawTime ? rawTime.split(/\s*[-–to]+\s*/i) : [];
+    const startMins = timeParts[0] ? parseTimeToMinutes(timeParts[0]) : null;
+    const endMins =
+      parseTimeToMinutes(rawExplicitEnd) ??
+      (timeParts[1] ? parseTimeToMinutes(timeParts[1]) : null);
+
+    if (startMins != null) {
+      const effectiveEndMins =
+        endMins != null ? endMins : Math.min(23 * 60 + 59, startMins + 120);
+      if (nowIST.mins < startMins) return 'Upcoming';
+      if (nowIST.mins <= effectiveEndMins) return 'Live Now';
+      return 'Completed';
+    }
+
+    return 'Live Now';
   };
 
   const isProgramPastDateTime = (prog, sm, entry = null) => getProgramTimeStatus(prog, sm, entry) === 'Completed';
@@ -537,7 +613,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           program: prog,
           programName: prog.name || prog.title || 'Summit Competition',
           entry: myEntry,
-          topic: myEntry?.topic || prog.topic || '',
+          topic: String(myEntry?.topic || myEntry?.assignedTopic || prog.topic || '').trim(),
           chestNo: myEntry?.chestNo || '',
           summitId: itemSummitId,
           summitName: sm?.name || 'Summit',
@@ -578,6 +654,63 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     return list;
   }, [programs, entries, attendance, programResultsMap, student, students, fieldsMap, summitsMap, teamsMap, team, sections]);
 
+  const latestActiveHomeSummit = useMemo(() => {
+    const eligible = (summits || []).filter(
+      (s) => s && s.status !== 'planned' && s.status !== 'draft'
+    );
+    if (eligible.length === 0) return null;
+
+    const myProgSummitIds = new Set(
+      (myAllSummitPrograms || []).map((item) => item.summitId).filter(Boolean)
+    );
+    const getSummitSortDateNum = (s) => {
+      const p =
+        parseScheduleDate(s?.endDate) ||
+        parseScheduleDate(s?.date) ||
+        parseScheduleDate(s?.startDate);
+      return p ? p.year * 10000 + (p.month + 1) * 100 + p.day : 0;
+    };
+    const getSummitCreatedMs = (s) => {
+      if (s?.createdAt) {
+        const ms = new Date(s.createdAt).getTime();
+        if (!Number.isNaN(ms)) return ms;
+      }
+      const m = String(s?.id || '').match(/(\d{10,14})/);
+      return m ? Number(m[1]) : 0;
+    };
+    const getSummitNumber = (s) => {
+      const m = String(s?.name || '').match(/(\d+)/);
+      return m ? Number(m[1]) : 0;
+    };
+    const getTier = (s) => {
+      const st = String(s?.status || '').toLowerCase();
+      const isLive =
+        st !== 'published' &&
+        st !== 'completed' &&
+        st !== 'archived' &&
+        !s?.resultsPublished;
+      const hasProgs = myProgSummitIds.has(s.id);
+      if (isLive && hasProgs) return 4;
+      if (isLive) return 3;
+      if (hasProgs) return 2;
+      return 1;
+    };
+
+    return [...eligible]
+      .map((s, idx) => ({ s, idx }))
+      .sort((a, b) => {
+        const tDiff = getTier(b.s) - getTier(a.s);
+        if (tDiff !== 0) return tDiff;
+        const dDiff = getSummitSortDateNum(b.s) - getSummitSortDateNum(a.s);
+        if (dDiff !== 0) return dDiff;
+        const cDiff = getSummitCreatedMs(b.s) - getSummitCreatedMs(a.s);
+        if (cDiff !== 0) return cDiff;
+        const nDiff = getSummitNumber(b.s) - getSummitNumber(a.s);
+        if (nDiff !== 0) return nDiff;
+        return b.idx - a.idx;
+      })[0]?.s || null;
+  }, [summits, myAllSummitPrograms]);
+
   const studentAttendanceSummary = useMemo(() => {
     if (!student) {
       return {
@@ -612,10 +745,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       })
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
 
-    const activeSummit =
-      (summits || []).find((s) => s.status === 'active' || s.status === 'open' || s.status === 'published') ||
-      summits[0] ||
-      null;
+    const activeSummit = latestActiveHomeSummit || summits[0] || null;
     const activeSummitAtt = activeSummit
       ? studentAtt.filter((a) => a.summitId === activeSummit.id)
       : [];
@@ -664,12 +794,13 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       hasMarkedSummitSession,
       allSessionsCompleted,
       attendanceStatusLabel,
-      firstAttendanceTaken: summitPresent >= 1 || present >= 1,
+      firstAttendanceTaken: hasMarkedSummitSession || summitPresent >= 1,
       sessionStatusMap,
+      activeSummitId: activeSummit?.id || null,
       activeSummitName: activeSummit?.name || 'Active Summit',
       logs
     };
-  }, [student, studentAttendanceMap, attendance, summitsMap, programs, summits]);
+  }, [student, studentAttendanceMap, attendance, summitsMap, programs, summits, latestActiveHomeSummit]);
 
   const myProgramsList = useMemo(
     () => myAllSummitPrograms.filter((item) => !item.isCompletedOrPast),
@@ -677,8 +808,13 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   );
 
   const mySummitHistory = useMemo(
-    () => myAllSummitPrograms.filter((item) => item.isCompletedOrPast),
-    [myAllSummitPrograms]
+    () =>
+      myAllSummitPrograms.filter(
+        (item) =>
+          item.isCompletedOrPast ||
+          (latestActiveHomeSummit && item.summitId !== latestActiveHomeSummit.id)
+      ),
+    [myAllSummitPrograms, latestActiveHomeSummit]
   );
 
   const unreadCount = useMemo(() => {
@@ -873,6 +1009,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             myProgramsList={myProgramsList}
             myAllSummitPrograms={myAllSummitPrograms}
             mySummitHistory={mySummitHistory}
+            activeHomeSummitId={latestActiveHomeSummit?.id || null}
             banners={banners}
             instagramPosts={instagramPosts}
             addBanner={addBanner}

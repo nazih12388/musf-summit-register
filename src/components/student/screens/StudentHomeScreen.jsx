@@ -103,6 +103,7 @@ export const StudentHomeScreen = ({
   myProgramsList = [],
   myAllSummitPrograms = [],
   mySummitHistory = [],
+  activeHomeSummitId = null,
   banners = [],
   instagramPosts = [],
   addBanner,
@@ -430,15 +431,19 @@ export const StudentHomeScreen = ({
           />
         </div>
 
-        {/* 2.5 SUMMIT ATTENDANCE & MY EVENTS (Always show assigned Summit programs on Student Home) */}
+        {/* 2.5 SUMMIT ATTENDANCE & MY EVENTS (Current/latest active Summit only; past summits stay in Summit History) */}
         {(() => {
+          const targetHomeSummitId = activeHomeSummitId || studentAttendanceSummary?.activeSummitId || null;
+          const scopedSummitPrograms = targetHomeSummitId
+            ? (myAllSummitPrograms || []).filter((i) => i.summitId === targetHomeSummitId)
+            : (myAllSummitPrograms || []);
           const homeSummitPrograms =
-            myAllSummitPrograms && myAllSummitPrograms.length > 0
+            scopedSummitPrograms.length > 0
               ? [
-                  ...myAllSummitPrograms.filter((i) => !i.isCompletedOrPast),
-                  ...myAllSummitPrograms.filter((i) => i.isCompletedOrPast)
+                  ...scopedSummitPrograms.filter((i) => !i.isCompletedOrPast),
+                  ...scopedSummitPrograms.filter((i) => i.isCompletedOrPast)
                 ]
-              : myProgramsList;
+              : (myProgramsList || []).filter((i) => !targetHomeSummitId || i.summitId === targetHomeSummitId);
           if (!studentAttendanceSummary?.firstAttendanceTaken && homeSummitPrograms.length === 0) return null;
           return (
           <div className="space-y-2.5">
@@ -490,20 +495,25 @@ export const StudentHomeScreen = ({
 
               {homeSummitPrograms.length > 0 && (
                 <div className="divide-y divide-slate-100 dark:divide-white/[0.06] border-t border-slate-100 dark:border-white/[0.06] pt-2">
-                  {homeSummitPrograms.slice(0, 4).map((item, idx) => (
+                  {homeSummitPrograms.slice(0, 6).map((item, idx) => (
                     <button
                       key={item.program?.id || idx}
                       type="button"
                       onClick={() => onNavigate('programs', { segment: 'summit' })}
-                      className="w-full py-2 flex items-center justify-between gap-2 text-left cursor-pointer hover:opacity-85 transition"
+                      className="w-full py-2.5 flex items-start justify-between gap-2.5 text-left cursor-pointer hover:opacity-85 transition"
                     >
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <p className="text-xs font-bold text-[#0F2A4A] dark:text-white truncate">
                           {item.programName || item.program?.name || 'Summit Competition'}
                         </p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                          {[item.summitName, item.timeVenue, item.topic ? `Topic: ${item.topic}` : null].filter(Boolean).join(' • ')}
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                          {[item.summitName, item.timeVenue].filter(Boolean).join(' • ')}
                         </p>
+                        {item.topic && (
+                          <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/50 border border-teal-200/70 dark:border-teal-800/60 text-[10px] font-bold text-[#0E7C86] dark:text-teal-300 max-w-full">
+                            <span className="truncate">Topic: {item.topic}</span>
+                          </div>
+                        )}
                       </div>
                       <Tag
                         variant={

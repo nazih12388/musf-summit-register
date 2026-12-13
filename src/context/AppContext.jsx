@@ -1880,7 +1880,7 @@ export const AppProvider = ({ children }) => {
         location: programData.location || programData.stage || programData.venue || 'Auditorium',
         venue: programData.venue || programData.location || programData.stage || 'Auditorium',
         topic: String(programData.topic || '').trim(),
-        date: programData.date || summitsMap[summitId]?.date || new Date().toISOString().slice(0, 10),
+        date: programData.date || summitsMap[summitId]?.date || summitsMap[summitId]?.startDate || '',
         time: programData.time || '10:00 AM',
         maxMarks: 10,
         defaultAllowedPerTeam: allowed,
