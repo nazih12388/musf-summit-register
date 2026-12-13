@@ -1,5 +1,5 @@
 import { printHtmlDocument } from './printHelper';
-import { getEffectiveProgramTime } from './summitSchedule';
+import { getEffectiveProgramTime, getEffectiveProgramLocation } from './summitSchedule';
 
 function esc(val) {
   return String(val ?? '')
@@ -524,6 +524,7 @@ function buildVenueGroups({
   entries = [],
   students = [],
   teams = [],
+  fields = [],
   targetTeamId = null,
   summit = null
 }) {
@@ -536,10 +537,7 @@ function buildVenueGroups({
   const venueMap = new Map();
   scopedPrograms.forEach((prog) => {
     const rawVenue =
-      cleanValue(prog.location) ||
-      cleanValue(prog.stage) ||
-      cleanValue(prog.venue) ||
-      cleanValue(summit?.venue) ||
+      cleanValue(getEffectiveProgramLocation(prog, summit, fields)) ||
       'Main Venue';
     const venueTitle = toProperTitleCase(rawVenue) || 'Main Venue';
     const timeLabel = formatTimeLabel(getEffectiveProgramTime(prog, summit));
@@ -881,6 +879,7 @@ export function buildProgramListPrintHtml({
     entries,
     students,
     teams,
+    fields,
     targetTeamId,
     summit
   });

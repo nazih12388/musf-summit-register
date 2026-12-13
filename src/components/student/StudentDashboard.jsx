@@ -18,7 +18,7 @@ import { isNotificationForUser } from '../../utils/notifications';
 import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 import { SummitHistoryScreen } from './screens/SummitHistoryScreen';
 import { getSectionDisplayName } from '../../utils/classSection';
-import { getEffectiveProgramTime } from '../../utils/summitSchedule';
+import { getEffectiveProgramTime, getEffectiveProgramLocation } from '../../utils/summitSchedule';
 
 export { StudentPersonalActivityReport } from './StudentPersonalActivityReport';
 
@@ -586,7 +586,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           : prog.division || 'All';
         const effectiveTime = getEffectiveProgramTime(prog, sm);
         const cleanTime = effectiveTime && !/^nill$/i.test(String(effectiveTime).trim()) ? String(effectiveTime).trim() : '';
-        const rawStage = prog.location || prog.stage || prog.venue || '';
+        const rawStage = getEffectiveProgramLocation(prog, sm, fields) || '';
         const cleanStage = rawStage && !/^nill$/i.test(String(rawStage).trim()) ? String(rawStage).trim() : '';
         const timeVenue = [cleanTime, cleanStage].filter(Boolean).join(' • ') || 'Schedule TBD';
         const teamMembers = Array.isArray(myEntry.memberIds) && myEntry.memberIds.length > 0

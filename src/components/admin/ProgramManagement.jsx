@@ -12,6 +12,8 @@ import {
   formatTimeTo12h,
   getSummitEventTime,
   getEffectiveProgramTime,
+  getEffectiveProgramLocation,
+  resolveFieldLocationFromSummit,
   getSummitLockState,
   toTimeInputValue,
   toDateTimeLocalInput
@@ -111,7 +113,7 @@ export const ProgramManagement = () => {
   const [isAddProgramOpen, setIsAddProgramOpen] = useState(false);
   const [addMode, setAddMode] = useState('library'); // 'library' or 'custom'
   const [progSearchText, setProgSearchText] = useState('');
-  const [addVenue, setAddVenue] = useState('Auditorium Stage');
+  const [addVenue, setAddVenue] = useState('');
   const [addTime, setAddTime] = useState('');
   const [addAssignedJudges, setAddAssignedJudges] = useState([]);
 
@@ -148,7 +150,7 @@ export const ProgramManagement = () => {
     fieldId: fields[0]?.id || '',
     sectionId: 'thamheediyya',
     type: 'individual',
-    stage: 'Auditorium Stage',
+    stage: '',
     time: '',
     defaultAllowedPerTeam: 1,
     allowLeaderMarkEntry: false
@@ -448,6 +450,9 @@ export const ProgramManagement = () => {
             allowedCount: Number(assignSlotCount) || 1
           };
         });
+        const fieldDefLoc = resolveFieldLocationFromSummit(libProg, activeSummit, fields) || cleanTimeString(activeSummit?.venue);
+        const cleanAddVenue = cleanTimeString(addVenue);
+        const finalAssignLoc = cleanAddVenue || fieldDefLoc || libProg.location || libProg.stage || 'Auditorium Stage';
         assignProgramToSummit(selectedSummitId, {
           libraryProgramId: libProg.id,
           name: libProg.name,
@@ -456,9 +461,10 @@ export const ProgramManagement = () => {
           type: libProg.type,
           maxMarks: libProg.maxMarks || 10,
           defaultAllowedPerTeam: Number(assignSlotCount) || libProg.defaultAllowedPerTeam || 1,
-          stage: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
-          location: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
-          venue: addVenue || libProg.venue || libProg.location || 'Auditorium Stage',
+          stage: finalAssignLoc,
+          location: finalAssignLoc,
+          venue: finalAssignLoc,
+          hasCustomLocation: Boolean(cleanAddVenue && cleanAddVenue !== fieldDefLoc),
           date: activeSummit?.date,
           time: cleanTimeString(addTime) || activeSummitDefaultTime || '',
           hasCustomTime: Boolean(cleanTimeString(addTime) && cleanTimeString(addTime) !== activeSummitDefaultTime),
@@ -523,6 +529,9 @@ export const ProgramManagement = () => {
           allowedCount: Number(assignSlotCount) || 1
         };
       });
+      const fieldDefLoc = resolveFieldLocationFromSummit(libProg, activeSummit, fields) || cleanTimeString(activeSummit?.venue);
+      const cleanAddVenue = cleanTimeString(addVenue);
+      const finalSingleLoc = cleanAddVenue || fieldDefLoc || libProg.location || libProg.stage || 'Auditorium Stage';
       assignProgramToSummit(selectedSummitId, {
         libraryProgramId: libProg.id,
         name: libProg.name,
@@ -531,9 +540,10 @@ export const ProgramManagement = () => {
         type: libProg.type,
         maxMarks: libProg.maxMarks || 10,
         defaultAllowedPerTeam: Number(assignSlotCount) || libProg.defaultAllowedPerTeam || 1,
-        stage: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
-        location: addVenue || libProg.location || libProg.stage || 'Auditorium Stage',
-        venue: addVenue || libProg.venue || libProg.location || 'Auditorium Stage',
+        stage: finalSingleLoc,
+        location: finalSingleLoc,
+        venue: finalSingleLoc,
+        hasCustomLocation: Boolean(cleanAddVenue && cleanAddVenue !== fieldDefLoc),
         date: activeSummit?.date,
         time: cleanTimeString(addTime) || activeSummitDefaultTime || '',
         hasCustomTime: Boolean(cleanTimeString(addTime) && cleanTimeString(addTime) !== activeSummitDefaultTime),
@@ -578,11 +588,16 @@ export const ProgramManagement = () => {
       };
     });
 
+    const customFieldDefLoc = resolveFieldLocationFromSummit(newCustomProg, activeSummit, fields) || cleanTimeString(activeSummit?.venue);
+    const cleanCustomStage = cleanTimeString(newCustomProg.stage);
+    const resolvedCustomLoc = cleanCustomStage || customFieldDefLoc || 'Auditorium Stage';
+
     assignProgramToSummit(selectedSummitId, {
       ...newCustomProg,
-      stage: newCustomProg.stage || 'Auditorium Stage',
-      location: newCustomProg.stage || 'Auditorium Stage',
-      venue: newCustomProg.stage || 'Auditorium Stage',
+      stage: resolvedCustomLoc,
+      location: resolvedCustomLoc,
+      venue: resolvedCustomLoc,
+      hasCustomLocation: Boolean(cleanCustomStage && cleanCustomStage !== customFieldDefLoc),
       time: cleanTimeString(newCustomProg.time) || activeSummitDefaultTime || '',
       hasCustomTime: Boolean(cleanTimeString(newCustomProg.time) && cleanTimeString(newCustomProg.time) !== activeSummitDefaultTime),
       assignedJudges: addAssignedJudges,
@@ -599,7 +614,7 @@ export const ProgramManagement = () => {
       fieldId: fields[0]?.id || '',
       sectionId: 'thamheediyya',
       type: 'individual',
-      stage: 'Auditorium Stage',
+      stage: '',
       time: '',
       defaultAllowedPerTeam: 1,
       allowLeaderMarkEntry: false
@@ -639,7 +654,7 @@ export const ProgramManagement = () => {
     setEditProgForm({
       name: prog.name,
       fieldId: prog.fieldId || fields[0]?.id || '',
-      stage: prog.location || prog.stage || prog.venue || 'Auditorium Stage',
+      stage: getEffectiveProgramLocation(prog, activeSummit, fields) || 'Auditorium Stage',
       time: getEffectiveProgramTime(prog, activeSummit),
       maxMarks: prog.maxMarks || 10,
       defaultAllowedPerTeam: prog.defaultAllowedPerTeam || 1,
@@ -678,12 +693,23 @@ export const ProgramManagement = () => {
     );
     const savedTime = normalizedInputTime || summitDefaultTime || '';
 
+    const fieldDefaultLoc =
+      resolveFieldLocationFromSummit({ ...editingProgram, fieldId: editProgForm.fieldId }, progSummit, fields) ||
+      cleanTimeString(progSummit?.venue);
+    const cleanedStageInput = cleanTimeString(editProgForm.stage);
+    const isCustomLoc = Boolean(
+      cleanedStageInput &&
+      (!fieldDefaultLoc || cleanedStageInput !== fieldDefaultLoc)
+    );
+    const savedLocation = cleanedStageInput || fieldDefaultLoc || 'Auditorium Stage';
+
     updateProgram(editingProgram.id, {
       name: editProgForm.name,
       fieldId: editProgForm.fieldId,
-      stage: editProgForm.stage,
-      location: editProgForm.stage,
-      venue: editProgForm.stage,
+      stage: savedLocation,
+      location: savedLocation,
+      venue: savedLocation,
+      hasCustomLocation: isCustomLoc,
       time: savedTime,
       hasCustomTime: isCustom,
       maxMarks: Number(editProgForm.maxMarks) || 10,
@@ -1243,9 +1269,9 @@ export const ProgramManagement = () => {
                         type="text"
                         value={addVenue}
                         onChange={(e) => setAddVenue(e.target.value)}
-                        placeholder="e.g., Communication Hall..."
+                        placeholder="Blank = Field / Summit Venue"
                         className="w-40 sm:w-48 p-1.5 px-2.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-xs text-slate-800 dark:text-white"
-                        title="Type location/venue for newly assigned programs"
+                        title="Type custom location/venue, or leave blank to use each Field's Summit venue"
                       />
                     </div>
 
@@ -1334,10 +1360,10 @@ export const ProgramManagement = () => {
                                 <span className="px-2 py-0.5 rounded text-[10px] uppercase font-bold bg-slate-100 dark:bg-slate-800 text-[#0E7C86]">
                                   {lp.sectionId === 'aliya' ? 'Aliya' : lp.sectionId === 'thamheediyya' ? 'Thamheediyya' : 'All Sections'}
                                 </span>
-                                {(status.summitProg?.location || status.summitProg?.stage || lp.location) && (
+                                {(getEffectiveProgramLocation(status.summitProg, activeSummit, fields) || resolveFieldLocationFromSummit(lp, activeSummit, fields) || lp.location) && (
                                   <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 inline-flex items-center gap-1">
                                     <MapPin className="w-2.5 h-2.5" />
-                                    <span>{status.summitProg?.location || status.summitProg?.stage || lp.location}</span>
+                                    <span>{getEffectiveProgramLocation(status.summitProg, activeSummit, fields) || resolveFieldLocationFromSummit(lp, activeSummit, fields) || lp.location}</span>
                                   </span>
                                 )}
                                 {filterStudent && filterStudentFieldLabel && doesProgramMatchStudentField(lp) && (
@@ -1665,12 +1691,19 @@ export const ProgramManagement = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Location / Venue *</label>
+                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">
+                  Location / Venue{' '}
+                  {resolveFieldLocationFromSummit(newCustomProg, activeSummit, fields) ? (
+                    <span className="text-[10px] text-[#0E7C86] font-normal">
+                      (Blank = {resolveFieldLocationFromSummit(newCustomProg, activeSummit, fields)})
+                    </span>
+                  ) : null}
+                </label>
                 <input
                   type="text"
                   value={newCustomProg.stage}
                   onChange={(e) => setNewCustomProg(prev => ({ ...prev, stage: e.target.value }))}
-                  placeholder="e.g., Communication Hall, Auditorium Stage..."
+                  placeholder={resolveFieldLocationFromSummit(newCustomProg, activeSummit, fields) || activeSummit?.venue || 'e.g., Communication Hall...'}
                   className="w-full p-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-semibold text-xs"
                 />
               </div>
@@ -1975,7 +2008,7 @@ export const ProgramManagement = () => {
                             <span>• {getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</span>
                             <span className="inline-flex items-center gap-0.5 font-medium text-slate-700 dark:text-slate-300">
                               <MapPin className="w-3 h-3 text-[#0E7C86]" />
-                              {prog.location || prog.stage || prog.venue || 'Main Hall'}
+                              {getEffectiveProgramLocation(prog, activeSummit, fields) || 'Main Hall'}
                             </span>
                           </div>
                           {renderProgramTopicsSummary(prog, progEntries)}
@@ -2128,7 +2161,7 @@ export const ProgramManagement = () => {
                             <div className="font-mono font-semibold text-slate-800 dark:text-slate-200">{getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</div>
                             <div className="text-slate-500 font-sans text-[11px] flex items-center gap-1 mt-0.5">
                               <MapPin className="w-3 h-3 text-[#0E7C86] shrink-0" />
-                              <span className="font-medium text-slate-700 dark:text-slate-300">{prog.location || prog.stage || prog.venue || 'Main Hall'}</span>
+                              <span className="font-medium text-slate-700 dark:text-slate-300">{getEffectiveProgramLocation(prog, activeSummit, fields) || 'Main Hall'}</span>
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-1">
                               {(() => {
@@ -2284,7 +2317,7 @@ export const ProgramManagement = () => {
                               <span>• {getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</span>
                               <span className="inline-flex items-center gap-0.5 font-medium text-slate-700 dark:text-slate-300">
                                 <MapPin className="w-3 h-3 text-[#0E7C86]" />
-                                {prog.location || prog.stage || prog.venue || 'Auditorium'}
+                                {getEffectiveProgramLocation(prog, activeSummit, fields) || 'Auditorium'}
                               </span>
                             </div>
                             {renderProgramTopicsSummary(prog, progEntries)}
@@ -2511,7 +2544,7 @@ export const ProgramManagement = () => {
                                 <span>• {getEffectiveProgramTime(prog, activeSummit) || 'TBD'}</span>
                                 <span className="flex items-center gap-0.5 text-slate-500 font-medium">
                                   <MapPin className="w-2.5 h-2.5 text-[#0E7C86]" />
-                                  <span>{prog.location || prog.stage || prog.venue || 'Auditorium'}</span>
+                                  <span>{getEffectiveProgramLocation(prog, activeSummit, fields) || 'Auditorium'}</span>
                                 </span>
                               </div>
                               {renderProgramTopicsSummary(prog, progEntries)}
@@ -2737,7 +2770,7 @@ export const ProgramManagement = () => {
                         <span>•</span>
                         <span className="flex items-center gap-1 font-medium text-slate-700 dark:text-slate-300">
                           <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
-                          <span>{prog.location || prog.stage || prog.venue || 'Auditorium'}</span>
+                          <span>{getEffectiveProgramLocation(prog, activeSummit, fields) || 'Auditorium'}</span>
                         </span>
                       </div>
 
@@ -2862,7 +2895,26 @@ export const ProgramManagement = () => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block font-semibold mb-1 text-slate-700 dark:text-slate-300">Location / Venue</label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300">Location / Venue</label>
+                  {(() => {
+                    const fieldLocHint = resolveFieldLocationFromSummit(
+                      { ...editingProgram, fieldId: editProgForm.fieldId },
+                      activeSummit,
+                      fields
+                    );
+                    if (!fieldLocHint || editProgForm.stage === fieldLocHint) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setEditProgForm(prev => ({ ...prev, stage: fieldLocHint }))}
+                        className="text-[10px] font-bold text-[#0E7C86] hover:underline cursor-pointer"
+                      >
+                        Use Field ({fieldLocHint})
+                      </button>
+                    );
+                  })()}
+                </div>
                 <div className="relative">
                   <input
                     type="text"

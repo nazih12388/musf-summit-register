@@ -27,7 +27,8 @@ import {
   getSummitEventTime,
   toTimeInputValue,
   toDateTimeLocalInput,
-  formatTimeTo12h
+  formatTimeTo12h,
+  normalizeFieldLocationsMap
 } from '../../utils/summitSchedule';
 
 export const SummitManagement = () => {
@@ -35,6 +36,7 @@ export const SummitManagement = () => {
     summits = [],
     programs = [],
     entries = [],
+    fields = [],
     addSummit,
     bulkCreateWeeklySummits,
     bulkCreateAcademicYearSummits,
@@ -63,6 +65,7 @@ export const SummitManagement = () => {
   const [registrationDeadline, setRegistrationDeadline] = useState('2026-12-04T18:00');
   const [deadlineTouched, setDeadlineTouched] = useState(false);
   const [venue, setVenue] = useState('Wafy Central Auditorium');
+  const [fieldLocations, setFieldLocations] = useState({});
   const [status, setStatus] = useState('open');
 
   // Bulk Form states (Single Month)
@@ -132,12 +135,14 @@ export const SummitManagement = () => {
         registrationDeadline: registrationDeadline || `${date}T18:00`,
         deadline: registrationDeadline || `${date}T18:00`,
         venue,
+        fieldLocations: normalizeFieldLocationsMap(fieldLocations),
         status
       },
       currentUser?.username
     );
     setIsAddOpen(false);
     setName('');
+    setFieldLocations({});
     setDeadlineTouched(false);
   };
 
@@ -402,7 +407,8 @@ export const SummitManagement = () => {
                           registrationDeadline: toDateTimeLocalInput(
                             summit.registrationDeadline || summit.deadline,
                             summit.date
-                          )
+                          ),
+                          fieldLocations: { ...(summit.fieldLocations || {}) }
                         })
                       }
                       className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500"
@@ -451,6 +457,23 @@ export const SummitManagement = () => {
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span><strong>Venue:</strong> {summit.venue}</span>
                   </div>
+                  {Object.entries(summit.fieldLocations || {}).filter(([, loc]) => Boolean(String(loc || '').trim())).length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-0.5">
+                      {Object.entries(summit.fieldLocations || {})
+                        .filter(([, loc]) => Boolean(String(loc || '').trim()))
+                        .map(([fId, loc]) => {
+                          const fldName = fields.find((f) => f.id === fId)?.name || fId;
+                          return (
+                            <span
+                              key={fId}
+                              className="px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 border border-[#0E7C86]/20 text-[10px] font-semibold"
+                            >
+                              {fldName}: {loc}
+                            </span>
+                          );
+                        })}
+                    </div>
+                  )}
                   {lockState.deadlineRaw && (
                     <div className="flex items-center justify-between gap-1.5 flex-wrap">
                       <span className="flex items-center gap-1.5">
@@ -601,6 +624,38 @@ export const SummitManagement = () => {
               className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
             />
           </div>
+
+          {fields.length > 0 && (
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                  <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
+                  <span>Field-Wise Location / Venue (Optional)</span>
+                </span>
+              </div>
+              <p className="text-[10px] text-slate-400">
+                Programs under each Field automatically use that Field&apos;s venue unless edited individually.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {fields.map((fld) => (
+                  <div key={fld.id}>
+                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5 truncate">
+                      {fld.name}
+                    </label>
+                    <input
+                      type="text"
+                      value={fieldLocations[fld.id] || ''}
+                      onChange={(e) =>
+                        setFieldLocations((prev) => ({ ...prev, [fld.id]: e.target.value }))
+                      }
+                      placeholder={venue || 'Default Summit Venue'}
+                      className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           <div>
             <label className="block font-semibold mb-1">Status</label>
@@ -802,6 +857,44 @@ export const SummitManagement = () => {
                 className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
               />
             </div>
+
+            {fields.length > 0 && (
+              <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/40 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-bold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
+                    <span>Field-Wise Location / Venue (Optional)</span>
+                  </span>
+                </div>
+                <p className="text-[10px] text-slate-400">
+                  Setting a Field&apos;s venue automatically updates programs in that Field (unless a program has a custom location override).
+                </p>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {fields.map((fld) => (
+                    <div key={fld.id}>
+                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-0.5 truncate">
+                        {fld.name}
+                      </label>
+                      <input
+                        type="text"
+                        value={editingSummit.fieldLocations?.[fld.id] || ''}
+                        onChange={(e) =>
+                          setEditingSummit((prev) => ({
+                            ...prev,
+                            fieldLocations: {
+                              ...(prev.fieldLocations || {}),
+                              [fld.id]: e.target.value
+                            }
+                          }))
+                        }
+                        placeholder={editingSummit.venue || 'Default Summit Venue'}
+                        className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             <div>
               <label className="block font-semibold mb-1">Status</label>

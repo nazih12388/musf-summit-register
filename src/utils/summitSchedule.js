@@ -11,6 +11,78 @@ export function cleanTimeString(val) {
   return s;
 }
 
+export function normalizeFieldLocationsMap(rawMap = {}) {
+  const out = {};
+  if (!rawMap || typeof rawMap !== 'object') return out;
+  Object.entries(rawMap).forEach(([k, v]) => {
+    const cleanVal = cleanTimeString(v);
+    if (k && cleanVal) out[k] = cleanVal;
+  });
+  return out;
+}
+
+export function resolveFieldLocationFromSummit(program, summit = null, fields = []) {
+  const map = summit?.fieldLocations;
+  if (!map || typeof map !== 'object') return '';
+  if (program?.fieldId && cleanTimeString(map[program.fieldId])) {
+    return cleanTimeString(map[program.fieldId]);
+  }
+  const fldObj = (fields || []).find((f) => f.id === program?.fieldId);
+  const candidates = [
+    fldObj?.name,
+    program?.fieldName,
+    program?.skill,
+    program?.category
+  ]
+    .filter(Boolean)
+    .map((x) => String(x).trim().toLowerCase());
+  for (const [k, v] of Object.entries(map)) {
+    const cleanVal = cleanTimeString(v);
+    if (!cleanVal) continue;
+    const keyFld = (fields || []).find((f) => f.id === k);
+    const kLower = String(k).trim().toLowerCase();
+    const kNameLower = keyFld?.name ? String(keyFld.name).trim().toLowerCase() : '';
+    if (candidates.includes(kLower) || (kNameLower && candidates.includes(kNameLower))) {
+      return cleanVal;
+    }
+  }
+  return '';
+}
+
+export function isGenericDefaultVenue(loc, summit = null) {
+  const clean = cleanTimeString(loc);
+  if (!clean) return true;
+  const lower = clean.toLowerCase();
+  if (
+    /^(auditorium|auditorium stage|main hall|main venue|campus auditorium|college auditorium|stage)$/i.test(
+      lower
+    )
+  ) {
+    return true;
+  }
+  const summitVenue = cleanTimeString(summit?.venue);
+  if (summitVenue && lower === summitVenue.toLowerCase()) return true;
+  return false;
+}
+
+export function getEffectiveProgramLocation(program, summit = null, fields = []) {
+  if (!program) return cleanTimeString(summit?.venue);
+  const progLoc = cleanTimeString(program.location || program.stage || program.venue);
+  const fieldLoc = resolveFieldLocationFromSummit(program, summit, fields);
+  const summitLoc = cleanTimeString(summit?.venue);
+
+  if (program.hasCustomLocation === true) {
+    return progLoc || fieldLoc || summitLoc;
+  }
+  if (program.hasCustomLocation === false) {
+    return fieldLoc || summitLoc || progLoc;
+  }
+  if (fieldLoc && isGenericDefaultVenue(progLoc, summit)) {
+    return fieldLoc;
+  }
+  return progLoc || fieldLoc || summitLoc;
+}
+
 export function formatTimeTo12h(raw) {
   const cleaned = cleanTimeString(raw);
   if (!cleaned) return '';

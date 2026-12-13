@@ -19,6 +19,7 @@ import { printTeamLeaderProgramList } from '../../utils/programListPrint';
 import { printSingleStudentReport } from '../../utils/studentReportPrint';
 import {
   getEffectiveProgramTime,
+  getEffectiveProgramLocation,
   getSummitEventTime,
   getSummitLockState
 } from '../../utils/summitSchedule';
@@ -1409,7 +1410,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                       <div className="text-xs text-slate-400 flex items-center flex-wrap gap-3">
                         <span>Format: <strong className="text-slate-700 dark:text-slate-300 uppercase font-mono">{prog.type}</strong></span>
                         <span>Time: <strong className="text-slate-700 dark:text-slate-300">{getEffectiveProgramTime(prog, activeNominationSummit) || 'TBD'}</strong></span>
-                        <span>Venue: <strong className="text-slate-700 dark:text-slate-300">{prog.location || prog.stage || prog.venue}</strong></span>
+                        <span>Venue: <strong className="text-slate-700 dark:text-slate-300">{getEffectiveProgramLocation(prog, activeNominationSummit, fields) || 'Main Hall'}</strong></span>
                       </div>
 
                       {(() => {

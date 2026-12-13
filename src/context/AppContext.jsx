@@ -9,7 +9,10 @@ import {
   cleanTimeString,
   formatTimeTo12h,
   getSummitEventTime,
-  getSummitLockState
+  getSummitLockState,
+  normalizeFieldLocationsMap,
+  resolveFieldLocationFromSummit,
+  isGenericDefaultVenue
 } from '../utils/summitSchedule';
 import {
   INITIAL_SECTIONS,
@@ -1889,6 +1892,20 @@ export const AppProvider = ({ children }) => {
         ? rawProgramTime
         : summitDefaultTime || rawProgramTime || '';
 
+      const fieldDefaultLoc = resolveFieldLocationFromSummit(programData, targetSummitObj, fields);
+      const rawProgLoc = cleanTimeString(programData.location || programData.stage || programData.venue);
+      const hasCustomLocation =
+        programData.hasCustomLocation === true ||
+        Boolean(
+          rawProgLoc &&
+          fieldDefaultLoc &&
+          rawProgLoc !== fieldDefaultLoc &&
+          !isGenericDefaultVenue(rawProgLoc, targetSummitObj)
+        );
+      const resolvedProgLoc = hasCustomLocation
+        ? rawProgLoc
+        : fieldDefaultLoc || rawProgLoc || cleanTimeString(targetSummitObj?.venue) || 'Auditorium';
+
       const newProg = {
         id: 'p_' + Date.now() + '_' + Math.random().toString(36).substring(2, 6),
         summitId,
@@ -1897,9 +1914,10 @@ export const AppProvider = ({ children }) => {
         fieldId: programData.fieldId || fields[0]?.id || 'f_foundation',
         sectionId: programData.sectionId || 'thamheediyya',
         type: programData.type || 'individual',
-        stage: programData.location || programData.stage || programData.venue || 'Auditorium',
-        location: programData.location || programData.stage || programData.venue || 'Auditorium',
-        venue: programData.venue || programData.location || programData.stage || 'Auditorium',
+        stage: resolvedProgLoc,
+        location: resolvedProgLoc,
+        venue: resolvedProgLoc,
+        hasCustomLocation: Boolean(hasCustomLocation),
         topic: String(programData.topic || '').trim(),
         date: programData.date || targetSummitObj?.date || targetSummitObj?.startDate || '',
         time: resolvedProgramTime,
@@ -3152,6 +3170,7 @@ export const AppProvider = ({ children }) => {
         eventTime: normalizedEventTime,
         time: normalizedEventTime,
         venue: data.venue || 'College Auditorium',
+        fieldLocations: normalizeFieldLocationsMap(data.fieldLocations),
         registrationDeadline: normalizedDeadline,
         deadline: normalizedDeadline,
         registrationLocked: Boolean(data.registrationLocked),
@@ -3285,6 +3304,9 @@ export const AppProvider = ({ children }) => {
       if (!existing) return;
 
       const normalizedUpdates = { ...updates };
+      if (updates.fieldLocations !== undefined) {
+        normalizedUpdates.fieldLocations = normalizeFieldLocationsMap(updates.fieldLocations);
+      }
       if (updates.eventTime !== undefined || updates.time !== undefined) {
         const nextEventTime = cleanTimeString(formatTimeTo12h(updates.eventTime ?? updates.time ?? ''));
         normalizedUpdates.eventTime = nextEventTime;
@@ -3312,20 +3334,60 @@ export const AppProvider = ({ children }) => {
 
       const oldEventTime = getSummitEventTime(existing);
       const nextEventTime = getSummitEventTime(nextSummit);
+      const timeChanged = Boolean(
+        (updates.eventTime !== undefined || updates.time !== undefined) &&
+        nextEventTime &&
+        nextEventTime !== oldEventTime
+      );
+      const locConfigChanged = Boolean(updates.fieldLocations !== undefined || updates.venue !== undefined);
+
       const updatedProgs = [];
-      if (nextEventTime && nextEventTime !== oldEventTime) {
+      if (timeChanged || locConfigChanged) {
         setPrograms(prev =>
           prev.map(p => {
-            if (p.summitId !== id || p.hasCustomTime === true) return p;
-            const pTime = cleanTimeString(formatTimeTo12h(p.time || ''));
-            const shouldInherit =
-              p.hasCustomTime === false ||
-              !pTime ||
-              pTime === oldEventTime ||
-              (!oldEventTime && pTime === '10:00 AM');
-            if (!shouldInherit) return p;
-            const nextProg = { ...p, time: nextEventTime, hasCustomTime: false };
-            updatedProgs.push(nextProg);
+            if (p.summitId !== id) return p;
+            let changed = false;
+            let nextProg = p;
+
+            if (timeChanged && p.hasCustomTime !== true) {
+              const pTime = cleanTimeString(formatTimeTo12h(p.time || ''));
+              const shouldInheritTime =
+                p.hasCustomTime === false ||
+                !pTime ||
+                pTime === oldEventTime ||
+                (!oldEventTime && pTime === '10:00 AM');
+              if (shouldInheritTime) {
+                nextProg = { ...nextProg, time: nextEventTime, hasCustomTime: false };
+                changed = true;
+              }
+            }
+
+            if (locConfigChanged && p.hasCustomLocation !== true) {
+              const oldFieldLoc =
+                resolveFieldLocationFromSummit(p, existing, fields) || cleanTimeString(existing?.venue);
+              const newFieldLoc =
+                resolveFieldLocationFromSummit(p, nextSummit, fields) || cleanTimeString(nextSummit?.venue);
+              const pLoc = cleanTimeString(p.location || p.stage || p.venue);
+              const shouldInheritLoc =
+                Boolean(newFieldLoc) &&
+                pLoc !== newFieldLoc &&
+                (p.hasCustomLocation === false ||
+                  !pLoc ||
+                  pLoc === oldFieldLoc ||
+                  isGenericDefaultVenue(pLoc, existing));
+              if (shouldInheritLoc) {
+                nextProg = {
+                  ...nextProg,
+                  stage: newFieldLoc,
+                  location: newFieldLoc,
+                  venue: newFieldLoc,
+                  hasCustomLocation: false
+                };
+                changed = true;
+              }
+            }
+
+            if (changed) updatedProgs.push(nextProg);
             return nextProg;
           })
         );
