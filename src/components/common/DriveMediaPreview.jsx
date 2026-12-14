@@ -18,6 +18,7 @@ export const DriveMediaPreview = ({ submission, compact = false }) => {
 
   const isImage = mimeType.startsWith('image/') || /\.(png|jpe?g|webp|gif)$/i.test(fileName);
   const isVideo = mimeType.startsWith('video/') || /\.(mp4|mov|webm|mkv|avi)$/i.test(fileName);
+  const isAudio = mimeType.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|aac)$/i.test(fileName);
   const isPdf = mimeType.includes('pdf') || /\.pdf$/i.test(fileName);
 
   const Icon = isImage ? ImageIcon : isVideo ? Film : FileText;
@@ -39,7 +40,7 @@ export const DriveMediaPreview = ({ submission, compact = false }) => {
             className="px-2 py-1 rounded-lg border border-[#E2E8F0] dark:border-white/[0.12] bg-white dark:bg-[#0F1B2B] text-[11px] font-semibold text-[#0E7C86] dark:text-teal-300 inline-flex items-center gap-1 cursor-pointer"
           >
             {expanded ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-            <span>{expanded ? 'Hide' : isVideo ? 'Stream' : 'Preview'}</span>
+            <span>{expanded ? 'Hide' : (isVideo || isAudio) ? 'Stream' : 'Preview'}</span>
           </button>
 
           {viewUrl && (
@@ -74,7 +75,7 @@ export const DriveMediaPreview = ({ submission, compact = false }) => {
                 title={fileName}
                 allow="autoplay; fullscreen"
                 allowFullScreen
-                className={`w-full border-0 ${isPdf ? 'h-80' : 'aspect-video min-h-[220px]'}`}
+                className={`w-full border-0 ${isPdf ? 'h-80' : isAudio ? 'h-24' : 'aspect-video min-h-[220px]'}`}
               />
             </div>
           ) : (

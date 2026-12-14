@@ -39,6 +39,7 @@ import { ConfirmDialog } from '../common/ConfirmDialog';
 import { AppShell } from '../ui/AppShell';
 import { Sheet } from '@/components/ui';
 import { DriveMediaPreview } from '../common/DriveMediaPreview';
+import { DriveAvatar } from '../common/DriveAvatar';
 import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
 
 export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIsDark }) => {
@@ -703,27 +704,45 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
         {/* Teal Gradient Header Card */}
         <div className="relative overflow-hidden p-5 sm:p-6 rounded-t-3xl rounded-b-[28px] bg-gradient-to-br from-[#0E7C86] via-[#0B5D66] to-[#0F2A4A] text-white shadow-lg shadow-teal-950/20 space-y-4">
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-2 text-xs font-semibold">
-                <span className="text-teal-100">Jury panel</span>
-                <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold">
-                  <span
-                    className={`w-2 h-2 rounded-full ${
-                      canEditMarks ? 'bg-emerald-400' : 'bg-slate-400'
-                    }`}
-                  />
-                  <span className={canEditMarks ? 'text-emerald-200' : 'text-slate-300'}>
-                    {canEditMarks ? 'Editing on' : 'Editing locked'}
+            <div className="flex items-center gap-3 min-w-0">
+              <DriveAvatar
+                src={
+                  (judges || []).find(
+                    (j) =>
+                      j.id === currentUser?.judgeId ||
+                      j.id === currentUser?.id ||
+                      (currentUser?.username && j.username === currentUser.username)
+                  )?.photoUrl ||
+                  currentUser?.photoUrl ||
+                  currentUser?.photo ||
+                  ''
+                }
+                name={currentUser?.name || currentUser?.username || 'Judge'}
+                size="lg"
+                className="ring-2 ring-white/30 shrink-0"
+              />
+              <div className="min-w-0 space-y-1">
+                <div className="flex items-center gap-2 text-xs font-semibold">
+                  <span className="text-teal-100">Jury panel</span>
+                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold">
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        canEditMarks ? 'bg-emerald-400' : 'bg-slate-400'
+                      }`}
+                    />
+                    <span className={canEditMarks ? 'text-emerald-200' : 'text-slate-300'}>
+                      {canEditMarks ? 'Editing on' : 'Editing locked'}
+                    </span>
                   </span>
-                </span>
-              </div>
+                </div>
 
-              <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">
-                {currentUser?.name || currentUser?.username || 'Judge'}
-              </h2>
-              <p className="text-xs text-teal-100/90 font-medium">
-                {publishedSummits.length} summit &middot; {assignedPrograms.length} events
-              </p>
+                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">
+                  {currentUser?.name || currentUser?.username || 'Judge'}
+                </h2>
+                <p className="text-xs text-teal-100/90 font-medium">
+                  {publishedSummits.length} summit &middot; {assignedPrograms.length} events
+                </p>
+              </div>
             </div>
 
             <button
@@ -1240,7 +1259,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                   (!o.driveSubmission.programId || o.driveSubmission.programId === entry.programId)
                               )?.driveSubmission
                             : null;
-                          const sub = directSub || teamSub;
+                          const fallbackLink = entry.driveUrl || entry.driveLink || entry.submissionUrl || entry.fileUrl || '';
+                          const sub = directSub || teamSub || (fallbackLink ? { viewUrl: fallbackLink, fileName: entry.fileName || 'Submitted Drive File' } : null);
                           return sub ? (
                             <div className="pl-10 pt-1">
                               <DriveMediaPreview submission={sub} compact />
