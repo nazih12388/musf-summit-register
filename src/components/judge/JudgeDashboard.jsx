@@ -700,7 +700,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       isDark={isDark}
       setIsDark={setIsDark}
     >
-      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 pb-28 space-y-5 overflow-x-hidden">
+      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 pb-28 space-y-5 overflow-x-clip">
         {/* Teal Gradient Header Card */}
         <div className="relative overflow-hidden p-5 sm:p-6 rounded-t-3xl rounded-b-[28px] bg-gradient-to-br from-[#0E7C86] via-[#0B5D66] to-[#0F2A4A] text-white shadow-lg shadow-teal-950/20 space-y-4">
           <div className="flex items-start justify-between gap-3">

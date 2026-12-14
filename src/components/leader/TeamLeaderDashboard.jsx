@@ -916,7 +916,7 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
       isDark={isDark}
       setIsDark={setIsDark}
     >
-      <div className="max-w-5xl mx-auto w-full px-6 py-8 space-y-5 overflow-x-hidden">
+      <div className="max-w-5xl mx-auto w-full px-6 py-8 space-y-5 overflow-x-clip">
         {/* Top segmented role toggle (Student | Team Leader) */}
         {Array.isArray(currentUser?.availableRoles) && currentUser.availableRoles.length > 1 && (
           <div className="pt-3 flex justify-center sm:justify-end">
