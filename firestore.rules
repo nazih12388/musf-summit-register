@@ -46,6 +46,10 @@ service cloud.firestore {
       return isSignedIn() && userRole() == 'convener';
     }
 
+    function isDirector() {
+      return isSignedIn() && userRole() == 'director';
+    }
+
     function isLeader() {
       return isSignedIn() && (userRole() == 'leader' || isExecutive());
     }

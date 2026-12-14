@@ -394,20 +394,22 @@ export const AdminPeopleScreen = ({
           ? [appointForm.assignedWingId]
           : [];
 
+    const isDirector = appointMode === 'director' || editingOfficial?.role === 'director' || editingOfficial?.category === 'director';
     const payload = {
-      studentId: st?.id || null,
+      studentId: isDirector ? null : (st?.id || null),
+      isStaff: isDirector ? true : undefined,
       name: resolvedName,
-      cicNo: st?.cicNo || appointForm.cicNo.trim(),
-      classId: st?.classId || '',
-      teamId: st?.teamId || '',
-      positionId: appointForm.positionId,
-      designation: appointForm.designation || pos?.name || 'Union Official',
-      category: isExec ? 'executive' : 'convener',
-      role: isExec ? 'executive' : 'convener',
-      assignedWingId: isExec ? 'all' : wingIds[0] || '',
-      assignedWingIds: wingIds,
-      phone: st?.phone || appointForm.phone.trim(),
-      photoUrl: (appointForm.photoUrl || '').trim() || st?.photoUrl || ''
+      cicNo: isDirector ? '' : (st?.cicNo || appointForm.cicNo.trim()),
+      classId: isDirector ? '' : (st?.classId || ''),
+      teamId: isDirector ? '' : (st?.teamId || ''),
+      positionId: isDirector ? 'director' : appointForm.positionId,
+      designation: isDirector ? (appointForm.designation || 'Union Director') : (appointForm.designation || pos?.name || 'Union Official'),
+      category: isDirector ? 'director' : (isExec ? 'executive' : 'convener'),
+      role: isDirector ? 'director' : (isExec ? 'executive' : 'convener'),
+      assignedWingId: isDirector ? 'all' : (isExec ? 'all' : wingIds[0] || ''),
+      assignedWingIds: isDirector ? [] : wingIds,
+      phone: isDirector ? appointForm.phone.trim() : (st?.phone || appointForm.phone.trim()),
+      photoUrl: (appointForm.photoUrl || '').trim() || (isDirector ? '' : (st?.photoUrl || ''))
     };
     if (appointForm.username && appointForm.username.trim()) {
       payload.username = appointForm.username.trim();
@@ -685,6 +687,23 @@ export const AdminPeopleScreen = ({
               >
                 <Shield className="w-4 h-4" />
                 <span>{tr('Appoint Wing Leader', 'വിംഗ് ലീഡർ')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAppointMode('director');
+                  openNewOfficial();
+                  setAppointForm((prev) => ({
+                    ...prev,
+                    studentId: '',
+                    positionId: 'director',
+                    designation: 'Union Director'
+                  }));
+                }}
+                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-amber-400 text-[#0F2A4A] text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+              >
+                <Shield className="w-4 h-4" />
+                <span>{tr('Add Union Director', 'യൂണിയൻ ഡയറക്ടർ')}</span>
               </button>
               <button
                 type="button"
@@ -1185,13 +1204,15 @@ export const AdminPeopleScreen = ({
             </div>
           )}
 
-          <input
-            type="text"
-            value={appointForm.username || ''}
-            onChange={(e) => setAppointForm({ ...appointForm, username: e.target.value })}
-            placeholder="Login username (e.g. sports_convener or cicNo)"
-            className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
-          />
+          {appointMode !== 'wing' && (
+            <input
+              type="text"
+              value={appointForm.username || ''}
+              onChange={(e) => setAppointForm({ ...appointForm, username: e.target.value })}
+              placeholder="Login username (e.g. sports_convener or cicNo)"
+              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+            />
+          )}
 
           <input
             type="password"

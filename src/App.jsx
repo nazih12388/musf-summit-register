@@ -7,6 +7,7 @@ import { MobileTabBar } from './components/common/MobileTabBar';
 import { AdminDashboard } from './components/admin/AdminDashboard';
 import { TeamLeaderDashboard } from './components/leader/TeamLeaderDashboard';
 import { JudgeDashboard } from './components/judge/JudgeDashboard';
+import { DirectorDashboard } from './components/director/DirectorDashboard';
 import { StudentDashboard } from './components/student/StudentDashboard';
 import { UnionExecutiveDashboard } from './components/executive/UnionExecutiveDashboard';
 import { WingConvenerDashboard } from './components/convener/WingConvenerDashboard';
@@ -141,6 +142,8 @@ export function AppContent() {
           isDark={isDark}
           setIsDark={setIsDark}
         />
+      ) : currentUser.role === 'director' ? (
+        <DirectorDashboard />
       ) : currentUser.role === 'student' ||
           currentUser.role === 'convener' ||
           currentUser.role === 'executive' ||
