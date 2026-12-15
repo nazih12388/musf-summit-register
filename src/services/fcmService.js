@@ -215,6 +215,8 @@ export async function sendFreeTierPushNotification({
   title,
   body,
   tokens = [],
+  audience = '',
+  url = '/',
   data = {}
 } = {}) {
   const endpoint =
@@ -228,19 +230,25 @@ export async function sendFreeTierPushNotification({
   }
 
   const cleanTokens = Array.isArray(tokens) ? tokens.filter(Boolean) : [];
-  if (cleanTokens.length === 0) {
-    return { ok: false, skipped: true, reason: 'No target FCM tokens' };
+  if (cleanTokens.length === 0 && !audience) {
+    return { ok: false, skipped: true, reason: 'No target FCM tokens or audience' };
   }
 
   try {
     const res = await fetch(endpoint, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify({
         title: String(title || 'MUSF Union Notice'),
         body: String(body || ''),
         tokens: cleanTokens,
-        data
+        audience: String(audience || 'all'),
+        url: String(url || '/'),
+        data: {
+          ...data,
+          audience: String(audience || 'all'),
+          url: String(url || '/')
+        }
       })
     });
     return { ok: res.ok, status: res.status };

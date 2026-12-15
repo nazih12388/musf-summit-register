@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { sendFreeTierPushNotification } from '../../services/fcmService';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import {
@@ -93,13 +94,21 @@ export const NoticesManagement = () => {
 
     addNotice(payload, currentUser?.username, { notifyAll: false });
 
+    if (status === 'published') {
+      sendFreeTierPushNotification({
+        title: payload.title,
+        body: payload.message,
+        audience: payload.audience || 'all',
+        url: typeof window !== 'undefined' ? window.location.origin : '/',
+        data: { type: 'notice', author: payload.author }
+      }).catch(() => {});
+      setPendingBroadcastNotice(payload);
+    }
+
     setFeedbackToast('Notice saved successfully!');
     setTimeout(() => setFeedbackToast(''), 4500);
 
     setIsComposerOpen(false);
-    if (status === 'published') {
-      setPendingBroadcastNotice(payload);
-    }
     setTitle('');
     setMessage('');
     setPinned(false);
@@ -133,6 +142,14 @@ export const NoticesManagement = () => {
         author: currentUser?.name || 'College Directorate'
       }, currentUser?.username);
     }
+
+    sendFreeTierPushNotification({
+      title: notifTitle.trim(),
+      body: notifMessage.trim(),
+      audience: notifAudience || 'all',
+      url: typeof window !== 'undefined' ? window.location.origin : '/',
+      data: { type: notifType || 'broadcast', author: currentUser?.name || 'Administrator' }
+    }).catch(() => {});
 
     setFeedbackToast('Push notification broadcast successfully! All users will see the animated popup on their screens.');
     setTimeout(() => setFeedbackToast(''), 5000);
