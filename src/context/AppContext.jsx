@@ -593,6 +593,7 @@ export const AppProvider = ({ children }) => {
 
     try {
       const isAdminOrExec = activeUser.role === 'admin' || activeUser.role === 'executive';
+      const isDirectorRole = activeUser.role === 'director';
       const isTreasurerRole =
         activeUser.role === 'treasurer' ||
         activeUser.positionId === 'treasurer' ||
@@ -602,8 +603,8 @@ export const AppProvider = ({ children }) => {
       const sId = activeUser.studentId || (activeUser.role === 'student' ? activeUser.id : '');
 
       // 1. Payments
-      if (isAdminOrExec || isTreasurerRole || sId) {
-        const paymentsQuery = (isAdminOrExec || isTreasurerRole)
+      if (isAdminOrExec || isTreasurerRole || isDirectorRole || sId) {
+        const paymentsQuery = (isAdminOrExec || isTreasurerRole || isDirectorRole)
           ? query(collection(db, COLLECTIONS.PAYMENTS), orderBy('createdAt', 'desc'), limit(paymentLimit))
           : query(collection(db, COLLECTIONS.PAYMENTS), where('studentId', '==', sId), limit(paymentLimit));
 
@@ -620,8 +621,8 @@ export const AppProvider = ({ children }) => {
       }
 
       // 2. Dues
-      if (isAdminOrExec || isTreasurerRole || sId) {
-        const duesQuery = (isAdminOrExec || isTreasurerRole)
+      if (isAdminOrExec || isTreasurerRole || isDirectorRole || sId) {
+        const duesQuery = (isAdminOrExec || isTreasurerRole || isDirectorRole)
           ? collection(db, COLLECTIONS.DUES)
           : query(collection(db, COLLECTIONS.DUES), where('studentId', '==', sId));
 
@@ -635,8 +636,8 @@ export const AppProvider = ({ children }) => {
       }
 
       // 3. Subscriptions
-      if (isAdminOrExec || isTreasurerRole || sId) {
-        const subsQuery = (isAdminOrExec || isTreasurerRole)
+      if (isAdminOrExec || isTreasurerRole || isDirectorRole || sId) {
+        const subsQuery = (isAdminOrExec || isTreasurerRole || isDirectorRole)
           ? collection(db, COLLECTIONS.SUBSCRIPTIONS)
           : query(collection(db, COLLECTIONS.SUBSCRIPTIONS), where('studentId', '==', sId));
 
@@ -658,8 +659,8 @@ export const AppProvider = ({ children }) => {
         setSubscriptions([]);
       }
 
-      // 4. Account Book (Admin, Executive, Treasurer only)
-      if (isAdminOrExec || isTreasurerRole) {
+      // 4. Account Book (Admin, Executive, Treasurer, Union Director)
+      if (isAdminOrExec || isTreasurerRole || isDirectorRole) {
         unsubs.push(onSnapshot(collection(db, COLLECTIONS.ACCOUNT_BOOK), (snap) => {
           const docs = snap.docs
             .map(d => ({ ...d.data(), id: d.id }))

@@ -263,6 +263,7 @@ service cloud.firestore {
         isOwnerStudent(resource.data.studentId) ||
         isTreasurer() ||
         isExecutive() ||
+        isDirector() ||
         hasWingAccess(resource.data.wingId)
       );
       allow create, update: if isSignedIn() && (
@@ -278,6 +279,7 @@ service cloud.firestore {
         isOwnerStudent(resource.data.studentId) ||
         isTreasurer() ||
         isExecutive() ||
+        isDirector() ||
         hasWingAccess(resource.data.wingId)
       );
       allow create: if isSignedIn() && (
@@ -301,12 +303,12 @@ service cloud.firestore {
 
     // Legacy / parallel accounting records
     match /subscriptions/{subId} {
-      allow read: if isSignedIn() && (isOwnerStudent(resource.data.studentId) || isTreasurer() || isAdmin());
+      allow read: if isSignedIn() && (isOwnerStudent(resource.data.studentId) || isTreasurer() || isAdmin() || isDirector());
       allow write: if isAdmin() || isTreasurer();
     }
 
     match /accountBook/{id} {
-      allow read: if isSignedIn() && (isTreasurer() || isExecutive() || isAdmin());
+      allow read: if isSignedIn() && (isTreasurer() || isExecutive() || isAdmin() || isDirector());
       allow write: if isAdmin() || isTreasurer();
     }
 

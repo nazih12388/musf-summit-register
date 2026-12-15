@@ -353,6 +353,7 @@ export const WingCalendarScheduler = ({
               const isSelected = selectedDate === dStr;
               const isFreeWing = availabilityWingId !== 'all' && items.length === 0;
 
+              const hasEvents = items.length > 0;
               return (
                 <button
                   key={dStr}
@@ -360,10 +361,12 @@ export const WingCalendarScheduler = ({
                   onClick={() => setSelectedDate(dStr)}
                   className={`min-h-[54px] sm:min-h-[68px] p-1 rounded-xl border text-left flex flex-col justify-between transition cursor-pointer ${
                     isSelected
-                      ? 'border-[#0E7C86] bg-teal-50/70 dark:bg-teal-950/40 ring-1 ring-[#0E7C86]'
-                      : isFreeWing
-                        ? 'border-emerald-200/80 bg-emerald-50/30 dark:border-emerald-900/40 dark:bg-emerald-950/15'
-                        : 'border-slate-100 dark:border-white/[0.06] hover:border-slate-300'
+                      ? 'border-[#0E7C86] bg-teal-50/70 dark:bg-teal-950/40 ring-2 ring-[#0E7C86]'
+                      : hasEvents
+                        ? 'border-emerald-400 bg-emerald-500/15 dark:border-emerald-500/60 dark:bg-emerald-500/15'
+                        : isFreeWing
+                          ? 'border-emerald-200/80 bg-emerald-50/30 dark:border-emerald-900/40 dark:bg-emerald-950/15'
+                          : 'border-slate-100 dark:border-white/[0.06] hover:border-slate-300'
                   }`}
                 >
                   <div className="flex items-center justify-between w-full">

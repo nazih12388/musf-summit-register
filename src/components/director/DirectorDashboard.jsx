@@ -36,7 +36,8 @@ import {
   Landmark,
   Megaphone,
   ChevronLeft,
-  CalendarDays
+  CalendarDays,
+  Wallet
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
@@ -52,6 +53,7 @@ import { OfficialMalayalamReportModal } from '../reports/OfficialMalayalamReport
 import { ClassWiseActivityReportModal } from '../reports/ClassWiseActivityReportModal';
 import { printHtmlDocument } from '../../utils/printHelper';
 import { printSingleStudentReport } from '../../utils/studentReportPrint';
+import { buildUnifiedUnionAccount } from '../../utils/unionAccount';
 import { formatWingDisplayName, toSentenceCase, toTitleCase } from '@/utils/format';
 import { resolveDriveImageUrl, getDriveImageFallbackUrl } from '../../services/driveUploadService';
 import {
@@ -68,6 +70,23 @@ const CLASS_METRIC_DEFINITIONS = {
   programs: 'Programs = average number of programs per student.',
   attendance: 'Attendance = average attendance across the 3 sessions.'
 };
+
+const DIRECTOR_FALLBACK_POSTERS = [
+  {
+    id: 'poster-campus-official',
+    title: 'Majlis Umariyya Wafy College Campus',
+    subtitle: 'Academic year 2026–2027 • Affiliated to CIC',
+    wingLabel: 'MUSF Union',
+    imageUrl: '/amu-wafy-poster.jpg'
+  },
+  {
+    id: 'poster-campus-building',
+    title: 'Union Sub Committees & Summit',
+    subtitle: 'Registrations open across active sub committees',
+    wingLabel: 'Student Life',
+    imageUrl: '/college-campus.jpg'
+  }
+];
 
 function getSubCommitteeIcon(wingOrName) {
   const raw =
@@ -222,6 +241,11 @@ export const DirectorDashboard = () => {
     marks = [],
     attendance = [],
     banners = [],
+    instagramPosts = [],
+    accountBook = [],
+    payments = [],
+    dues = [],
+    subscriptions = [],
     unionOfficials = [],
     judges = [],
     classes = [],
@@ -253,6 +277,9 @@ export const DirectorDashboard = () => {
   const [scopeSelectedDates, setScopeSelectedDates] = useState([]);
   const [calendarPickerOpen, setCalendarPickerOpen] = useState(false);
   const [calendarNavMonth, setCalendarNavMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [financeSheetOpen, setFinanceSheetOpen] = useState(false);
+  const [financeSubTab, setFinanceSubTab] = useState('classes'); // classes | pending | expenses
+  const [financeClassFilter, setFinanceClassFilter] = useState('all');
 
   const [reqFilter, setReqFilter] = useState('pending'); // pending | approved | rejected
   const [selectedReq, setSelectedReq] = useState(null);
@@ -314,8 +341,110 @@ export const DirectorDashboard = () => {
     return assignedIds.some((id) => myJudgeIds.has(id));
   };
 
-  // Posters (sorted newest first)
-  const allPosters = useMemo(() => collectAllWingPosters(banners, wings), [banners, wings]);
+  // Posters matching Student Home (banners + instagramPosts + fallback)
+  const allPosters = useMemo(() => {
+    const slides = [];
+    const seenIds = new Set();
+
+    (banners || []).forEach((b, idx) => {
+      if (!b || !b.title) return;
+      const slideId = b.id || `banner_${idx}`;
+      if (seenIds.has(slideId)) return;
+      seenIds.add(slideId);
+      const wing = (wings || []).find((w) => w.id === b.wingId);
+      slides.push({
+        id: slideId,
+        wingId: b.wingId || 'all',
+        title: b.title,
+        subtitle: b.subtitle || '',
+        wingLabel: wing ? formatWingDisplayName(wing.shortName || wing.name) : (b.tag || 'MUSF Union'),
+        imageUrl: resolveDriveImageUrl(b.imageUrl || '') || '/amu-wafy-poster.jpg',
+        fallbackImageUrl: getDriveImageFallbackUrl(b.imageUrl || ''),
+        rawImageUrl: b.imageUrl || '',
+        linkUrl: b.linkUrl || ''
+      });
+    });
+
+    (instagramPosts || []).forEach((post, idx) => {
+      if (!post || !post.imageUrl) return;
+      const slideId = post.id || `ig_${idx}`;
+      if (seenIds.has(slideId)) return;
+      seenIds.add(slideId);
+      slides.push({
+        id: slideId,
+        wingId: 'all',
+        title: post.title || post.categoryLabel || 'Campus Highlight',
+        subtitle: post.caption || '',
+        wingLabel: post.handle ? `@${post.handle}` : 'MUSF Campus',
+        imageUrl: post.imageUrl,
+        linkUrl: post.permalink || ''
+      });
+    });
+
+    return slides.length > 0 ? slides : DIRECTOR_FALLBACK_POSTERS;
+  }, [banners, instagramPosts, wings]);
+
+  const unionFinance = useMemo(
+    () =>
+      buildUnifiedUnionAccount({
+        accountBook,
+        payments,
+        dues,
+        subscriptions,
+        students: (students || []).filter((s) => !s.isArchived),
+        wings,
+        classesMap,
+        openingBalance: Number(settings?.fundOpeningBalance) || 0
+      }),
+    [accountBook, payments, dues, subscriptions, students, wings, classesMap, settings?.fundOpeningBalance]
+  );
+
+  const classPaymentRows = useMemo(() => {
+    const activeStudents = (students || []).filter((s) => !s.isArchived);
+    const stuAccMap = Object.fromEntries((unionFinance.studentAccounts || []).map((a) => [a.studentId, a]));
+    return (classes || []).map((cl) => {
+      const clStudents = activeStudents.filter((s) => s.classId === cl.id);
+      let paidTotal = 0;
+      let pendingTotal = 0;
+      let pendingStudentsCount = 0;
+      clStudents.forEach((st) => {
+        const acc = stuAccMap[st.id];
+        if (!acc) return;
+        paidTotal += acc.paidAmount || 0;
+        pendingTotal += acc.pendingAmount || 0;
+        if ((acc.pendingAmount || 0) > 0) pendingStudentsCount += 1;
+      });
+      return {
+        classId: cl.id,
+        className: toSentenceCase(cl.name || cl.id),
+        totalStudents: clStudents.length,
+        paidTotal,
+        pendingTotal,
+        pendingStudentsCount
+      };
+    });
+  }, [classes, students, unionFinance.studentAccounts]);
+
+  const pendingStudentRows = useMemo(() => {
+    const activeStuMap = Object.fromEntries(
+      (students || []).filter((s) => !s.isArchived).map((s) => [s.id, s])
+    );
+    return (unionFinance.studentAccounts || [])
+      .filter((a) => (a.pendingAmount || 0) > 0)
+      .map((a) => {
+        const st = activeStuMap[a.studentId];
+        const clsId = st?.classId || '';
+        const clsName = (clsId && classesMap?.[clsId]?.name) || a.className || 'Class';
+        return { ...a, classId: clsId, className: toSentenceCase(clsName) };
+      })
+      .filter((a) => financeClassFilter === 'all' || a.classId === financeClassFilter);
+  }, [unionFinance.studentAccounts, students, classesMap, financeClassFilter]);
+
+  const expenseRows = useMemo(
+    () => [...(unionFinance.ledgerChrono || [])].filter((r) => (r.expenseAmount || 0) > 0).reverse(),
+    [unionFinance.ledgerChrono]
+  );
+
   const latestFourPosters = useMemo(() => allPosters.slice(0, 4), [allPosters]);
   const filteredPosters = useMemo(() => {
     if (posterWingFilter === 'all') return allPosters;
@@ -793,7 +922,7 @@ export const DirectorDashboard = () => {
             <div className="px-3 py-2.5 rounded-2xl bg-white/10 border border-white/15">
               <div className="text-[11px] font-medium text-teal-100/90">Conducted</div>
               <div className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
-                {overviewInsights.wingProgramsConducted + overviewInsights.summitProgramsConducted}
+                {overviewInsights.wingProgramsConducted}
               </div>
             </div>
             <div className="px-3 py-2.5 rounded-2xl bg-white/10 border border-white/15">
@@ -886,13 +1015,14 @@ export const DirectorDashboard = () => {
               )}
             </div>
 
-            {/* 2. Compact Icon Quick Actions (Files & Reports as clean icons) */}
-            <div className="grid grid-cols-4 gap-2">
+            {/* 2. Compact Icon Quick Actions (Files, Finance & Reports as clean icons) */}
+            <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
               {[
                 { id: 'files', label: 'Files', icon: FolderOpen, onClick: () => openAllSubCommitteeFiles('all') },
+                { id: 'finance', label: 'Finance', icon: Wallet, onClick: () => setFinanceSheetOpen(true) },
                 { id: 'print', label: 'Print', icon: Printer, onClick: printAllSubCommitteesReport },
-                { id: 'class_rep', label: 'Class report', icon: FileText, onClick: () => setClassReportOpen(true) },
-                { id: 'union_rep', label: 'Union report', icon: Layers, onClick: () => setMalayalamReportOpen(true) }
+                { id: 'class_rep', label: 'Class rep.', icon: FileText, onClick: () => setClassReportOpen(true) },
+                { id: 'union_rep', label: 'Union rep.', icon: Layers, onClick: () => setMalayalamReportOpen(true) }
               ].map((act) => {
                 const Icon = act.icon;
                 return (
@@ -900,12 +1030,12 @@ export const DirectorDashboard = () => {
                     key={act.id}
                     type="button"
                     onClick={act.onClick}
-                    className="min-h-[64px] p-2.5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.08] hover:border-[#0E7C86]/60 flex flex-col items-center justify-center gap-1.5 text-center cursor-pointer shadow-2xs transition"
+                    className="min-h-[64px] p-2 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.08] hover:border-[#0E7C86]/60 flex flex-col items-center justify-center gap-1 text-center cursor-pointer shadow-2xs transition"
                   >
                     <span className="w-8 h-8 rounded-xl bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 flex items-center justify-center">
                       <Icon className="w-4 h-4" />
                     </span>
-                    <span className="text-[11px] font-semibold text-[#0F2A4A] dark:text-slate-200 leading-tight line-clamp-1">
+                    <span className="text-[10.5px] sm:text-[11px] font-semibold text-[#0F2A4A] dark:text-slate-200 leading-tight line-clamp-1">
                       {act.label}
                     </span>
                   </button>
@@ -2364,7 +2494,7 @@ export const DirectorDashboard = () => {
                       isSelected
                         ? 'bg-[#0E7C86] border-[#0E7C86] text-white'
                         : cell.hasEvents
-                          ? 'bg-teal-50/70 dark:bg-teal-950/30 border-[#0E7C86]/35 text-[#0F2A4A] dark:text-teal-200'
+                          ? 'bg-emerald-500/15 border-emerald-500 text-emerald-800 dark:text-emerald-200'
                           : 'bg-slate-50 dark:bg-[#0B1320] border-slate-200/70 dark:border-white/[0.06] text-slate-700 dark:text-slate-300'
                     }`}
                   >
@@ -2372,7 +2502,7 @@ export const DirectorDashboard = () => {
                     {cell.hasEvents && (
                       <span
                         className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
-                          isSelected ? 'bg-white' : 'bg-[#0E7C86]'
+                          isSelected ? 'bg-white' : 'bg-emerald-500'
                         }`}
                       />
                     )}
@@ -2414,6 +2544,175 @@ export const DirectorDashboard = () => {
                 Apply
               </button>
             </div>
+          </div>
+        </Sheet>
+
+        {/* Union Finance & Payments Sheet (Income, Expense, Class-wise & Pending Students) */}
+        <Sheet
+          isOpen={financeSheetOpen}
+          onClose={() => setFinanceSheetOpen(false)}
+          title="Union finance & payments"
+          subtitle="Total income, expenses, class-wise totals & pending students"
+        >
+          <div className="space-y-4 text-xs">
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-500/25">
+                <div className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">Total income</div>
+                <div className="text-lg font-bold text-emerald-800 dark:text-emerald-200 tabular-nums mt-0.5">
+                  ₹{(unionFinance.summary?.totalIncome || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25">
+                <div className="text-[11px] font-medium text-rose-700 dark:text-rose-300">Total expense</div>
+                <div className="text-lg font-bold text-rose-800 dark:text-rose-200 tabular-nums mt-0.5">
+                  ₹{(unionFinance.summary?.totalExpense || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-teal-50/70 dark:bg-teal-950/30 border border-[#0E7C86]/25">
+                <div className="text-[11px] font-medium text-[#0E7C86] dark:text-teal-300">Net balance</div>
+                <div className="text-lg font-bold text-[#0F2A4A] dark:text-white tabular-nums mt-0.5">
+                  ₹{(unionFinance.summary?.closingBalance || 0).toLocaleString('en-IN')}
+                </div>
+              </div>
+              <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25">
+                <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">Total pending</div>
+                <div className="text-lg font-bold text-amber-800 dark:text-amber-200 tabular-nums mt-0.5">
+                  ₹{(unionFinance.summary?.balancePendingTotal || 0).toLocaleString('en-IN')}
+                </div>
+                <div className="text-[10px] text-amber-700/80 dark:text-amber-300/80 tabular-nums">
+                  {unionFinance.summary?.balancePendingStudentsCount || 0} students pending
+                </div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-[#0B1320]">
+              {[
+                { id: 'classes', label: 'Class totals' },
+                { id: 'pending', label: `Pending (${pendingStudentRows.length})` },
+                { id: 'expenses', label: `Expenses (${expenseRows.length})` }
+              ].map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  onClick={() => setFinanceSubTab(t.id)}
+                  className={`min-h-[38px] px-2 py-1 rounded-xl text-[11px] font-semibold transition cursor-pointer ${
+                    financeSubTab === t.id
+                      ? 'bg-[#0E7C86] text-white shadow-2xs'
+                      : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+
+            {financeSubTab === 'classes' && (
+              <div className="space-y-2">
+                {classPaymentRows.length === 0 ? (
+                  <p className="text-center text-slate-400 py-4">No class payment data yet.</p>
+                ) : (
+                  classPaymentRows.map((row) => (
+                    <button
+                      key={row.classId}
+                      type="button"
+                      onClick={() => {
+                        setFinanceClassFilter(row.classId);
+                        setFinanceSubTab('pending');
+                      }}
+                      className="w-full text-left p-3 rounded-2xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0E7C86]/60 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-bold text-[#0F2A4A] dark:text-white">{row.className}</div>
+                        <div className="text-[11px] text-slate-500 tabular-nums">
+                          {row.totalStudents} students &bull; Paid: ₹{row.paidTotal.toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <div className={`font-bold tabular-nums ${row.pendingTotal > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600'}`}>
+                          {row.pendingTotal > 0 ? `₹${row.pendingTotal.toLocaleString('en-IN')} pending` : 'Settled'}
+                        </div>
+                        {row.pendingStudentsCount > 0 && (
+                          <div className="text-[10px] text-slate-400 tabular-nums">
+                            {row.pendingStudentsCount} students
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
+
+            {financeSubTab === 'pending' && (
+              <div className="space-y-2.5">
+                <select
+                  value={financeClassFilter}
+                  onChange={(e) => setFinanceClassFilter(e.target.value)}
+                  className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B1320] text-xs font-semibold"
+                >
+                  <option value="all">All classes</option>
+                  {classOptions.map((c) => (
+                    <option key={c.id} value={c.id}>{c.name}</option>
+                  ))}
+                </select>
+                {pendingStudentRows.length === 0 ? (
+                  <p className="text-center text-slate-400 py-4">No pending payments in this filter.</p>
+                ) : (
+                  pendingStudentRows.map((st) => (
+                    <div
+                      key={st.studentId}
+                      className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200/80 dark:border-white/[0.08] space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-bold text-[#0F2A4A] dark:text-white truncate">
+                            {toTitleCase(st.name)}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            CIC {st.cicNo || '—'} &bull; {st.className} &bull; Paid: ₹{(st.paidAmount || 0).toLocaleString('en-IN')}
+                          </div>
+                        </div>
+                        <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold tabular-nums shrink-0">
+                          ₹{(st.pendingAmount || 0).toLocaleString('en-IN')}
+                        </span>
+                      </div>
+                      {Array.isArray(st.pendingItems) && st.pendingItems.length > 0 && (
+                        <div className="text-[10.5px] text-slate-500 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
+                          {st.pendingItems.map((it) => `${it.feeName} (₹${it.amount})`).join(', ')}
+                        </div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+
+            {financeSubTab === 'expenses' && (
+              <div className="space-y-2">
+                {expenseRows.length === 0 ? (
+                  <p className="text-center text-slate-400 py-4">No expenses recorded yet.</p>
+                ) : (
+                  expenseRows.slice(0, 60).map((ex) => (
+                    <div
+                      key={ex.id}
+                      className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200/80 dark:border-white/[0.08] flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <div className="font-semibold text-[#0F2A4A] dark:text-white [overflow-wrap:anywhere]">
+                          {ex.purpose || ex.remarks || 'Expense'}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {ex.date || '—'} &bull; {ex.subcommittee || 'General'}
+                        </div>
+                      </div>
+                      <span className="font-bold text-rose-600 dark:text-rose-400 tabular-nums shrink-0">
+                        -₹{(ex.expenseAmount || 0).toLocaleString('en-IN')}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
           </div>
         </Sheet>
 
