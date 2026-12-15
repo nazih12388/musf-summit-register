@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2, FileText, Image as ImageIcon, ShieldCheck, Edit2 } from 'lucide-react';
+import { Users, UserPlus, Megaphone, Folder, Search, Plus, Check, X, Trash2, FileText, Image as ImageIcon, ShieldCheck, Edit2, Calendar, Award, Info } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -15,12 +15,13 @@ import { WingMinutesSection, matchesMeetingWing } from './WingMinutesSection';
 import { SummitRegisterModule } from '../admin/SummitRegisterModule';
 import { isFineArtsWing } from '../../utils/wingHelper';
 import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
-import { toTitleCase } from '@/utils/format';
+import { toTitleCase, formatWingDisplayName } from '@/utils/format';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { DrivePhotoField } from '../common/DrivePhotoField';
 import { WingDocumentsSection } from './WingDocumentsSection';
+import { WingCalendarScheduler } from './WingCalendarScheduler';
 
 export const MyWingScreen = ({
   currentUser = null,
@@ -70,7 +71,7 @@ export const MyWingScreen = ({
   onDeleteBanner
 }) => {
   const { tr } = useLanguage();
-  const { sendNotification } = useApp();
+  const { sendNotification, summits = [], addWingProgram, updateWingProgram } = useApp();
   const [pendingNotifyNotice, setPendingNotifyNotice] = useState(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
@@ -366,12 +367,12 @@ export const MyWingScreen = ({
   const activeSegment = !canShowMinutes && activeSegmentProp === 'minutes' ? 'members' : activeSegmentProp;
 
   return (
-    <div className="space-y-6 pb-8 select-none">
+    <div className="space-y-5 pb-24 select-none w-full max-w-full overflow-x-clip">
       <Hero
         variant="inner"
         hasOverlap={false}
-        title={currentWingObj ? currentWingObj.name : tr('Union Wings', 'യൂണിയൻ വിംഗുകൾ')}
-        subtitle={tr('Members, minutes, join requests & wing notices', 'വിംഗ് അംഗങ്ങളും മിനിറ്റ്സും അപേക്ഷകളും')}
+        title={currentWingObj ? formatWingDisplayName(currentWingObj.name) : tr('Sub committees', 'സബ് കമ്മിറ്റികൾ')}
+        subtitle={tr('Members, minutes, join requests & sub committee notices', 'സബ് കമ്മിറ്റി അംഗങ്ങളും മിനിറ്റ്സും അപേക്ഷകളും')}
         action={
           activeSegment === 'posters' && onOpenBannerManager ? (
             <button
@@ -407,16 +408,16 @@ export const MyWingScreen = ({
               className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>{tr('Add Wing', 'പുതിയ വിംഗ്')}</span>
+              <span>{tr('Add wing', 'പുതിയ വിംഗ്')}</span>
             </button>
           ) : activeSegment === 'leaders' && canManageWingLeaders ? (
             <button
               type="button"
               onClick={openAppointWingLeader}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <UserPlus className="w-4 h-4" />
-              <span>{tr('Appoint Leader', 'ലീഡറെ നിയമിക്കുക')}</span>
+              <span>{tr('Appoint leader', 'ലീഡറെ നിയമിക്കുക')}</span>
             </button>
           ) : activeSegment === 'members' && canEditMembers && visibleWings.length > 0 ? (
             <button
@@ -425,7 +426,7 @@ export const MyWingScreen = ({
                 setAddTargetWingId(visibleWings[0]?.id || '');
                 setIsAddMemberOpen(true);
               }}
-              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <UserPlus className="w-4 h-4" />
               <span>{tr('Add', 'ചേർക്കുക')}</span>
@@ -434,22 +435,24 @@ export const MyWingScreen = ({
         }
       />
 
-      <div className="px-4 sm:px-6 space-y-5">
+      <div className="px-3 sm:px-6 space-y-5 min-w-0 max-w-full overflow-x-clip">
         {wingSwitcher}
 
         <SegmentedControl
           layoutIdPrefix="myWingSeg"
+          mobileGrid
           value={activeSegment}
           onChange={onSegmentChange}
           options={[
-            ...(canManageWingLeaders ? [{ id: 'leaders', label: tr('Wing Leaders', 'വിംഗ് ലീഡർമാർ'), count: wingLeadersList.length }] : []),
-            { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), count: membersList.length },
-            ...(isFineArts ? [{ id: 'summit', label: tr('Fine Arts Summit', 'സമ്മിറ്റ്') }] : []),
-            ...(canShowMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), count: minutesCount }] : []),
-            { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), count: wingBanners.length },
-            { id: 'files', label: tr('Docs & Files', 'രേഖകൾ'), count: wingDocsCount },
-            { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), count: wingNotices.length },
-            { id: 'info', label: tr('Wing info', 'വിവരം') }
+            ...(canManageWingLeaders ? [{ id: 'leaders', label: tr('Sub committee leaders', 'സബ് കമ്മിറ്റി ലീഡർമാർ'), icon: ShieldCheck, count: wingLeadersList.length }] : []),
+            { id: 'members', label: tr('Members', 'അംഗങ്ങൾ'), icon: Users, count: membersList.length },
+            { id: 'calendar', label: tr('Calendar', 'കലണ്ടർ'), icon: Calendar },
+            ...(isFineArts ? [{ id: 'summit', label: tr('Fine arts summit', 'സമ്മിറ്റ്'), icon: Award }] : []),
+            ...(canShowMinutes ? [{ id: 'minutes', label: tr('Minutes', 'മിനിറ്റ്സ്'), icon: FileText, count: minutesCount }] : []),
+            { id: 'posters', label: tr('Posters', 'പോസ്റ്ററുകൾ'), icon: ImageIcon, count: wingBanners.length },
+            { id: 'files', label: tr('Docs & files', 'രേഖകൾ'), icon: Folder, count: wingDocsCount },
+            { id: 'notices', label: tr('Notices', 'അറിയിപ്പുകൾ'), icon: Megaphone, count: wingNotices.length },
+            { id: 'info', label: tr('Sub committee info', 'വിവരം'), icon: Info }
           ]}
         />
 
@@ -458,8 +461,8 @@ export const MyWingScreen = ({
           <div className="space-y-3">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <SectionHeader
-                title={tr('Wing Leaders & Assistant Leaders', 'വിംഗ് ലീഡർമാരും അസിസ്റ്റന്റ് ലീഡർമാരും')}
-                subtitle={tr('Appoint, edit or replace leaders for existing wings', 'നിലവിലുള്ള വിംഗുകളുടെ ലീഡർമാരെ നിയന്ത്രിക്കുക')}
+                title={tr('Sub committee leaders & assistant leaders', 'സബ് കമ്മിറ്റി ലീഡർമാരും അസിസ്റ്റന്റ് ലീഡർമാരും')}
+                subtitle={tr('Appoint, edit or replace leaders for existing sub committees', 'നിലവിലുള്ള സബ് കമ്മിറ്റികളുടെ ലീഡർമാരെ നിയന്ത്രിക്കുക')}
                 count={wingLeadersList.length}
               />
               <button
@@ -468,15 +471,15 @@ export const MyWingScreen = ({
                 className="min-h-[42px] px-4 py-2 rounded-[12px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <UserPlus className="w-4 h-4" />
-                <span>{tr('Appoint Wing Leader / Asst.', 'ലീഡറെ നിയമിക്കുക')}</span>
+                <span>{tr('Appoint sub committee leader / asst.', 'ലീഡറെ നിയമിക്കുക')}</span>
               </button>
             </div>
 
             {wingLeadersList.length === 0 ? (
               <EmptyState
                 icon={ShieldCheck}
-                title={tr('No wing leaders appointed yet', 'വിംഗ് ലീഡർമാരെ നിയമിച്ചിട്ടില്ല')}
-                actionLabel={tr('Appoint Wing Leader', 'ലീഡറെ നിയമിക്കുക')}
+                title={tr('No sub committee leaders appointed yet', 'സബ് കമ്മിറ്റി ലീഡർമാരെ നിയമിച്ചിട്ടില്ല')}
+                actionLabel={tr('Appoint leader', 'ലീഡറെ നിയമിക്കുക')}
                 onAction={openAppointWingLeader}
               />
             ) : (
@@ -563,7 +566,7 @@ export const MyWingScreen = ({
                   className="min-h-[44px] px-4 py-2 rounded-[12px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   <UserPlus className="w-4 h-4" />
-                  <span>{tr('Add Wing Member', 'അംഗത്തെ ചേർക്കുക')}</span>
+                  <span>{tr('Add sub committee member', 'അംഗത്തെ ചേർക്കുക')}</span>
                 </button>
               )}
             </div>
@@ -571,7 +574,7 @@ export const MyWingScreen = ({
             {membersList.length === 0 ? (
               <EmptyState
                 icon={Users}
-                title={tr('No members enrolled in this wing yet', 'ഈ വിംഗിൽ അംഗങ്ങളില്ല')}
+                title={tr('No members enrolled in this sub committee yet', 'ഈ സബ് കമ്മിറ്റിയിൽ അംഗങ്ങളില്ല')}
               />
             ) : (
               <Card noPadding divided>
@@ -646,6 +649,24 @@ export const MyWingScreen = ({
           </div>
         )}
 
+        {/* Segment: Wing Calendar & Availability */}
+        {activeSegment === 'calendar' && (
+          <WingCalendarScheduler
+            wings={wings}
+            wingPrograms={wingPrograms}
+            summits={summits}
+            onAddWingProgram={onAddProgram || addWingProgram}
+            onUpdateWingProgram={onUpdateProgram || updateWingProgram}
+            actorName={actorName}
+            canScheduleAllWings={currentUser?.role === 'admin' || currentUser?.role === 'director'}
+            allowedWingIds={
+              selectedWingId && selectedWingId !== 'all'
+                ? [selectedWingId]
+                : (Array.isArray(currentUser?.assignedWingIds) ? currentUser.assignedWingIds : (currentUser?.assignedWingId ? [currentUser.assignedWingId] : []))
+            }
+          />
+        )}
+
         {/* Segment: Fine Arts Summit */}
         {activeSegment === 'summit' && isFineArts && (
           <div className="space-y-4">
@@ -691,14 +712,14 @@ export const MyWingScreen = ({
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-3">
               <SectionHeader
-                title={tr('Wing posters & announcements', 'വിംഗ് പോസ്റ്ററുകൾ')}
+                title={tr('Sub committee posters & announcements', 'സബ് കമ്മിറ്റി പോസ്റ്ററുകൾ')}
                 count={wingBanners.length}
               />
               {onOpenBannerManager && (
                 <button
                   type="button"
                   onClick={onOpenBannerManager}
-                  className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Plus className="w-4 h-4" />
                   <span>{tr('Upload poster', 'പോസ്റ്റർ ചേർക്കുക')}</span>
@@ -709,8 +730,8 @@ export const MyWingScreen = ({
             {wingBanners.length === 0 ? (
               <EmptyState
                 icon={ImageIcon}
-                title={tr('No posters uploaded for this wing yet', 'ഈ വിംഗിൽ പോസ്റ്ററുകൾ ഒന്നും ചേർത്തിട്ടില്ല')}
-                description={tr('Add promotional posters, flyers or announcements for this wing.', 'പരിപാടികളുടെ പോസ്റ്ററുകൾ ഇവിടെ അപ്‌ലോഡ് ചെയ്യാം.')}
+                title={tr('No posters uploaded for this sub committee yet', 'ഈ സബ് കമ്മിറ്റിയിൽ പോസ്റ്ററുകൾ ഒന്നും ചേർത്തിട്ടില്ല')}
+                description={tr('Add promotional posters, flyers or announcements for this sub committee.', 'പരിപാടികളുടെ പോസ്റ്ററുകൾ ഇവിടെ അപ്‌ലോഡ് ചെയ്യാം.')}
                 actionLabel={onOpenBannerManager ? tr('Upload poster', 'പോസ്റ്റർ ചേർക്കുക') : ''}
                 onAction={onOpenBannerManager}
               />
@@ -746,7 +767,7 @@ export const MyWingScreen = ({
 
                         <div>
                           <div className="flex items-center gap-1.5 flex-wrap">
-                            <Tag variant="teal">{bWing?.shortName || bWing?.name || 'All wings'}</Tag>
+                            <Tag variant="teal">{bWing ? formatWingDisplayName(bWing.shortName || bWing.name) : 'All wings'}</Tag>
                             {banner.actionText && <Tag variant="grey">{banner.actionText}</Tag>}
                           </div>
                           <h4 className="text-[14px] font-semibold text-[#0F2A4A] dark:text-slate-100 mt-1.5">
@@ -848,11 +869,11 @@ export const MyWingScreen = ({
         {/* Segment 3: Wing Notices */}
         {activeSegment === 'notices' && (
           <div className="space-y-3">
-            <SectionHeader title={tr('Wing circulars & notices', 'വിംഗ് അറിയിപ്പുകൾ')} count={wingNotices.length} />
+            <SectionHeader title={tr('Sub committee circulars & notices', 'സബ് കമ്മിറ്റി അറിയിപ്പുകൾ')} count={wingNotices.length} />
             {wingNotices.length === 0 ? (
               <EmptyState
                 icon={Megaphone}
-                title={tr('No notices posted for this wing yet', 'അറിയിപ്പുകൾ ഒന്നും പോസ്റ്റ് ചെയ്തിട്ടില്ല')}
+                title={tr('No notices posted for this sub committee yet', 'അറിയിപ്പുകൾ ഒന്നും പോസ്റ്റ് ചെയ്തിട്ടില്ല')}
                 actionLabel={canPostNotice ? tr('Post notice', 'പോസ്റ്റ് ചെയ്യുക') : ''}
                 onAction={canPostNotice ? () => setIsNoticeOpen(true) : undefined}
               />
@@ -886,7 +907,7 @@ export const MyWingScreen = ({
                     </div>
                     <div className="min-w-0">
                       <h4 className="text-[13px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate">
-                        {tr('Wing posters & banners', 'വിംഗ് പോസ്റ്ററുകളും ബാനറുകളും')}
+                        {tr('Sub committee posters & banners', 'സബ് കമ്മിറ്റി പോസ്റ്ററുകളും ബാനറുകളും')}
                       </h4>
                       <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
                         {tr('Add promotional posters for Home slider', 'ഹോം സ്ലൈഡറിലേക്ക് പോസ്റ്ററുകൾ ചേർക്കുക')}
@@ -896,7 +917,7 @@ export const MyWingScreen = ({
                   <button
                     type="button"
                     onClick={onOpenBannerManager}
-                    className="min-h-[36px] px-3.5 py-1.5 rounded-[8px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium shrink-0 cursor-pointer"
+                    className="min-h-[44px] px-3.5 py-1.5 rounded-[8px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium shrink-0 cursor-pointer"
                   >
                     {tr('Manage', 'മാനേജ്')}
                   </button>
@@ -912,21 +933,21 @@ export const MyWingScreen = ({
             {canManageWings && (
               <div className="flex items-center justify-between gap-2">
                 <SectionHeader
-                  title={tr('Manage Union Wings', 'യൂണിയൻ വിംഗുകൾ')}
+                  title={tr('Manage sub committees', 'സബ് കമ്മിറ്റികൾ')}
                   count={visibleWings.length}
                 />
                 <button
                   type="button"
                   onClick={openAddWingForm}
-                  className="min-h-[40px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
+                  className="min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer shrink-0"
                 >
                   <Plus className="w-4 h-4" />
-                  <span>{tr('Add Wing', 'പുതിയ വിംഗ്')}</span>
+                  <span>{tr('Add sub committee', 'പുതിയ സബ് കമ്മിറ്റി')}</span>
                 </button>
               </div>
             )}
             {visibleWings.length === 0 ? (
-              <EmptyState icon={Folder} title={tr('No wing information available', 'വിംഗ് വിവരങ്ങൾ ലഭ്യമല്ല')} />
+              <EmptyState icon={Folder} title={tr('No sub committee information available', 'സബ് കമ്മിറ്റി വിവരങ്ങൾ ലഭ്യമല്ല')} />
             ) : (
               visibleWings.map((w) => {
                 const officials = (unionOfficials || []).filter((o) => o.assignedWingId === w.id);
@@ -938,7 +959,7 @@ export const MyWingScreen = ({
                         <IconTile icon={Folder} tone="teal" />
                         <div className="min-w-0">
                           <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate">
-                            {w.name}
+                            {formatWingDisplayName(w.name)}
                           </h3>
                           <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
                             {w.code || w.shortName} • {(w.memberIds || []).length} members
@@ -950,20 +971,20 @@ export const MyWingScreen = ({
                           <button
                             type="button"
                             onClick={() => openEditWingForm(w)}
-                            className="px-2.5 h-8 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:border-[#0E7C86] hover:text-[#0E7C86] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] px-3 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-slate-600 dark:text-slate-300 hover:border-[#0E7C86] hover:text-[#0E7C86] text-[11px] font-medium inline-flex items-center gap-1 cursor-pointer"
                           >
-                            <Edit2 className="w-3 h-3" />
+                            <Edit2 className="w-3.5 h-3.5" />
                             <span>{tr('Edit', 'തിരുത്തുക')}</span>
                           </button>
                           {!isProtectedWing && onDeleteWing && (
                             <button
                               type="button"
                               onClick={() => {
-                                if (window.confirm(`Delete wing "${w.name}"?`)) {
+                                if (window.confirm(`Delete wing "${formatWingDisplayName(w.name)}"?`)) {
                                   onDeleteWing(w.id, actorName);
                                 }
                               }}
-                              className="w-8 h-8 rounded-[8px] text-slate-400 hover:text-[#DC2626] hover:bg-[#FDECEC] dark:hover:bg-rose-500/15 flex items-center justify-center cursor-pointer"
+                              className="w-11 h-11 rounded-[8px] text-slate-400 hover:text-[#DC2626] hover:bg-[#FDECEC] dark:hover:bg-rose-500/15 flex items-center justify-center cursor-pointer"
                               title="Delete wing"
                             >
                               <Trash2 className="w-4 h-4" />
@@ -1001,7 +1022,7 @@ export const MyWingScreen = ({
           setWingFormOpen(false);
           setEditingWingObj(null);
         }}
-        title={editingWingObj ? tr('Edit Wing', 'വിംഗ് തിരുത്തുക') : tr('Create New Wing', 'പുതിയ വിംഗ് ചേർക്കുക')}
+        title={editingWingObj ? tr('Edit sub committee', 'സബ് കമ്മിറ്റി തിരുത്തുക') : tr('Create new sub committee', 'പുതിയ സബ് കമ്മിറ്റി ചേർക്കുക')}
       >
         <form onSubmit={handleSaveWingForm} className="space-y-3 text-[13px]">
           <input
@@ -1009,7 +1030,7 @@ export const MyWingScreen = ({
             required
             value={wingForm.name}
             onChange={(e) => setWingForm({ ...wingForm, name: e.target.value })}
-            placeholder={tr('Wing full name (e.g. Media & IT Wing)', 'വിംഗിന്റെ പേര്')}
+            placeholder={tr('Sub committee full name (e.g. Media & IT)', 'സബ് കമ്മിറ്റിയുടെ പേര്')}
             className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
           />
           <div className="grid grid-cols-2 gap-2.5">
@@ -1039,7 +1060,7 @@ export const MyWingScreen = ({
             type="submit"
             className="w-full min-h-[44px] rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white font-medium cursor-pointer"
           >
-            {editingWingObj ? tr('Save Wing', 'സേവ് ചെയ്യുക') : tr('Create Wing', 'വിംഗ് ചേർക്കുക')}
+            {editingWingObj ? tr('Save sub committee', 'സേവ് ചെയ്യുക') : tr('Create sub committee', 'സബ് കമ്മിറ്റി ചേർക്കുക')}
           </button>
         </form>
       </Sheet>
@@ -1051,13 +1072,13 @@ export const MyWingScreen = ({
           setLeaderSheetOpen(false);
           setEditingWingLeader(null);
         }}
-        title={editingWingLeader ? tr('Edit Wing Leader', 'വിംഗ് ലീഡറെ തിരുത്തുക') : tr('Appoint Wing Leader / Asst. Leader', 'വിംഗ് ലീഡറെ നിയമിക്കുക')}
-        subtitle={tr('Assign or replace Leader & Assistant Leader for existing wings', 'നിലവിലുള്ള വിംഗിലേക്ക് ലീഡറെ തിരഞ്ഞെടുക്കുക')}
+        title={editingWingLeader ? tr('Edit sub committee leader', 'സബ് കമ്മിറ്റി ലീഡറെ തിരുത്തുക') : tr('Appoint sub committee leader / assistant leader', 'സബ് കമ്മിറ്റി ലീഡറെ നിയമിക്കുക')}
+        subtitle={tr('Assign or replace leader & assistant leader for existing sub committees', 'നിലവിലുള്ള സബ് കമ്മിറ്റിയിലേക്ക് ലീഡറെ തിരഞ്ഞെടുക്കുക')}
       >
         <form onSubmit={handleSaveWingLeader} className="space-y-3 text-[13px]">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="text-[11px] font-medium text-slate-500 block mb-1">{tr('Wing', 'വിംഗ്')}</label>
+              <label className="text-[11px] font-medium text-slate-500 block mb-1">{tr('Sub committee', 'സബ് കമ്മിറ്റി')}</label>
               <select
                 required
                 value={leaderForm.wingId}
@@ -1168,7 +1189,7 @@ export const MyWingScreen = ({
             type="submit"
             className="w-full min-h-[44px] rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white font-medium cursor-pointer"
           >
-            {editingWingLeader ? tr('Save Wing Leader', 'സേവ് ചെയ്യുക') : tr('Appoint Wing Leader', 'നിയമിക്കുക')}
+            {editingWingLeader ? tr('Save leader', 'സേവ് ചെയ്യുക') : tr('Appoint leader', 'നിയമിക്കുക')}
           </button>
         </form>
       </Sheet>
@@ -1177,13 +1198,13 @@ export const MyWingScreen = ({
       <Sheet
         isOpen={Boolean(editingMember)}
         onClose={() => setEditingMember(null)}
-        title={tr('Edit wing member', 'അംഗത്തിന്റെ വിംഗ് മാറ്റുക')}
+        title={tr('Edit sub committee member', 'അംഗത്തിന്റെ സബ് കമ്മിറ്റി മാറ്റുക')}
         subtitle={editingMember ? toTitleCase(editingMember.name) : ''}
       >
         {editingMember && (
           <div className="space-y-4 text-[13px]">
             <p className="text-xs text-slate-500">
-              {tr('Move or assign this member to an existing wing:', 'നിലവിലുള്ള മറ്റൊരു വിംഗിലേക്ക് മാറ്റുക:')}
+              {tr('Move or assign this member to an existing sub committee:', 'നിലവിലുള്ള മറ്റൊരു സബ് കമ്മിറ്റിയിലേക്ക് മാറ്റുക:')}
             </p>
             <select
               value={editMemberWingId}
@@ -1210,7 +1231,7 @@ export const MyWingScreen = ({
                 }}
                 className="flex-1 min-h-[44px] rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
               >
-                {tr('Save Wing', 'സേവ് ചെയ്യുക')}
+                {tr('Save sub committee', 'സേവ് ചെയ്യുക')}
               </button>
               <button
                 type="button"
@@ -1228,7 +1249,7 @@ export const MyWingScreen = ({
       <Sheet
         isOpen={isAddMemberOpen}
         onClose={() => setIsAddMemberOpen(false)}
-        title={tr('Add wing member', 'അംഗത്തെ ചേർക്കുക')}
+        title={tr('Add sub committee member', 'അംഗത്തെ ചേർക്കുക')}
         subtitle={visibleWings.find((w) => w.id === addTargetWingId)?.name || ''}
       >
         <div className="space-y-3">
@@ -1277,7 +1298,7 @@ export const MyWingScreen = ({
                       onClick={() => {
                         onAddWingMember?.(addTargetWingId || visibleWings[0]?.id, st.id, actorName);
                       }}
-                      className="min-h-[36px] px-3 rounded-[8px] bg-[#0E7C86] text-white text-xs font-medium cursor-pointer"
+                      className="min-h-[44px] px-3.5 rounded-[8px] bg-[#0E7C86] text-white text-xs font-medium cursor-pointer"
                     >
                       {tr('Add', 'ചേർക്കുക')}
                     </button>
@@ -1294,7 +1315,7 @@ export const MyWingScreen = ({
       <Sheet
         isOpen={isNoticeOpen}
         onClose={() => setIsNoticeOpen(false)}
-        title={tr('Post wing notice', 'അറിയിപ്പ് പോസ്റ്റ് ചെയ്യുക')}
+        title={tr('Post sub committee notice', 'അറിയിപ്പ് പോസ്റ്റ് ചെയ്യുക')}
       >
         <form onSubmit={handleCreateNotice} className="space-y-3">
           {visibleWings.length > 1 && (

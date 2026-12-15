@@ -41,13 +41,13 @@ const FALLBACK_POSTERS = [
     subtitle: 'Academic year 2026–2027 • Affiliated to CIC',
     wingLabel: 'MUSF Union',
     imageUrl: '/amu-wafy-poster.jpg',
-    actionLabel: 'Explore wings',
+    actionLabel: 'Explore sub committees',
     actionTab: 'wings'
   },
   {
     id: 'poster-campus-building',
-    title: 'Union Co-Curricular Wings & Summit',
-    subtitle: 'Registrations open across active student wings',
+    title: 'Union Sub Committees & Summit',
+    subtitle: 'Registrations open across active sub committees',
     wingLabel: 'Student Life',
     imageUrl: '/college-campus.jpg',
     actionLabel: 'View programs',
@@ -394,10 +394,10 @@ export const StudentHomeScreen = ({
                     {tr('MUSF Union', 'എം.യു.എസ്.എഫ്')}
                   </span>
                   <h3 className="text-[15px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate mt-0.5">
-                    {tr('Explore wings and campus events', 'വിംഗുകളും പരിപാടികളും കാണുക')}
+                    {tr('Explore sub committees and campus events', 'സബ് കമ്മിറ്റികളും പരിപാടികളും കാണുക')}
                   </h3>
                   <p className="text-[13px] text-slate-500 dark:text-slate-400 truncate">
-                    {tr('Join activities across student directorates', 'വിദ്യാർത്ഥി വിംഗുകളിൽ പങ്കാളിയാകൂ')}
+                    {tr('Join activities across student sub committees', 'സബ് കമ്മിറ്റികളിൽ പങ്കാളിയാകൂ')}
                   </p>
                 </div>
               </div>

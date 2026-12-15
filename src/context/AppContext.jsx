@@ -189,6 +189,8 @@ export const AppProvider = ({ children }) => {
   const [fees, setFees] = useState([]);
   const [dues, setDues] = useState([]);
   const [payments, setPayments] = useState([]);
+  const [activityRequests, setActivityRequests] = useState([]);
+  const [insightsSummary, setInsightsSummary] = useState(null);
   const [paymentLimit, setPaymentLimit] = useState(20);
   const [auditLimit, setAuditLimit] = useState(50);
 
@@ -703,6 +705,49 @@ export const AppProvider = ({ children }) => {
       } else {
         setAuditLogs([]);
       }
+
+      // 7. Compact Insights Summary Doc (single document read)
+      unsubs.push(
+        onSnapshot(
+          doc(db, COLLECTIONS.INSIGHTS_SUMMARIES, 'overview'),
+          (snap) => {
+            if (snap.exists()) {
+              setInsightsSummary({ ...snap.data(), id: snap.id });
+            } else {
+              setInsightsSummary(null);
+            }
+          },
+          () => {}
+        )
+      );
+
+      // 8. Co-curricular & Other Activity Requests (Director/Admin/Executive see all; Student sees own)
+      if (isAdminOrExec || activeUser.role === 'director' || sId) {
+        const actReqQuery = (isAdminOrExec || activeUser.role === 'director')
+          ? collection(db, COLLECTIONS.ACTIVITY_REQUESTS)
+          : query(collection(db, COLLECTIONS.ACTIVITY_REQUESTS), where('studentId', '==', sId));
+
+        unsubs.push(
+          onSnapshot(
+            actReqQuery,
+            (snap) => {
+              const docs = snap.docs
+                .map((d) => ({ ...d.data(), id: d.id }))
+                .sort((a, b) =>
+                  String(b.createdAt || b.date || '').localeCompare(String(a.createdAt || a.date || ''))
+                );
+              setActivityRequests(docs);
+            },
+            (err) => {
+              if (!isQuietPermErr(err)) {
+                console.warn('[Firestore Sync] ActivityRequests listener notice:', err?.message || err);
+              }
+            }
+          )
+        );
+      } else {
+        setActivityRequests([]);
+      }
     } catch (e) {
       console.warn('[Firestore Sync] Scoped listeners notice:', e);
     }
@@ -937,7 +982,7 @@ export const AppProvider = ({ children }) => {
       metadata: metadata || {},
       timestamp: new Date().toISOString()
     };
-    const canCloudWriteNotif = ['admin', 'executive', 'convener'].includes(activeUser?.role);
+    const canCloudWriteNotif = ['admin', 'executive', 'convener', 'director'].includes(activeUser?.role);
     if (canCloudWriteNotif) {
       saveDoc(COLLECTIONS.NOTIFICATIONS, newNotif.id, newNotif);
       touchSyncModule('notifications').catch(() => {});
@@ -3888,6 +3933,7 @@ export const AppProvider = ({ children }) => {
       }
 
       addAuditLog(actor, 'JUDGE_ENTER_MARK', `Judge ${judgeName} saved score ${num} for entry ${entryId}`);
+      refreshInsightsSummaryDoc();
     };
 
     const submitLeaderMarksBatch = (programId, leaderId, leaderName, marksPayload, actor) => {
@@ -3982,6 +4028,7 @@ export const AppProvider = ({ children }) => {
         saveDoc(COLLECTIONS.ATTENDANCE, savedItem.id, savedItem);
       }
       addAuditLog(actor, 'MARK_ATTENDANCE', `Marked attendance ${status} for student ${studentId} in session ${session}`);
+      refreshInsightsSummaryDoc();
       return true;
     };
 
@@ -4541,24 +4588,49 @@ export const AppProvider = ({ children }) => {
         counter++;
       }
 
-      const isExecutive = officialData.category === 'executive' ||
-        officialData.role === 'executive' ||
-        officialData.assignedWingId === 'all' ||
-        ['Chairman', 'General Secretary', 'Vice Chairman', 'Joint Secretary', 'Treasurer', 'Executive Member'].some(d => officialData.designation?.includes(d));
+      const normalizedRoles = Array.isArray(officialData.roles) && officialData.roles.length > 0
+        ? Array.from(new Set(officialData.roles))
+        : [];
+      const isDirector =
+        officialData.category === 'director' ||
+        officialData.role === 'director' ||
+        (normalizedRoles.includes('director') && !normalizedRoles.includes('executive'));
+      const isExecutive =
+        !isDirector &&
+        (officialData.category === 'executive' ||
+          officialData.role === 'executive' ||
+          normalizedRoles.includes('executive') ||
+          normalizedRoles.includes('chairman') ||
+          officialData.assignedWingId === 'all' ||
+          ['Chairman', 'General Secretary', 'Vice Chairman', 'Joint Secretary', 'Treasurer', 'Executive Member'].some(d => officialData.designation?.includes(d)));
+      const primaryRole = officialData.role || (isDirector ? 'director' : isExecutive ? 'executive' : (normalizedRoles[0] || 'convener'));
+      const primaryCategory = officialData.category || (isDirector ? 'director' : isExecutive ? 'executive' : 'convener');
+
+      const newOffId = officialData.id || `off_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`;
+      const hasJudgeRole = normalizedRoles.includes('judge') || primaryRole === 'judge';
+      const linkedJudgeId = hasJudgeRole
+        ? (officialData.judgeId || (judges || []).find(j => j.officialId === newOffId || (j.username && j.username.toLowerCase() === finalUsername))?.id || `judge_${newOffId}`)
+        : (officialData.judgeId || null);
 
       const newOfficial = {
-        id: officialData.id || `off_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
-        studentId: officialData.studentId || null,
+        id: newOffId,
+        userId: officialData.userId || finalUsername,
+        studentId: officialData.isStaff ? null : (officialData.studentId || null),
+        isStaff: Boolean(officialData.isStaff || isDirector),
         name: officialData.name?.trim() || 'Union Official',
-        cicNo: officialData.cicNo || '',
-        classId: officialData.classId || '',
-        className: officialData.className || '',
-        teamId: officialData.teamId || '',
-        designation: officialData.designation?.trim() || (isExecutive ? 'Executive Member' : 'Wing Convener'),
-        wingSlot: !isExecutive && officialData.assignedWingId && officialData.assignedWingId !== 'all' ? wingSlotNum : null,
-        category: isExecutive ? 'executive' : 'convener',
-        role: isExecutive ? 'executive' : 'convener',
-        assignedWingId: isExecutive ? 'all' : (officialData.assignedWingId || 'all'),
+        cicNo: officialData.isStaff ? '' : (officialData.cicNo || ''),
+        classId: officialData.isStaff ? '' : (officialData.classId || ''),
+        className: officialData.isStaff ? '' : (officialData.className || ''),
+        teamId: officialData.isStaff ? '' : (officialData.teamId || ''),
+        positionId: officialData.positionId || (isDirector ? 'director' : isExecutive ? 'executive' : 'wing_convenor'),
+        designation: officialData.designation?.trim() || (isDirector ? 'Union Director' : isExecutive ? 'Executive Member' : 'Wing Convener'),
+        wingSlot: !isExecutive && !isDirector && officialData.assignedWingId && officialData.assignedWingId !== 'all' ? wingSlotNum : null,
+        category: primaryCategory,
+        role: primaryRole,
+        roles: normalizedRoles.length > 0 ? normalizedRoles : [primaryRole],
+        judgeId: linkedJudgeId,
+        assignedWingId: isDirector ? 'all' : isExecutive ? 'all' : (officialData.assignedWingId || (Array.isArray(officialData.assignedWingIds) ? officialData.assignedWingIds[0] : '') || ''),
+        assignedWingIds: Array.isArray(officialData.assignedWingIds) ? officialData.assignedWingIds : (officialData.assignedWingId && officialData.assignedWingId !== 'all' ? [officialData.assignedWingId] : []),
         username: finalUsername,
         initialPassword: pass,
         passwordHash: passHash,
@@ -4578,6 +4650,8 @@ export const AppProvider = ({ children }) => {
           // If appointing to a specific wing and slot, replace existing occupant of that specific slot in that wing
           if (
             !isExecutive &&
+            !isDirector &&
+            primaryCategory === 'convener' &&
             newOfficial.assignedWingId &&
             newOfficial.assignedWingId !== 'all' &&
             newOfficial.wingSlot &&
@@ -4592,18 +4666,45 @@ export const AppProvider = ({ children }) => {
       });
       await ensureAuthRoleDocSynced();
       await saveDoc(COLLECTIONS.UNION_OFFICIALS, newOfficial.id, newOfficial);
+
+      if (hasJudgeRole && linkedJudgeId) {
+        const existingJ = (judges || []).find(j => j.id === linkedJudgeId);
+        const judgeDoc = {
+          ...(existingJ || {}),
+          id: linkedJudgeId,
+          officialId: newOfficial.id,
+          name: newOfficial.name,
+          username: newOfficial.username,
+          passwordHash: passHash,
+          initialPassword: pass,
+          photoUrl: newOfficial.photoUrl || '',
+          role: 'judge',
+          unrestricted: existingJ?.unrestricted ?? false,
+          allowMarkEditing: existingJ?.allowMarkEditing ?? true,
+          assignedPrograms: existingJ?.assignedPrograms || [],
+          assignedSummits: existingJ?.assignedSummits || []
+        };
+        setJudges(prev => prev.some(j => j.id === linkedJudgeId)
+          ? prev.map(j => (j.id === linkedJudgeId ? judgeDoc : j))
+          : [...prev, judgeDoc]);
+        await saveDoc(COLLECTIONS.JUDGES, linkedJudgeId, judgeDoc);
+      }
+
       addAuditLog(actor, 'APPOINT_OFFICIAL', `Appointed ${newOfficial.name} as ${newOfficial.designation} (Username: ${newOfficial.username})`);
       return newOfficial;
     };
 
     const updateUnionOfficial = async (id, updates, actor = 'admin') => {
       let finalUpdates = { ...updates };
-      if (updates.password) {
+      if (updates.password && String(updates.password).trim()) {
         finalUpdates.passwordHash = await hashPassword(updates.password);
         finalUpdates.initialPassword = updates.password;
+      } else {
+        delete finalUpdates.password;
       }
       if (updates.username) {
         finalUpdates.username = updates.username.trim().toLowerCase();
+        finalUpdates.userId = finalUpdates.userId || finalUpdates.username;
       }
       if (updates.photoUrl !== undefined) {
         finalUpdates.photoUrl = updates.photoUrl;
@@ -4614,10 +4715,38 @@ export const AppProvider = ({ children }) => {
       }
       const existingOff = unionOfficials.find(o => o.id === id);
       const updatedOff = existingOff ? { ...existingOff, ...finalUpdates } : null;
-      setUnionOfficials(prev => prev.map(o => (o.id === id ? { ...o, ...finalUpdates } : o)));
       if (updatedOff) {
+        const rolesArr = Array.isArray(updatedOff.roles) ? updatedOff.roles : (updatedOff.role ? [updatedOff.role] : []);
+        const wantsJudge = rolesArr.includes('judge') || updatedOff.role === 'judge';
+        if (wantsJudge && !updatedOff.judgeId) {
+          updatedOff.judgeId = `judge_${id}`;
+        }
+        setUnionOfficials(prev => prev.map(o => (o.id === id ? updatedOff : o)));
         await ensureAuthRoleDocSynced();
         await saveDoc(COLLECTIONS.UNION_OFFICIALS, id, updatedOff);
+
+        if (wantsJudge && updatedOff.judgeId) {
+          const existingJ = (judges || []).find(j => j.id === updatedOff.judgeId || j.officialId === id);
+          const judgeDoc = {
+            ...(existingJ || {}),
+            id: existingJ?.id || updatedOff.judgeId,
+            officialId: id,
+            name: updatedOff.name,
+            username: updatedOff.username,
+            passwordHash: updatedOff.passwordHash,
+            initialPassword: updatedOff.initialPassword,
+            photoUrl: updatedOff.photoUrl || existingJ?.photoUrl || '',
+            role: 'judge',
+            unrestricted: existingJ?.unrestricted ?? false,
+            allowMarkEditing: existingJ?.allowMarkEditing ?? true,
+            assignedPrograms: existingJ?.assignedPrograms || [],
+            assignedSummits: existingJ?.assignedSummits || []
+          };
+          setJudges(prev => prev.some(j => j.id === judgeDoc.id)
+            ? prev.map(j => (j.id === judgeDoc.id ? judgeDoc : j))
+            : [...prev, judgeDoc]);
+          await saveDoc(COLLECTIONS.JUDGES, judgeDoc.id, judgeDoc);
+        }
         addAuditLog(actor, 'UPDATE_OFFICIAL', `Updated official ${updatedOff.name} (${updatedOff.designation})`);
       }
     };
@@ -4637,7 +4766,11 @@ export const AppProvider = ({ children }) => {
         wingId: progData.wingId,
         title: progData.title,
         date: progData.date || new Date().toISOString().split('T')[0],
-        time: progData.time || '10:00 AM',
+        time: progData.time || (progData.startTime ? `${progData.startTime}${progData.endTime ? ` - ${progData.endTime}` : ''}` : '10:00 AM'),
+        startTime: progData.startTime || '',
+        endTime: progData.endTime || '',
+        participantCount: progData.participantCount !== undefined ? Number(progData.participantCount) : undefined,
+        notes: progData.notes || '',
         type: progData.type || 'activity', // 'activity' | 'competition' | 'meeting'
         venue: progData.venue || '',
         status: progData.status || (progData.type === 'meeting' ? 'completed' : 'upcoming'),
@@ -4699,6 +4832,7 @@ export const AppProvider = ({ children }) => {
           };
           saveDoc(COLLECTIONS.WING_PROGRAMS, id, upd);
           addAuditLog(actor, 'UPDATE_WING_PROGRAM', `Updated program "${upd.title}"`);
+          refreshInsightsSummaryDoc();
           return upd;
         }
         return p;
@@ -6097,6 +6231,242 @@ export const AppProvider = ({ children }) => {
     const loadMorePayments = () => setPaymentLimit(prev => prev + 20);
     const loadMoreAuditLogs = () => setAuditLimit(prev => prev + 50);
 
+    // Compact summary document updated incrementally on marks, attendance, wing programs, or activity requests
+    const refreshInsightsSummaryDoc = (overrides = {}) => {
+      try {
+        const reqPool = overrides.activityRequests || activityRequests;
+        const progPool = overrides.wingPrograms || wingPrograms;
+        const stuPool = overrides.students || students;
+        const todayStr = new Date().toISOString().slice(0, 10);
+
+        const approvedPts = (reqPool || [])
+          .filter((r) => r && r.status === 'approved')
+          .reduce((sum, r) => sum + (Number(r.points) || 0), 0);
+        const studentPtsSum = (stuPool || []).reduce(
+          (sum, s) => sum + (Number(s?.activityPoints) || 0),
+          0
+        );
+        const totalWingConducted = (progPool || []).filter(
+          (wp) =>
+            wp &&
+            wp.status !== 'cancelled' &&
+            wp.type !== 'meeting' &&
+            (wp.status === 'completed' || (wp.date && wp.date < todayStr && wp.status !== 'upcoming'))
+        ).length;
+
+        const nextSummary = {
+          id: 'overview',
+          totalActivityPointsGiven:
+            overrides.totalActivityPointsGiven !== undefined
+              ? overrides.totalActivityPointsGiven
+              : Math.max(approvedPts, studentPtsSum),
+          approvedRequestsCount: (reqPool || []).filter((r) => r?.status === 'approved').length,
+          pendingRequestsCount: (reqPool || []).filter((r) => r?.status === 'pending').length,
+          totalWingProgramsConducted: totalWingConducted,
+          updatedAt: new Date().toISOString()
+        };
+        setInsightsSummary(nextSummary);
+        saveDoc(COLLECTIONS.INSIGHTS_SUMMARIES, 'overview', nextSummary);
+        return nextSummary;
+      } catch {
+        return null;
+      }
+    };
+
+    // CO-CURRICULAR & OTHER STUDENT ACTIVITY REQUESTS
+    const submitActivityRequest = async (reqData, actor = 'Student') => {
+      const targetStudent =
+        (students || []).find(
+          (s) =>
+            s.id === (reqData.studentId || activeUser?.studentId || activeUser?.id) ||
+            (reqData.studentCicNo && s.cicNo === reqData.studentCicNo)
+        ) || null;
+      const sId = reqData.studentId || targetStudent?.id || activeUser?.studentId || activeUser?.id || '';
+      const clObj = targetStudent?.classId ? classesMap?.[targetStudent.classId] : null;
+      const nowIso = new Date().toISOString();
+      const newReq = {
+        id: `act_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+        studentId: sId,
+        studentName: reqData.studentName || targetStudent?.name || activeUser?.name || 'Student',
+        studentCicNo: reqData.studentCicNo || targetStudent?.cicNo || activeUser?.cicNo || '',
+        classId: reqData.classId || targetStudent?.classId || '',
+        className: reqData.className || clObj?.name || targetStudent?.className || '',
+        teamId: reqData.teamId || targetStudent?.teamId || '',
+        title: String(reqData.title || '').trim(),
+        category: reqData.category || 'Academic',
+        level: reqData.level || 'College',
+        date: reqData.date || nowIso.slice(0, 10),
+        details: String(reqData.details || '').trim(),
+        proofUrl: String(reqData.proofUrl || '').trim(),
+        status: 'pending',
+        points: 0,
+        verifierNote: '',
+        rejectionReason: '',
+        verifiedByUid: null,
+        verifiedByName: null,
+        verifiedAt: null,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      };
+      const nextList = [newReq, ...activityRequests];
+      setActivityRequests(nextList);
+      await saveDoc(COLLECTIONS.ACTIVITY_REQUESTS, newReq.id, newReq);
+      refreshInsightsSummaryDoc({ activityRequests: nextList });
+      addAuditLog(actor, 'SUBMIT_ACTIVITY_REQUEST', `Submitted activity "${newReq.title}" (${newReq.level})`);
+      return newReq;
+    };
+
+    const updatePendingActivityRequest = async (reqId, updates, actor = 'Student') => {
+      const target = (activityRequests || []).find((r) => r.id === reqId);
+      if (!target || target.status !== 'pending') return null;
+      const nowIso = new Date().toISOString();
+      const updated = {
+        ...target,
+        title: updates.title !== undefined ? String(updates.title).trim() : target.title,
+        category: updates.category ?? target.category,
+        level: updates.level ?? target.level,
+        date: updates.date ?? target.date,
+        details: updates.details !== undefined ? String(updates.details).trim() : target.details,
+        proofUrl: updates.proofUrl !== undefined ? String(updates.proofUrl).trim() : target.proofUrl,
+        status: 'pending',
+        points: 0,
+        updatedAt: nowIso
+      };
+      setActivityRequests((prev) => prev.map((r) => (r.id === reqId ? updated : r)));
+      await saveDoc(COLLECTIONS.ACTIVITY_REQUESTS, reqId, updated);
+      addAuditLog(actor, 'UPDATE_ACTIVITY_REQUEST', `Updated pending activity "${updated.title}"`);
+      return updated;
+    };
+
+    const deletePendingActivityRequest = async (reqId, actor = 'Student') => {
+      const target = (activityRequests || []).find((r) => r.id === reqId);
+      if (!target || target.status !== 'pending') return false;
+      const nextList = activityRequests.filter((r) => r.id !== reqId);
+      setActivityRequests(nextList);
+      await removeDoc(COLLECTIONS.ACTIVITY_REQUESTS, reqId);
+      refreshInsightsSummaryDoc({ activityRequests: nextList });
+      addAuditLog(actor, 'DELETE_ACTIVITY_REQUEST', `Deleted pending activity "${target.title}"`);
+      return true;
+    };
+
+    const deleteActivityRequest = async (reqId, actor = 'Union director') => {
+      const target = (activityRequests || []).find((r) => r.id === reqId);
+      if (!target) return false;
+      const nowIso = new Date().toISOString();
+      const nextList = activityRequests.filter((r) => r.id !== reqId);
+      setActivityRequests(nextList);
+
+      let nextStudents = students;
+      if (target.status === 'approved' && target.studentId && Number(target.points) > 0) {
+        const stObj = (students || []).find((s) => s.id === target.studentId);
+        if (stObj) {
+          const nextStudentPts = Math.max(0, (Number(stObj.activityPoints) || 0) - Number(target.points));
+          const updatedStu = {
+            ...stObj,
+            activityPoints: nextStudentPts,
+            updatedAt: nowIso
+          };
+          nextStudents = students.map((s) => (s.id === stObj.id ? updatedStu : s));
+          setStudents(nextStudents);
+          await saveDoc(COLLECTIONS.STUDENTS, stObj.id, {
+            activityPoints: nextStudentPts,
+            updatedAt: nowIso
+          });
+        }
+      }
+
+      await removeDoc(COLLECTIONS.ACTIVITY_REQUESTS, reqId);
+      refreshInsightsSummaryDoc({ activityRequests: nextList, students: nextStudents });
+      addAuditLog(
+        actor,
+        'DELETE_ACTIVITY_REQUEST',
+        `Deleted ${target.status || 'activity'} request "${target.title}"${target.status === 'approved' && target.points ? ` (reversed -${target.points} pts)` : ''}`
+      );
+      return true;
+    };
+
+    const reviewActivityRequest = async (reqId, { decision, points = 0, note = '', reason = '' }, reviewer = {}) => {
+      const target = (activityRequests || []).find((r) => r.id === reqId);
+      if (!target) throw new Error('Activity request not found.');
+      const cleanDecision = decision === 'approved' ? 'approved' : 'rejected';
+      const cleanNote = String(note || '').trim();
+      const cleanReason = String(reason || '').trim();
+      if (cleanDecision === 'rejected' && !cleanReason) {
+        throw new Error('Please enter a reason before rejecting this request.');
+      }
+      const awardedPoints = cleanDecision === 'approved' ? Math.max(0, Number(points) || 0) : 0;
+      const nowIso = new Date().toISOString();
+      const reviewerName = reviewer?.name || activeUser?.name || 'Union director';
+      const reviewerUid = reviewer?.uid || auth?.currentUser?.uid || activeUser?.id || 'director';
+
+      const prevPoints = target.status === 'approved' ? (Number(target.points) || 0) : 0;
+      const pointsDelta = awardedPoints - prevPoints;
+
+      const updatedReq = {
+        ...target,
+        status: cleanDecision,
+        points: awardedPoints,
+        verifierNote: cleanNote,
+        rejectionReason: cleanDecision === 'rejected' ? cleanReason : '',
+        verifiedByUid: reviewerUid,
+        verifiedByName: reviewerName,
+        verifiedAt: nowIso,
+        updatedAt: nowIso
+      };
+
+      const nextReqs = activityRequests.map((r) => (r.id === reqId ? updatedReq : r));
+      setActivityRequests(nextReqs);
+      await saveDoc(COLLECTIONS.ACTIVITY_REQUESTS, reqId, updatedReq);
+
+      let nextStudents = students;
+      if (pointsDelta !== 0 && target.studentId) {
+        const stObj = (students || []).find((s) => s.id === target.studentId);
+        if (stObj) {
+          const nextStudentPts = Math.max(0, (Number(stObj.activityPoints) || 0) + pointsDelta);
+          const updatedStu = {
+            ...stObj,
+            activityPoints: nextStudentPts,
+            updatedAt: nowIso
+          };
+          nextStudents = students.map((s) => (s.id === stObj.id ? updatedStu : s));
+          setStudents(nextStudents);
+          await saveDoc(COLLECTIONS.STUDENTS, stObj.id, {
+            ...stObj,
+            activityPoints: nextStudentPts,
+            updatedAt: nowIso
+          });
+        }
+      }
+
+      refreshInsightsSummaryDoc({ activityRequests: nextReqs, students: nextStudents });
+
+      if (target.studentId) {
+        try {
+          sendNotification(
+            target.studentId,
+            cleanDecision === 'approved'
+              ? `Activity verified (+${awardedPoints} points)`
+              : 'Activity request rejected',
+            cleanDecision === 'approved'
+              ? `Your activity "${target.title}" was approved for ${awardedPoints} activity points.${cleanNote ? ` Note: ${cleanNote}` : ''}`
+              : `Your activity "${target.title}" was rejected: ${cleanReason}`,
+            'activity_verification',
+            { targetStudentId: target.studentId, linkTab: 'activity', audience: 'student' },
+            { name: reviewerName, role: activeUser?.role || 'director', designation: 'Union director' }
+          );
+        } catch {
+          // ignore notification error
+        }
+      }
+
+      addAuditLog(
+        reviewerName,
+        cleanDecision === 'approved' ? 'APPROVE_ACTIVITY_REQUEST' : 'REJECT_ACTIVITY_REQUEST',
+        `${cleanDecision === 'approved' ? `Approved "${target.title}" (+${awardedPoints} pts)` : `Rejected "${target.title}": ${cleanReason}`}`
+      );
+      return updatedReq;
+    };
+
     return (
       <AppContext.Provider value={{
         sections: effectiveSections,
@@ -6321,6 +6691,14 @@ export const AppProvider = ({ children }) => {
         sendDueReminder,
         loadMorePayments,
         loadMoreAuditLogs,
+        activityRequests,
+        insightsSummary,
+        refreshInsightsSummaryDoc,
+        submitActivityRequest,
+        updatePendingActivityRequest,
+        deletePendingActivityRequest,
+        deleteActivityRequest,
+        reviewActivityRequest,
         updatePermissionsMatrix,
         updatePositions,
         executiveMinutes,

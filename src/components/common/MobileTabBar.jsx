@@ -37,7 +37,7 @@ export const MobileTabBar = ({ activeTab, setActiveTab, onOpenMore, isMoreOpen }
   // Max 5 items total on mobile (4 role tabs + 1 'More' button)
   const adminMobile = [
     { id: 'dashboard', label: 'Home', icon: LayoutDashboard },
-    { id: 'wings', label: 'Wings', icon: Folder },
+    { id: 'wings', label: 'Sub committees', icon: Folder },
     { id: 'reports', label: 'Reports', icon: FileText },
     { id: 'students', label: 'Students', icon: Users }
   ];
@@ -92,7 +92,7 @@ export const MobileTabBar = ({ activeTab, setActiveTab, onOpenMore, isMoreOpen }
   const studentMobile = [
     { id: 'overview', label: 'Home', icon: LayoutDashboard },
     { id: 'sports', label: 'Sports', icon: Trophy },
-    { id: 'wings', label: 'Wings', icon: Folder },
+    { id: 'wings', label: 'Sub committees', icon: Folder },
     { id: 'certificates', label: 'Certs', icon: Award }
   ];
 

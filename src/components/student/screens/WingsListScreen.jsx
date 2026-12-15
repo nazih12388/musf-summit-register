@@ -11,6 +11,7 @@ import {
   EmptyState
 } from '@/components/ui';
 import { useLanguage } from '../../../context/LanguageContext';
+import { formatWingDisplayName } from '@/utils/format';
 import { UnionLeadersScreen } from './UnionLeadersScreen';
 import { WingDocumentsSection } from '../../wing/WingDocumentsSection';
 
@@ -42,7 +43,7 @@ export const WingsListScreen = ({
 
   const segmentOptions = useMemo(
     () => [
-      { id: 'wings', label: tr('Wings', 'വിംഗുകൾ'), count: wings.length },
+      { id: 'wings', label: tr('Sub committees', 'സബ് കമ്മിറ്റികൾ'), count: wings.length },
       { id: 'leaders', label: tr('Leaders', 'ഭാരവാഹികൾ'), count: unionOfficials.length }
     ],
     [tr, wings.length, unionOfficials.length]
@@ -77,8 +78,8 @@ export const WingsListScreen = ({
         <Hero
           variant="inner"
           hasOverlap={false}
-          title={selectedWing.name}
-          subtitle={`${selectedWing.shortName || 'Wing'} • Autonomous student directorate`}
+          title={formatWingDisplayName(selectedWing.name)}
+          subtitle={`${formatWingDisplayName(selectedWing.shortName || 'Sub committee')} • Autonomous student sub committee`}
           onBack={() => setSelectedWingId(null)}
         />
 
@@ -86,7 +87,7 @@ export const WingsListScreen = ({
           <Card className="space-y-3">
             <div className="flex items-start justify-between gap-3">
               <h3 className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                {tr('About this wing', 'വിംഗിനെ കുറിച്ച്')}
+                {tr('About this sub committee', 'സബ് കമ്മിറ്റിയെ കുറിച്ച്')}
               </h3>
               {isMember ? (
                 <Tag variant="teal">{tr('Member', 'അംഗം')}</Tag>
@@ -101,7 +102,7 @@ export const WingsListScreen = ({
           {wingConveners.length > 0 && (
             <div className="space-y-2.5">
               <SectionHeader
-                title={tr('Wing conveners', 'വിംഗ് കൺവീനർമാർ')}
+                title={tr('Sub committee conveners', 'സബ് കമ്മിറ്റി കൺവീനർമാർ')}
                 count={wingConveners.length}
               />
               <Card noPadding divided>
@@ -111,7 +112,7 @@ export const WingsListScreen = ({
                     avatarName={conv.name}
                     avatarPhoto={conv.photoUrl || conv.photo}
                     title={conv.name}
-                    subtitle={conv.designation || 'Wing Convener'}
+                    subtitle={conv.designation || 'Sub committee convener'}
                     trailingText={conv.phone || ''}
                     showChevron={false}
                     action={
@@ -143,7 +144,7 @@ export const WingsListScreen = ({
             {wingProgs.length === 0 ? (
               <EmptyState
                 icon={Calendar}
-                title={tr('No events scheduled for this wing yet', 'ഈ വിംഗിൽ പരിപാടികൾ ഒന്നും ഇല്ല')}
+                title={tr('No events scheduled for this sub committee yet', 'ഈ സബ് കമ്മിറ്റിയിൽ പരിപാടികൾ ഒന്നും ഇല്ല')}
               />
             ) : (
               <Card noPadding divided>
@@ -182,11 +183,11 @@ export const WingsListScreen = ({
       <Hero
         variant="inner"
         hasOverlap={false}
-        title={segment === 'leaders' ? tr('Union Leaders', 'യൂണിയൻ ഭാരവാഹികൾ') : tr('Union Wings', 'യൂണിയൻ വിംഗുകൾ')}
+        title={segment === 'leaders' ? tr('Union leaders', 'യൂണിയൻ ഭാരവാഹികൾ') : tr('Sub committees', 'സബ് കമ്മിറ്റികൾ')}
         subtitle={
           segment === 'leaders'
-            ? tr('Executive council and wing coordinators', 'യൂണിയൻ ഭാരവാഹികളും വിംഗ് കൺവീനർമാരും')
-            : tr('Autonomous co-curricular student directorates', 'സ്വതന്ത്ര വിദ്യാർത്ഥി വിംഗുകൾ')
+            ? tr('Executive council and sub committee coordinators', 'യൂണിയൻ ഭാരവാഹികളും സബ് കമ്മിറ്റി കൺവീനർമാരും')
+            : tr('Autonomous co-curricular student sub committees', 'സ്വതന്ത്ര വിദ്യാർത്ഥി സബ് കമ്മിറ്റികൾ')
         }
         onBack={onBack}
       />
@@ -209,7 +210,7 @@ export const WingsListScreen = ({
         ) : wings.length === 0 ? (
           <EmptyState
             icon={Users}
-            title={tr('No union wings added yet', 'വിംഗുകൾ ഒന്നും ചേർത്തിട്ടില്ല')}
+            title={tr('No sub committees added yet', 'സബ് കമ്മിറ്റികൾ ഒന്നും ചേർത്തിട്ടില്ല')}
           />
         ) : (
           <Card noPadding divided>

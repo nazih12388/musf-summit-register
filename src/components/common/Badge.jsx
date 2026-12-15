@@ -126,7 +126,7 @@ export const RoleBadge = ({
     iconColor = 'text-purple-600 dark:text-purple-400';
   } else if (norm.includes('convener') || norm.includes('wing')) {
     Icon = Shield;
-    defaultLabel = defaultLabel || 'Wing Convener';
+    defaultLabel = defaultLabel || 'Sub committee convener';
     roleStyle = 'border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/60 text-teal-900 dark:text-teal-200 shadow-2xs';
     iconColor = 'text-teal-600 dark:text-teal-400';
   } else if (norm.includes('judge')) {

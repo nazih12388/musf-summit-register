@@ -324,7 +324,7 @@ export const WingMinutesSection = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder={tr('Search meeting minutes, agenda or decisions...', 'മിനിറ്റ്സ് തിരയുക...')}
+            placeholder={tr('Search minutes, agenda, decisions', 'മിനിറ്റ്സ് തിരയുക...')}
             className="w-full pl-9 pr-4 py-2.5 min-h-[44px] rounded-[12px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-[13px]"
           />
         </div>
@@ -332,12 +332,12 @@ export const WingMinutesSection = ({
           <button
             type="button"
             onClick={openCreateForm}
-            className="min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+            className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>
               {isExecutiveMode
-                ? tr('Add Executive Minutes', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ചേർക്കുക')
+                ? tr('Add executive minutes', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ചേർക്കുക')
                 : tr('Record minutes', 'മിനിറ്റ്സ് ചേർക്കുക')}
             </span>
           </button>
@@ -346,12 +346,12 @@ export const WingMinutesSection = ({
 
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <SectionHeader
-          title={isExecutiveMode ? tr('Private Executive Meeting Minutes', 'സ്വകാര്യ എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ്') : tr('Meeting minutes', 'മീറ്റിംഗ് മിനിറ്റ്സ്')}
+          title={isExecutiveMode ? tr('Private executive meeting minutes', 'സ്വകാര്യ എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ്') : tr('Meeting minutes', 'മീറ്റിംഗ് മിനിറ്റ്സ്')}
           count={meetingsList.length}
         />
         {isExecutiveMode && (
           <Tag variant="warning" icon={Lock}>
-            {tr('Executives & Admin Only', 'എക്സിക്യൂട്ടീവുകൾക്കും അഡ്മിനും മാത്രം')}
+            {tr('Executives & admin only', 'എക്സിക്യൂട്ടീവുകൾക്കും അഡ്മിനും മാത്രം')}
           </Tag>
         )}
       </div>
@@ -361,7 +361,7 @@ export const WingMinutesSection = ({
           icon={FileText}
           title={isExecutiveMode ? tr('No executive meeting minutes recorded yet', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ഒന്നും ചേർത്തിട്ടില്ല') : tr('No meeting minutes recorded yet', 'മീറ്റിംഗ് മിനിറ്റ്സ് ഒന്നും ചേർത്തിട്ടില്ല')}
           description={isExecutiveMode ? tr('Record private Executive Council agendas, decisions and action items.', 'എക്സിക്യൂട്ടീവ് മീറ്റിംഗ് അജണ്ടയും തീരുമാനങ്ങളും ഇവിടെ രേഖപ്പെടുത്തുക.') : tr('Keep track of wing agendas, attendees and resolutions.', 'അജണ്ടയും തീരുമാനങ്ങളും ഇവിടെ രേഖപ്പെടുത്തുക.')}
-          actionLabel={canManageMinutes ? (isExecutiveMode ? tr('Add Executive Minutes', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ചേർക്കുക') : tr('Record minutes', 'മിനിറ്റ്സ് ചേർക്കുക')) : ''}
+          actionLabel={canManageMinutes ? (isExecutiveMode ? tr('Add executive minutes', 'എക്സിക്യൂട്ടീവ് മിനിറ്റ്സ് ചേർക്കുക') : tr('Record minutes', 'മിനിറ്റ്സ് ചേർക്കുക')) : ''}
           onAction={canManageMinutes ? openCreateForm : undefined}
         />
       ) : (
@@ -552,7 +552,7 @@ export const WingMinutesSection = ({
           {(isExecutiveMode || wings.length > 0) && (
             <div>
               <label className="text-xs text-slate-500 block mb-1">
-                {isExecutiveMode ? tr('Committee / Scope', 'കമ്മിറ്റി') : tr('Union Wing', 'വിംഗ്')}
+                {isExecutiveMode ? tr('Committee / Scope', 'കമ്മിറ്റി') : tr('Sub committee', 'സബ് കമ്മിറ്റി')}
               </label>
               <select
                 value={form.wingId}

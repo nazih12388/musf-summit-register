@@ -65,7 +65,7 @@ export const UnionLeadersScreen = ({
         onChange={setActiveTab}
         options={[
           { id: 'executives', label: tr('Executive Council', 'എക്സിക്യൂട്ടീവ്'), count: executives.length },
-          { id: 'conveners', label: tr('Wing Conveners', 'കൺവീനർമാർ'), count: conveners.length }
+          { id: 'conveners', label: tr('Sub committee conveners', 'കൺവീനർമാർ'), count: conveners.length }
         ]}
       />
 
@@ -73,7 +73,7 @@ export const UnionLeadersScreen = ({
         title={
           activeTab === 'executives'
             ? tr('Central executive council', 'കേന്ദ്ര എക്സിക്യൂട്ടീവ് കൗൺസിൽ')
-            : tr('Wing conveners & joint conveners', 'വിംഗ് കൺവീനർമാർ')
+            : tr('Sub committee conveners & joint conveners', 'സബ് കമ്മിറ്റി കൺവീനർമാർ')
         }
         count={displayedList.length}
       />
@@ -174,7 +174,7 @@ export const UnionLeadersScreen = ({
             />
             {wingsMap[selectedLeader.assignedWingId] && (
               <ListRow
-                title={tr('Wing', 'വിംഗ്')}
+                title={tr('Sub committee', 'സബ് കമ്മിറ്റി')}
                 trailingText={wingsMap[selectedLeader.assignedWingId].name}
                 showChevron={false}
               />
@@ -199,8 +199,8 @@ export const UnionLeadersScreen = ({
       <Hero
         variant="inner"
         hasOverlap={false}
-        title={tr('Union Leaders', 'യൂണിയൻ ഭാരവാഹികൾ')}
-        subtitle={tr('Executive council and wing conveners', 'യൂണിയൻ ഭരണസമിതിയും വിംഗ് കൺവീനർമാരും')}
+        title={tr('Union leaders', 'യൂണിയൻ ഭാരവാഹികൾ')}
+        subtitle={tr('Executive council and sub committee conveners', 'യൂണിയൻ ഭരണസമിതിയും സബ് കമ്മിറ്റി കൺവീനർമാരും')}
         onBack={onBack}
       />
       <div className="px-4 sm:px-6">{content}</div>

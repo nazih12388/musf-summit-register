@@ -395,8 +395,8 @@ export const AdminWingsScreen = ({
       <Hero
         variant="inner"
         hasOverlap={false}
-        title={tr('Wings', 'വിംഗുകൾ')}
-        subtitle={tr('Manage wings, members, programs & join requests', 'യൂണിയൻ വിംഗുകൾ നിയന്ത്രിക്കുക')}
+        title={tr('Sub committees', 'സബ് കമ്മിറ്റികൾ')}
+        subtitle={tr('Manage sub committees, members, programs & join requests', 'സബ് കമ്മിറ്റികൾ നിയന്ത്രിക്കുക')}
         action={
           <button
             type="button"
@@ -404,19 +404,19 @@ export const AdminWingsScreen = ({
             className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>{tr('Add wing', 'പുതിയ വിംഗ്')}</span>
+            <span>{tr('Add sub committee', 'പുതിയ സബ് കമ്മിറ്റി')}</span>
           </button>
         }
       />
 
       <div className="px-4 sm:px-6 space-y-4">
-        <SectionHeader title={tr('All union wings', 'എല്ലാ വിംഗുകളും')} count={wings.length} />
+        <SectionHeader title={tr('All sub committees', 'എല്ലാ സബ് കമ്മിറ്റികളും')} count={wings.length} />
 
         {wings.length === 0 ? (
           <EmptyState
             icon={Folder}
-            title={tr('No wings created yet', 'വിംഗുകൾ ഒന്നും ചേർത്തിട്ടില്ല')}
-            actionLabel={tr('Add wing', 'വിംഗ് ചേർക്കുക')}
+            title={tr('No sub committees created yet', 'സബ് കമ്മിറ്റികൾ ഒന്നും ചേർത്തിട്ടില്ല')}
+            actionLabel={tr('Add sub committee', 'സബ് കമ്മിറ്റി ചേർക്കുക')}
             onAction={() => setIsAddOpen(true)}
           />
         ) : (

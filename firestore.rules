@@ -125,7 +125,7 @@ service cloud.firestore {
         isSignedIn() &&
         request.auth.uid == userId &&
         (
-          request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer'] ||
+          request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer', 'director'] ||
           request.resource.data.keys().hasOnly(['uid', 'seenNotificationIds', 'lastSeenNotificationAt', 'updatedAt'])
         )
       );
@@ -133,7 +133,7 @@ service cloud.firestore {
         isSignedIn() &&
         request.auth.uid == userId &&
         (
-          request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer'] ||
+          request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer', 'director'] ||
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenNotificationIds', 'lastSeenNotificationAt', 'updatedAt'])
         )
       );
@@ -146,17 +146,69 @@ service cloud.firestore {
       allow create: if isAdmin() || isExecutive() || isConvener();
       allow delete: if isAdmin() || isExecutive();
       allow update: if isAdmin() || isExecutive() || isConvener() || (
+        isDirector() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activityPoints', 'updatedAt'])
+      ) || (
         isOwnerStudent(studentId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'cicNo', 'classId', 'teamId'])
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role', 'cicNo', 'classId', 'teamId', 'activityPoints'])
       );
+    }
+
+    // Co-curricular & other student activity verification requests (points separate from summit marks)
+    match /activityRequests/{reqId} {
+      allow read: if isSignedIn() && (
+        isDirector() ||
+        isExecutive() ||
+        isAdmin() ||
+        isOwnerStudent(resource.data.studentId)
+      );
+      allow create: if isSignedIn() &&
+        isOwnerStudent(request.resource.data.studentId) &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.get('points', 0) == 0;
+      allow update: if isSignedIn() && (
+        (
+          isOwnerStudent(resource.data.studentId) &&
+          resource.data.status == 'pending' &&
+          request.resource.data.status == 'pending' &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny([
+            'status',
+            'points',
+            'verifiedByUid',
+            'verifiedByName',
+            'verifiedAt',
+            'rejectionReason',
+            'verifierNote'
+          ])
+        ) ||
+        (
+          (isDirector() || isAdmin()) &&
+          request.resource.data.status in ['approved', 'rejected']
+        )
+      );
+      allow delete: if isDirector() || isAdmin() || (
+        isOwnerStudent(resource.data.studentId) &&
+        resource.data.status == 'pending'
+      );
+    }
+
+    // Lightweight summary docs for Insights & Overview
+    match /insightsSummaries/{docId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isExecutive() || isConvener() || isJudge() || isLeader() || isDirector();
     }
 
     // Wing Programs, Spot Registration, Attendance & Results
     match /wingPrograms/{programId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && hasWingAccess(request.resource.data.wingId);
+      allow create: if isSignedIn() && (hasWingAccess(request.resource.data.wingId) || isDirector());
       allow delete: if isAdmin() || isExecutive();
       allow update: if isSignedIn() && (
+        // Union Director can ONLY schedule, reschedule, or cancel wing programs (cannot alter marks/attendance/results)
+        (
+          isDirector() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date', 'time', 'startTime', 'endTime', 'venue', 'status', 'title', 'notes', 'description', 'participantCount', 'wingId', 'updatedAt'])
+        ) ||
         // Unlocking locked attendance requires Executive or Admin
         (
           resource.data.attendanceLocked == true &&
@@ -311,7 +363,8 @@ service cloud.firestore {
 
     match /notifications/{id} {
       allow read: if isSignedIn();
-      allow create, delete: if isExecutive() || isConvener();
+      allow create: if isExecutive() || isConvener() || isDirector();
+      allow delete: if isExecutive() || isConvener();
       allow update: if isExecutive() || isConvener() || (
         isSignedIn() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readBy', 'seenBy', 'read'])

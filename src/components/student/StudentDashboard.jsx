@@ -17,6 +17,7 @@ import { resolveCertificateTemplate } from '../../utils/certificate';
 import { isNotificationForUser } from '../../utils/notifications';
 import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 import { SummitHistoryScreen } from './screens/SummitHistoryScreen';
+import { StudentActivityScreen } from './screens/StudentActivityScreen';
 import { getSectionDisplayName } from '../../utils/classSection';
 import { getEffectiveProgramTime, getEffectiveProgramLocation, getEffectiveProgramDate } from '../../utils/summitSchedule';
 
@@ -57,6 +58,10 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     payments = [],
     dues = [],
     subscriptions = [],
+    activityRequests = [],
+    submitActivityRequest,
+    updatePendingActivityRequest,
+    deletePendingActivityRequest,
     settings = {}
   } = useApp();
 
@@ -91,6 +96,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     }
     if (key === 'prizes' || key === 'union_prizes') {
       return { tab: 'prizes', prizeSegment: opts.segment || 'prizes' };
+    }
+    if (key === 'activity' || key === 'activities' || key === 'activity_requests') {
+      return { tab: 'activity' };
     }
     if (key === 'certificates') {
       return { tab: 'prizes', prizeSegment: 'certificates' };
@@ -835,7 +843,9 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       ? 'home'
       : internalTab === 'activity_report' || internalTab === 'summit_history'
         ? 'me'
-        : internalTab;
+        : internalTab === 'prizes'
+          ? 'activity'
+          : internalTab;
 
   const studentBadges = useMemo(
     () => ({
@@ -898,6 +908,24 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
           />
         );
 
+      case 'activity':
+        return (
+          <StudentActivityScreen
+            student={student}
+            cl={cl}
+            team={team}
+            activityRequests={activityRequests}
+            myUnionWins={myUnionWins}
+            myProgramsList={myProgramsList}
+            certificates={myCertificates}
+            onSubmitRequest={submitActivityRequest}
+            onUpdatePendingRequest={updatePendingActivityRequest}
+            onDeletePendingRequest={deletePendingActivityRequest}
+            onBack={() => handleNavigate('home')}
+            onNavigate={handleNavigate}
+          />
+        );
+
       case 'prizes':
         return (
           <MyPrizesScreen
@@ -930,9 +958,17 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
             isDark={isDark}
             setIsDark={setIsDark}
             onOpenActivityReport={() => handleNavigate('activity_report')}
+            onOpenActivity={() => handleNavigate('activity')}
             onOpenSummitHistory={() => handleNavigate('summit_history')}
             onOpenWallet={() => handleNavigate('payments')}
             pendingFeeAmount={pendingFeeAmount}
+            activityPoints={
+              student?.activityPoints !== undefined && student?.activityPoints !== null
+                ? Number(student.activityPoints)
+                : (activityRequests || [])
+                    .filter((r) => r.studentId === student?.id && r.status === 'approved')
+                    .reduce((sum, r) => sum + (Number(r.points) || 0), 0)
+            }
             onBack={() => handleNavigate('home')}
           />
         );

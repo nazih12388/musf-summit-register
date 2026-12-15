@@ -65,23 +65,51 @@ export const AuthProvider = ({ children }) => {
     );
     let unionRole = null;
     if (officialMatch) {
+      const explicitRoles = Array.isArray(officialMatch.roles) ? officialMatch.roles : [];
+      const isOfficialDirector =
+        officialMatch.role === 'director' ||
+        officialMatch.category === 'director' ||
+        (explicitRoles.includes('director') && officialMatch.role !== 'executive' && officialMatch.category !== 'executive');
       const isOfficialExec =
-        officialMatch.category === 'executive' ||
-        officialMatch.role === 'executive' ||
-        officialMatch.assignedWingId === 'all';
-      unionRole = isOfficialExec ? 'executive' : (officialMatch.role || 'convener');
+        !isOfficialDirector &&
+        (officialMatch.category === 'executive' ||
+          officialMatch.role === 'executive' ||
+          explicitRoles.includes('executive') ||
+          explicitRoles.includes('chairman') ||
+          officialMatch.assignedWingId === 'all');
+      unionRole = isOfficialDirector ? 'director' : isOfficialExec ? 'executive' : (officialMatch.role || explicitRoles[0] || 'convener');
+
+      explicitRoles.forEach((r) => {
+        const mapped = r === 'chairman' ? 'executive' : r === 'assistant_leader' ? 'convener' : r;
+        if (['director', 'judge', 'executive', 'convener', 'leader', 'student'].includes(mapped) && !roles.includes(mapped)) {
+          roles.push(mapped);
+        }
+      });
     }
 
-    if (studentMatch) roles.push('student');
-    if (isTeamLeader) roles.push('leader');
+    if (studentMatch && !roles.includes('student')) roles.push('student');
+    if (isTeamLeader && !roles.includes('leader')) roles.push('leader');
     if (unionRole && !roles.includes(unionRole)) roles.push(unionRole);
+
+    const linkedJudge = officialMatch
+      ? (judges || []).find(
+          (j) =>
+            j.id === officialMatch.judgeId ||
+            j.officialId === officialMatch.id ||
+            (officialMatch.username && j.username?.toLowerCase() === officialMatch.username.toLowerCase())
+        )
+      : null;
+    if (linkedJudge && !roles.includes('judge')) {
+      roles.push('judge');
+    }
 
     return {
       availableRoles: roles,
       isTeamLeader,
       matchedTeam,
       matchedSportsGroup,
-      unionRole
+      unionRole,
+      linkedJudge
     };
   };
 
@@ -563,6 +591,7 @@ export const AuthProvider = ({ children }) => {
 
     // 3. Check Union Officials (Executive Committee & Wing Conveners - assigned by Admin in Wing Management)
     const official = officialPool.find(o =>
+      (o.userId && String(o.userId).toLowerCase() === trimmedUser) ||
       (o.username && o.username.toLowerCase() === trimmedUser) ||
       (o.cicNo && String(o.cicNo).toLowerCase() === trimmedUser) ||
       (o.name && o.name.toLowerCase() === trimmedUser)
@@ -575,25 +604,38 @@ export const AuthProvider = ({ children }) => {
         throw new Error("Invalid password for Union Official account. Please enter the password assigned by Admin.");
       }
       {
-        const isOfficialExec = official.category === 'executive' || official.role === 'executive' || official.assignedWingId === 'all';
-        const unionRole = isOfficialExec ? 'executive' : (official.role || 'convener');
+        const isDirectorOff =
+          official.role === 'director' ||
+          official.category === 'director' ||
+          (Array.isArray(official.roles) && official.roles.includes('director') && official.role !== 'executive' && official.category !== 'executive');
+        const isOfficialExec =
+          !isDirectorOff &&
+          (official.category === 'executive' ||
+            official.role === 'executive' ||
+            official.assignedWingId === 'all');
+        const unionRole = isDirectorOff ? 'director' : isOfficialExec ? 'executive' : (official.role || 'convener');
 
-        // Check if official has a student match
-        const studentMatch = studentPool.find(s =>
-          (official.studentId && s.id === official.studentId) ||
-          (official.cicNo && String(s.cicNo).trim().toLowerCase() === String(official.cicNo).trim().toLowerCase()) ||
-          (s.name && s.name.trim().toLowerCase() === official.name.trim().toLowerCase())
-        );
+        // Staff officials (e.g. Union Director added as Staff) never resolve into student rows
+        const studentMatch = official.isStaff
+          ? null
+          : studentPool.find(s =>
+              (official.studentId && s.id === official.studentId) ||
+              (official.cicNo && String(s.cicNo).trim().toLowerCase() === String(official.cicNo).trim().toLowerCase()) ||
+              (s.name && s.name.trim().toLowerCase() === official.name.trim().toLowerCase())
+            );
 
-        const { availableRoles, isTeamLeader, matchedTeam } =
+        const { availableRoles, isTeamLeader, matchedTeam, linkedJudge } =
           resolveMultiRoleProfile(studentMatch, official);
 
         const userObj = {
           id: official.id,
           officialId: official.id,
+          judgeId: official.judgeId || linkedJudge?.id || null,
+          isStaff: Boolean(official.isStaff || isDirectorOff),
           studentId: studentMatch ? studentMatch.id : (official.studentId || null),
           name: official.name,
-          username: official.username || official.cicNo,
+          username: official.username || official.userId || official.cicNo,
+          userId: official.userId || official.username || official.id,
           role: unionRole,
           activeRole: unionRole,
           availableRoles,
@@ -615,13 +657,17 @@ export const AuthProvider = ({ children }) => {
           } : null,
           designation: official.designation,
           positionId: official.positionId || null,
-          assignedWingId: isOfficialExec ? 'all' : (official.assignedWingId || null),
+          photoUrl: official.photoUrl || official.photo || studentMatch?.photoUrl || '',
+          assignedPrograms: linkedJudge?.assignedPrograms || [],
+          assignedSummits: linkedJudge?.assignedSummits || [],
+          unrestricted: Boolean(linkedJudge?.unrestricted),
+          allowMarkEditing: linkedJudge ? linkedJudge.allowMarkEditing !== false : true,
+          assignedWingId: (isOfficialExec || isDirectorOff) ? 'all' : (official.assignedWingId || null),
           assignedWingIds: official.assignedWingIds || (official.assignedWingId && official.assignedWingId !== 'all' ? [official.assignedWingId] : []),
-          wingId: isOfficialExec ? 'all' : (official.assignedWingId || null),
+          wingId: (isOfficialExec || isDirectorOff) ? 'all' : (official.assignedWingId || null),
           category: official.category,
-          cicNo: official.cicNo || studentMatch?.cicNo,
-          classId: official.classId || studentMatch?.classId,
-          teamId: official.teamId || studentMatch?.teamId
+          cicNo: official.cicNo || studentMatch?.cicNo || '',
+          classId: official.classId || studentMatch?.classId || ''
         };
         setCurrentUser(userObj);
         if (typeof addAuditLog === 'function') {
@@ -936,26 +982,39 @@ export const AuthProvider = ({ children }) => {
    */
   const switchRole = (targetRole) => {
     if (!currentUser) return;
-    if (!['student', 'leader', 'convener', 'executive'].includes(targetRole)) return;
+    if (!['student', 'leader', 'convener', 'executive', 'director', 'judge'].includes(targetRole)) return;
 
     setCurrentUser(prev => {
       if (!prev) return null;
       const off = prev.unionOfficial;
       const st = prev.studentData;
-      const isUnion = targetRole === 'convener' || targetRole === 'executive';
+      const isUnion = targetRole === 'convener' || targetRole === 'executive' || targetRole === 'director';
       const isLeader = targetRole === 'leader';
+      const isJudge = targetRole === 'judge';
+      const matchedJudge = isJudge
+        ? (judges || []).find(j => j.id === prev.judgeId || j.officialId === prev.officialId || (prev.username && j.username?.toLowerCase() === prev.username.toLowerCase()))
+        : null;
 
       const updated = {
         ...prev,
         role: targetRole,
         activeRole: targetRole,
-        designation: isUnion
-          ? (off?.designation || prev.designation || 'Union Official')
-          : isLeader
-            ? 'Team Leader'
-            : (st?.className ? `Student (${st.className})` : 'Student'),
-        assignedWingId: isUnion ? (off?.assignedWingId || prev.assignedWingId || null) : null,
-        wingId: isUnion ? (off?.assignedWingId || prev.wingId || null) : null
+        judgeId: matchedJudge?.id || prev.judgeId || null,
+        assignedPrograms: matchedJudge?.assignedPrograms || prev.assignedPrograms || [],
+        assignedSummits: matchedJudge?.assignedSummits || prev.assignedSummits || [],
+        unrestricted: matchedJudge ? Boolean(matchedJudge.unrestricted) : Boolean(prev.unrestricted),
+        designation: isJudge
+          ? 'Summit Judge'
+          : targetRole === 'director'
+            ? (off?.designation || 'Union Director')
+            : isUnion
+              ? (off?.designation || prev.designation || 'Union Official')
+              : isLeader
+                ? 'Team Leader'
+                : (st?.className ? `Student (${st.className})` : 'Student'),
+        assignedWingId: isUnion ? (off?.assignedWingId || prev.unionWingId || prev.assignedWingId || null) : null,
+        wingId: isUnion ? (off?.assignedWingId || prev.unionWingId || prev.wingId || null) : null,
+        unionWingId: prev.unionWingId || off?.assignedWingId || prev.assignedWingId || prev.wingId || null
       };
 
       try {

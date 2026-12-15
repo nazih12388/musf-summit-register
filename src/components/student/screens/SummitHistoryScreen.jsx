@@ -176,8 +176,8 @@ export const SummitHistoryScreen = ({
                   return (
                     <div className="space-y-1.5 pt-1">
                       <div className="flex items-center justify-between text-[11px]">
-                        <span className="font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                          {tr('Summit Attendance', 'സമ്മിറ്റ് ഹാജർ')}
+                        <span className="font-bold text-slate-500 dark:text-slate-400">
+                          {tr('Summit attendance', 'സമ്മിറ്റ് ഹാജർ')}
                         </span>
                         <span className="font-bold text-[#0F2A4A] dark:text-white tabular-nums">
                           {tr('Total', 'ആകെ')}: {presentCount}/3 ({totalDisplay})

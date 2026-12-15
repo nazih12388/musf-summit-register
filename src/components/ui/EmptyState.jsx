@@ -22,13 +22,13 @@ export const EmptyState = ({
       initial={reduceMotion ? false : 'hidden'}
       whileInView="visible"
       viewport={{ once: true }}
-      className={`rounded-[12px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] px-4 py-3.5 flex items-center justify-between gap-3 ${className}`}
+      className={`rounded-[12px] bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${className}`}
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3 min-w-0 w-full sm:w-auto">
         <div className="w-9 h-9 rounded-[10px] bg-slate-100 dark:bg-white/[0.06] text-slate-500 dark:text-slate-400 flex items-center justify-center shrink-0">
           <Icon className="w-4.5 h-4.5" strokeWidth={1.8} />
         </div>
-        <p className="text-[13px] text-slate-600 dark:text-slate-300 truncate">{title}</p>
+        <p className="text-[13px] text-slate-600 dark:text-slate-300 leading-snug break-words">{title}</p>
       </div>
 
       {actionLabel && onAction && (
@@ -36,7 +36,7 @@ export const EmptyState = ({
           type="button"
           onClick={onAction}
           whileTap={reduceMotion ? undefined : pressCard}
-          className="px-3.5 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium shrink-0 cursor-pointer transition-colors"
+          className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-[13px] font-medium shrink-0 cursor-pointer transition-colors text-center"
         >
           {actionLabel}
         </motion.button>

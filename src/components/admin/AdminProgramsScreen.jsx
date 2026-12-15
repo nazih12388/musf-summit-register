@@ -11,6 +11,7 @@ import {
 } from '@/components/ui';
 import { SummitRegisterModule } from './SummitRegisterModule';
 import { ProgramDetailScreen } from '../wing/ProgramDetailScreen';
+import { WingCalendarScheduler } from '../wing/WingCalendarScheduler';
 import { useLanguage } from '../../context/LanguageContext';
 import { useApp } from '../../context/AppContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
@@ -52,7 +53,7 @@ export const AdminProgramsScreen = ({
   onAddCertificate
 }) => {
   const { tr } = useLanguage();
-  const { sendNotification } = useApp();
+  const { sendNotification, summits = [] } = useApp();
   const [pendingNotifyProgram, setPendingNotifyProgram] = useState(null);
   const [clashConfirmOpen, setClashConfirmOpen] = useState(false);
   const dateInputRef = useRef(null);
@@ -98,6 +99,17 @@ export const AdminProgramsScreen = ({
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   }, [wingPrograms, search]);
 
+  const dateClashes = useMemo(
+    () =>
+      findCrossWingDateClashes({
+        date: formData.date,
+        wingId: formData.wingId || wings[0]?.id || 'fine_arts',
+        wingPrograms,
+        wings
+      }),
+    [formData.date, formData.wingId, wings, wingPrograms]
+  );
+
   if (activeProgram) {
     return (
       <ProgramDetailScreen
@@ -137,17 +149,6 @@ export const AdminProgramsScreen = ({
       />
     );
   }
-
-  const dateClashes = useMemo(
-    () =>
-      findCrossWingDateClashes({
-        date: formData.date,
-        wingId: formData.wingId || wings[0]?.id || 'fine_arts',
-        wingPrograms,
-        wings
-      }),
-    [formData.date, formData.wingId, wings, wingPrograms]
-  );
 
   const commitCreateProgram = () => {
     const created = onAddProgram?.(
@@ -190,7 +191,7 @@ export const AdminProgramsScreen = ({
         variant="inner"
         hasOverlap={false}
         title={tr('Programs', 'പരിപാടികൾ')}
-        subtitle={tr('Union wing programs & Fine Arts Summit operations', 'വിംഗ് പരിപാടികളും ഫൈൻ ആർട്സ് സമ്മിറ്റും')}
+        subtitle={tr('Sub committee programs & Fine arts summit operations', 'സബ് കമ്മിറ്റി പരിപാടികളും ഫൈൻ ആർട്സ് സമ്മിറ്റും')}
         action={
           segment === 'union' ? (
             <button
@@ -215,6 +216,7 @@ export const AdminProgramsScreen = ({
           onChange={setSegment}
           options={[
             { id: 'union', label: tr('Union programs', 'വിംഗ് പരിപാടികൾ'), count: filteredUnionPrograms.length },
+            { id: 'calendar', label: tr('Calendar', 'കലണ്ടർ') },
             { id: 'summit', label: tr('Fine Arts Summit', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ്') }
           ]}
         />
@@ -269,6 +271,16 @@ export const AdminProgramsScreen = ({
               </Card>
             )}
           </div>
+        ) : segment === 'calendar' ? (
+          <WingCalendarScheduler
+            wings={wings}
+            wingPrograms={wingPrograms}
+            summits={summits}
+            onAddWingProgram={onAddProgram}
+            onUpdateWingProgram={onUpdateProgram}
+            actorName={actorName}
+            canScheduleAllWings
+          />
         ) : (
           <SummitRegisterModule />
         )}

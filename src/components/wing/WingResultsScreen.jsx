@@ -479,7 +479,7 @@ export const WingResultsScreen = ({
         hasOverlap={false}
         title={tr('Results, Prizes & Certificates', 'ഫലങ്ങളും പ്രൈസ് അലോക്കേഷനും സർട്ടിഫിക്കറ്റും')}
         subtitle={tr(
-          'Allocate prizes, manage wing certifications & customize program templates',
+          'Allocate prizes, manage sub committee certifications & customize program templates',
           'സമ്മാനങ്ങൾ, സർട്ടിഫിക്കറ്റുകൾ, പ്രോഗ്രാം ടെംപ്ലേറ്റുകൾ'
         )}
         action={
@@ -650,7 +650,7 @@ export const WingResultsScreen = ({
             {filteredCertificates.length === 0 ? (
               <EmptyState
                 icon={FileCheck}
-                title={tr('No certificates allocated in this wing yet', 'സർട്ടിഫിക്കറ്റുകൾ ഒന്നും ഇല്ല')}
+                title={tr('No certificates allocated in this sub committee yet', 'സർട്ടിഫിക്കറ്റുകൾ ഒന്നും ഇല്ല')}
                 actionLabel={canEnterResults && onAddCertificate ? tr('Issue certificate', 'സർട്ടിഫിക്കറ്റ് നൽകുക') : ''}
                 onAction={canEnterResults && onAddCertificate ? () => openIssueCertSheet(null) : undefined}
               />
@@ -733,7 +733,7 @@ export const WingResultsScreen = ({
           <div className="space-y-5">
             <div className="space-y-2.5">
               <SectionHeader
-                title={tr('Wing default certificate templates', 'വിംഗ് അടിസ്ഥാന സർട്ടിഫിക്കറ്റ് ടെംപ്ലേറ്റുകൾ')}
+                title={tr('Sub committee default certificate templates', 'സബ് കമ്മിറ്റി അടിസ്ഥാന സർട്ടിഫിക്കറ്റ് ടെംപ്ലേറ്റുകൾ')}
                 subtitle={tr('Applied to all programs unless overridden per program', 'പ്രത്യേക പ്രോഗ്രാം ടെംപ്ലേറ്റ് ഇല്ലെങ്കിൽ ഉപയോഗിക്കുന്നത്')}
               />
               <Card noPadding divided>
@@ -1099,14 +1099,14 @@ export const WingResultsScreen = ({
         title={
           templateTarget?.kind === 'program'
             ? `Program template • ${templateTarget.targetObj?.title}`
-            : `Wing template • ${templateTarget?.targetObj?.name}`
+            : `Sub committee template • ${templateTarget?.targetObj?.name}`
         }
         subtitle={
           templateTarget?.kind === 'program'
-            ? 'Overrides wing template for certificates in this program'
-            : 'Default certificate design for this wing'
+            ? 'Overrides sub committee template for certificates in this program'
+            : 'Default certificate design for this sub committee'
         }
-        wingName={templateTarget?.wingObj?.name || templateTarget?.targetObj?.name || 'Union Wing'}
+        wingName={templateTarget?.wingObj?.name || templateTarget?.targetObj?.name || 'Sub committee'}
         programTitle={
           templateTarget?.kind === 'program' ? templateTarget.targetObj?.title : ''
         }

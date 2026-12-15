@@ -95,7 +95,7 @@ export const AdminHomeScreen = ({
         id: 'requests',
         icon: Users,
         tone: 'teal',
-        title: tr('Wing join requests', 'വിംഗ് അംഗത്വ അപേക്ഷകൾ'),
+        title: tr('Sub committee join requests', 'സബ് കമ്മിറ്റി അംഗത്വ അപേക്ഷകൾ'),
         count: pendingJoinCount,
         onClick: () => onNavigateTab('wings')
       });
@@ -105,7 +105,7 @@ export const AdminHomeScreen = ({
         id: 'empty_wings',
         icon: Folder,
         tone: 'grey',
-        title: tr('Wings with no members', 'അംഗങ്ങളില്ലാത്ത വിംഗുകൾ'),
+        title: tr('Sub committees with no members', 'അംഗങ്ങളില്ലാത്ത സബ് കമ്മിറ്റികൾ'),
         count: emptyWingsCount,
         onClick: () => onNavigateTab('wings')
       });
@@ -163,7 +163,7 @@ export const AdminHomeScreen = ({
                   {tr('Needs your attention', 'ശ്രദ്ധിക്കേണ്ടവ')}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  {tr('Everything is up to date across wings and finances', 'എല്ലാം കൃത്യമാണ്')}
+                  {tr('Everything is up to date across sub committees and finances', 'എല്ലാം കൃത്യമാണ്')}
                 </p>
               </div>
             </div>
@@ -199,7 +199,7 @@ export const AdminHomeScreen = ({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {[
               { id: 'student', label: tr('Student', 'വിദ്യാർത്ഥി'), icon: UserPlus, tone: 'teal' },
-              { id: 'wing', label: tr('Wing', 'വിംഗ്'), icon: FolderPlus, tone: 'amber' },
+              { id: 'wing', label: tr('Sub committee', 'സബ് കമ്മിറ്റി'), icon: FolderPlus, tone: 'amber' },
               { id: 'appoint', label: tr('Appoint', 'നിയമിക്കുക'), icon: Shield, tone: 'navy' },
               { id: 'program', label: tr('Program', 'പരിപാടി'), icon: Calendar, tone: 'teal' }
             ].map((act) => (
@@ -232,7 +232,7 @@ export const AdminHomeScreen = ({
 
             <Card onClick={() => onNavigateTab('wings')}>
               <span className="text-xs text-slate-500 dark:text-slate-400 block">
-                {tr('Wings', 'വിംഗുകൾ')}
+                {tr('Sub committees', 'സബ് കമ്മിറ്റികൾ')}
               </span>
               <span className="text-2xl font-medium text-[#0F2A4A] dark:text-slate-100 tabular-nums mt-1 block">
                 {wings.length}

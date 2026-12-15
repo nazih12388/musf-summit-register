@@ -7,22 +7,25 @@ import {
   Trash2,
   BookOpen,
   Image as ImageIcon,
-  FolderOpen
+  FolderOpen,
+  Eye
 } from 'lucide-react';
 import { Card, Tag, SectionHeader, Sheet, EmptyState } from '@/components/ui';
+import { formatWingDisplayName, toSentenceCase } from '@/utils/format';
 import {
   WING_FILES_DRIVE_FOLDER_URL,
   resolveDriveDocumentLinks,
   resolveDriveImageUrl,
   getDriveImageFallbackUrl
 } from '../../services/driveUploadService';
+import { DriveMediaPreview } from '../common/DriveMediaPreview';
 import { useLanguage } from '../../context/LanguageContext';
 
 export const WING_DOC_TAGS = [
-  'Program Documentation',
+  'Program documentation',
   'Manual',
   'Photo',
-  'Wing File'
+  'Sub committee file'
 ];
 
 const WingDocPreviewImage = ({ url, alt }) => {
@@ -54,6 +57,7 @@ const WingDocPreviewImage = ({ url, alt }) => {
 
 export const WingDocumentsSection = ({
   wings = [],
+  wingPrograms = [],
   selectedWingId = 'all',
   canManage = false,
   actorName = 'Official',
@@ -61,12 +65,14 @@ export const WingDocumentsSection = ({
   compactHeader = false
 }) => {
   const { tr } = useLanguage();
+  // Ensure `formatWingDisplayName` is used for sub-committee names across Docs & files
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState(null);
+  const [previewDoc, setPreviewDoc] = useState(null);
   const [form, setForm] = useState({
     wingId: '',
     title: '',
-    tag: 'Program Documentation',
+    tag: 'Program documentation',
     description: '',
     url: ''
   });
@@ -78,22 +84,85 @@ export const WingDocumentsSection = ({
 
   const docsList = useMemo(() => {
     const rows = [];
-    visibleWings.forEach((w) => {
-      const list = Array.isArray(w.documents) ? w.documents : [];
-      list.forEach((doc) => {
-        if (!doc) return;
-        rows.push({
-          ...doc,
-          wingId: doc.wingId || w.id,
-          wingName: w.name,
-          wingShort: w.shortName || w.name
-        });
+    const seen = new Set();
+    const visibleWingMap = Object.fromEntries(visibleWings.map((w) => [w.id, w]));
+
+    const pushDoc = (doc, w, fallbackTag) => {
+      if (!doc) return;
+      const rawUrl = doc.url || doc.viewUrl || doc.fileUrl || doc.documentUrl || '';
+      const key = doc.id || `${w?.id || 'w'}:${doc.title || ''}:${rawUrl}`;
+      if (seen.has(key)) return;
+      seen.add(key);
+      rows.push({
+        ...doc,
+        id: doc.id || key,
+        url: rawUrl,
+        wingId: doc.wingId || w?.id || '',
+        wingName: w ? formatWingDisplayName(w.name) : 'Sub committee',
+        wingShort: w ? formatWingDisplayName(w.shortName || w.name) : 'Sub committee',
+        tag: doc.tag || fallbackTag || 'Program documentation'
       });
+    };
+
+    visibleWings.forEach((w) => {
+      const merged = [
+        ...(Array.isArray(w.documents) ? w.documents : []),
+        ...(Array.isArray(w.files) ? w.files : []),
+        ...(Array.isArray(w.wingFiles) ? w.wingFiles : [])
+      ];
+      merged.forEach((doc) => pushDoc(doc, w));
     });
+
+    (wingPrograms || []).forEach((wp) => {
+      if (!wp || wp.status === 'cancelled') return;
+      const matchedWing = visibleWingMap[wp.wingId];
+      if (!matchedWing) return;
+      const directUrls = [
+        wp.documentationUrl && { url: wp.documentationUrl, title: `${wp.title} — Documentation`, tag: 'Program documentation' },
+        wp.fileUrl && { url: wp.fileUrl, title: `${wp.title} — File`, tag: 'Sub committee file' },
+        wp.documentUrl && { url: wp.documentUrl, title: `${wp.title} — Document`, tag: 'Program documentation' },
+        wp.guideUrl && { url: wp.guideUrl, title: `${wp.title} — Guide`, tag: 'Manual' },
+        wp.posterUrl && { url: wp.posterUrl, title: `${wp.title} — Poster`, tag: 'Photo' }
+      ].filter(Boolean);
+
+      directUrls.forEach((item, idx) => {
+        pushDoc(
+          {
+            id: `wpdoc_${wp.id}_${idx}`,
+            wingId: matchedWing.id,
+            title: item.title,
+            tag: item.tag,
+            description: wp.date ? `Program date: ${wp.date}` : '',
+            url: item.url,
+            createdAt: wp.createdAt || wp.date || ''
+          },
+          matchedWing
+        );
+      });
+
+      if (Array.isArray(wp.attachments)) {
+        wp.attachments.forEach((att, idx) => {
+          const url = typeof att === 'string' ? att : att?.url || att?.viewUrl;
+          if (!url) return;
+          pushDoc(
+            {
+              id: `wpatt_${wp.id}_${idx}`,
+              wingId: matchedWing.id,
+              title: att?.title || att?.fileName || `${wp.title} attachment`,
+              tag: att?.tag || 'Program documentation',
+              url,
+              createdAt: wp.createdAt || wp.date || ''
+            },
+            matchedWing
+          );
+        });
+      }
+    });
+
     return rows.sort((a, b) =>
       String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || ''))
     );
-  }, [visibleWings]);
+  }, [visibleWings, wingPrograms]);
 
   const openAddDoc = () => {
     setEditingDoc(null);
@@ -185,11 +254,11 @@ export const WingDocumentsSection = ({
     <div className="space-y-3.5">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <SectionHeader
-          title={tr('Program Documentation & Wing Files', 'പ്രോഗ്രാം രേഖകളും വിംഗ് ഫയലുകളും')}
+          title={tr('Program documentation & sub committee files', 'പ്രോഗ്രാം രേഖകളും സബ് കമ്മിറ്റി ഫയലുകളും')}
           subtitle={
             compactHeader
               ? undefined
-              : tr('Manuals, program documentation, photos & official wing files', 'മാനുവലുകൾ, ഫോട്ടോകൾ, പ്രോഗ്രാം രേഖകൾ')
+              : tr('Manuals, program documentation, photos & sub committee files', 'മാനുവലുകൾ, ഫോട്ടോകൾ, പ്രോഗ്രാം രേഖകൾ')
           }
           count={docsList.length}
         />
@@ -203,7 +272,7 @@ export const WingDocumentsSection = ({
               className="min-h-[40px] px-3 py-1.5 rounded-[10px] border border-[#0E7C86]/40 bg-teal-50/70 dark:bg-teal-950/30 text-[#0E7C86] dark:text-teal-300 text-xs font-semibold inline-flex items-center gap-1.5"
             >
               <FolderOpen className="w-4 h-4" />
-              <span>{tr('Open Wing Drive Folder', 'ഡ്രൈവ് ഫോൾഡർ')}</span>
+              <span>{tr('Open drive folder', 'ഡ്രൈവ് ഫോൾഡർ')}</span>
             </a>
 
             <button
@@ -212,7 +281,7 @@ export const WingDocumentsSection = ({
               className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               <Plus className="w-4 h-4" />
-              <span>{tr('Upload Wing File / Program Documentation', 'ഫയൽ / ഡോക്യുമെന്റേഷൻ ചേർക്കുക')}</span>
+              <span>{tr('Upload sub committee file / documentation', 'ഫയൽ / ഡോക്യുമെന്റേഷൻ ചേർക്കുക')}</span>
             </button>
           </div>
         )}
@@ -221,13 +290,13 @@ export const WingDocumentsSection = ({
       {docsList.length === 0 ? (
         <EmptyState
           icon={BookOpen}
-          title={tr('No documentation or wing files added yet', 'രേഖകളോ വിംഗ് ഫയലുകളോ ഇതുവരെ ചേർത്തിട്ടില്ല')}
+          title={tr('No documentation or sub committee files added yet', 'രേഖകളോ സബ് കമ്മിറ്റി ഫയലുകളോ ഇതുവരെ ചേർത്തിട്ടില്ല')}
           description={
             canManage
-              ? tr('Upload files or photos to the Wing Drive folder and paste the link here.', 'വിംഗ് ഡ്രൈവ് ഫോൾഡറിൽ അപ്‌ലോഡ് ചെയ്ത ശേഷം ലിങ്ക് ഇവിടെ പേസ്റ്റ് ചെയ്യുക.')
-              : tr('Manuals and program documentation shared by this wing will appear here.', 'ഈ വിംഗിന്റെ മാനുവലുകളും പ്രോഗ്രാം രേഖകളും ഇവിടെ കാണാം.')
+              ? tr('Upload files or photos to the drive folder and paste the link here.', 'ഡ്രൈവ് ഫോൾഡറിൽ അപ്‌ലോഡ് ചെയ്ത ശേഷം ലിങ്ക് ഇവിടെ പേസ്റ്റ് ചെയ്യുക.')
+              : tr('Manuals and program documentation shared by this sub committee will appear here.', 'ഈ സബ് കമ്മിറ്റിയുടെ മാനുവലുകളും പ്രോഗ്രാം രേഖകളും ഇവിടെ കാണാം.')
           }
-          actionLabel={canManage ? tr('Upload Wing File / Program Documentation', 'ഫയൽ ചേർക്കുക') : ''}
+          actionLabel={canManage ? tr('Upload sub committee file / documentation', 'ഫയൽ ചേർക്കുക') : ''}
           onAction={canManage ? openAddDoc : undefined}
         />
       ) : (
@@ -294,15 +363,27 @@ export const WingDocumentsSection = ({
                   <span className="text-[10.5px] text-slate-400 truncate">
                     {doc.addedBy ? `By ${doc.addedBy}` : 'Google Drive'}
                   </span>
-                  <a
-                    href={openHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    <span>{tr('View / Open File', 'തുറക്കുക')}</span>
-                  </a>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {openHref && (
+                      <button
+                        type="button"
+                        onClick={() => setPreviewDoc(doc)}
+                        className="min-h-[36px] px-2.5 py-1.5 rounded-lg border border-[#0E7C86]/30 bg-teal-50/70 dark:bg-teal-950/30 text-[#0E7C86] dark:text-teal-300 text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{tr('Preview', 'കാണുക')}</span>
+                      </button>
+                    )}
+                    <a
+                      href={openHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>{tr('Open file', 'തുറക്കുക')}</span>
+                    </a>
+                  </div>
                 </div>
               </Card>
             );
@@ -320,16 +401,16 @@ export const WingDocumentsSection = ({
           }}
           title={
             editingDoc
-              ? tr('Edit Wing File / Documentation', 'വിംഗ് ഫയൽ തിരുത്തുക')
-              : tr('Upload Wing File / Program Documentation', 'വിംഗ് ഫയൽ / പ്രോഗ്രാം രേഖ ചേർക്കുക')
+              ? tr('Edit sub committee file / documentation', 'സബ് കമ്മിറ്റി ഫയൽ തിരുത്തുക')
+              : tr('Upload sub committee file / documentation', 'സബ് കമ്മിറ്റി ഫയൽ / പ്രോഗ്രാം രേഖ ചേർക്കുക')
           }
-          subtitle={tr('Upload to our Wing Drive folder & paste the shared Drive link', 'വിംഗ് ഡ്രൈവ് ഫോൾഡറിൽ അപ്‌ലോഡ് ചെയ്ത് ലിങ്ക് ഇവിടെ ചേർക്കുക')}
+          subtitle={tr('Upload to drive folder & paste the shared Drive link', 'ഡ്രൈവ് ഫോൾഡറിൽ അപ്‌ലോഡ് ചെയ്ത് ലിങ്ക് ഇവിടെ ചേർക്കുക')}
         >
           <form onSubmit={handleSaveDoc} className="space-y-3.5 text-[13px]">
             <div className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#0F2A4A] dark:text-teal-200">
-                  Step 1: Open Wing Drive Folder
+                  Step 1: Open drive folder
                 </span>
                 <a
                   href={WING_FILES_DRIVE_FOLDER_URL}
@@ -338,18 +419,18 @@ export const WingDocumentsSection = ({
                   className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center gap-1.5"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
-                  <span>Open Wing Drive Folder</span>
+                  <span>Open drive folder</span>
                 </a>
               </div>
               <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                Upload file/photo in Wing Drive folder &rarr; Set sharing <strong>&ldquo;Anyone with the link&rdquo;</strong> &rarr; Copy link &rarr; Paste below.
+                Upload file/photo in the drive folder &rarr; Set sharing <strong>&ldquo;Anyone with the link&rdquo;</strong> &rarr; Copy link &rarr; Paste below.
               </p>
             </div>
 
             {selectedWingId === 'all' && visibleWings.length > 0 && (
               <div>
                 <label className="text-xs font-semibold text-slate-600 dark:text-slate-400 block mb-1">
-                  Wing *
+                  Sub committee *
                 </label>
                 <select
                   required
@@ -358,10 +439,10 @@ export const WingDocumentsSection = ({
                   disabled={Boolean(editingDoc)}
                   className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
                 >
-                  <option value="">Select Wing</option>
+                  <option value="">Select sub committee</option>
                   {visibleWings.map((w) => (
                     <option key={w.id} value={w.id}>
-                      {w.name}
+                      {formatWingDisplayName(w.name)}
                     </option>
                   ))}
                 </select>
@@ -430,11 +511,40 @@ export const WingDocumentsSection = ({
               type="submit"
               className="w-full min-h-[44px] rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white font-bold cursor-pointer"
             >
-              {editingDoc ? tr('Save Changes', 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക') : tr('Save Wing File / Documentation', 'സേവ് ചെയ്യുക')}
+              {editingDoc ? tr('Save changes', 'മാറ്റങ്ങൾ സേവ് ചെയ്യുക') : tr('Save sub committee file / documentation', 'സേവ് ചെയ്യുക')}
             </button>
           </form>
         </Sheet>
       )}
+
+      {/* In-app file preview sheet */}
+      <Sheet
+        isOpen={Boolean(previewDoc)}
+        onClose={() => setPreviewDoc(null)}
+        title={previewDoc?.title || 'Sub committee file'}
+        subtitle={[previewDoc?.wingName, previewDoc?.tag, previewDoc?.addedBy ? `By ${previewDoc.addedBy}` : ''].filter(Boolean).join(' • ')}
+      >
+        {previewDoc && (
+          <div className="space-y-3">
+            {previewDoc.description && (
+              <p className="text-xs text-slate-600 dark:text-slate-300">{previewDoc.description}</p>
+            )}
+            <DriveMediaPreview
+              submission={{
+                fileName: previewDoc.title || 'Sub committee file',
+                viewUrl: previewDoc.viewUrl || previewDoc.url,
+                previewUrl: previewDoc.previewUrl || '',
+                imageUrl: previewDoc.imageUrl || '',
+                fileId: previewDoc.fileId || '',
+                mimeType:
+                  previewDoc.tag === 'Photo' || /\.(png|jpe?g|webp|gif)(\?|$)/i.test(previewDoc.url || '')
+                    ? 'image/jpeg'
+                    : ''
+              }}
+            />
+          </div>
+        )}
+      </Sheet>
     </div>
   );
 };

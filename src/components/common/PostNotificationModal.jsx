@@ -155,7 +155,7 @@ export const PostNotificationModal = ({
             onChange={(e) => setTitle(e.target.value)}
             placeholder={
               isConvener
-                ? `e.g., [${convenerWing?.shortName || 'Wing'}] Event Registration & Schedule Update`
+                ? `e.g., [${convenerWing?.shortName || 'Sub committee'}] Event Registration & Schedule Update`
                 : isExecutive
                 ? 'e.g., [Union Council] General Student Assembly Tomorrow'
                 : 'e.g., Important Official Directorate Notice'
@@ -206,12 +206,12 @@ export const PostNotificationModal = ({
           <div>
             <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 flex items-center gap-1">
               <Layers className="w-3.5 h-3.5 text-amber-500" />
-              <span>{tr('Wing Scope', 'വിംഗ്')}</span>
+              <span>{tr('Sub committee scope', 'സബ് കമ്മിറ്റി')}</span>
             </label>
             {isConvener ? (
               <div className="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-bold text-slate-700 dark:text-slate-200 flex items-center gap-2">
                 <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: convenerWing?.color || '#0E7C86' }} />
-                <span>{convenerWing?.name || 'Assigned Wing'}</span>
+                <span>{convenerWing?.name || 'Assigned sub committee'}</span>
               </div>
             ) : (
               <select
@@ -219,7 +219,7 @@ export const PostNotificationModal = ({
                 onChange={(e) => setWingScope(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0E7C86]/50"
               >
-                <option value="all">{tr('All Wings / General Union Notice', 'പൊതുവായത് (All Wings)')}</option>
+                <option value="all">{tr('All sub committees / General union notice', 'പൊതുവായത് (All sub committees)')}</option>
                 {wings.map(w => (
                   <option key={w.id} value={w.id}>{w.name}</option>
                 ))}

@@ -120,7 +120,7 @@ export const BottomBar = ({
       }}
       className={`md:hidden fixed bottom-0 left-0 right-0 z-50 bg-white dark:bg-[#111B2B] border-t border-[#E2E8F0] dark:border-white/[0.08] select-none ${className}`}
     >
-      <div className="h-[64px] max-w-lg mx-auto grid grid-flow-col auto-cols-fr items-center px-1.5">
+      <div className="h-[64px] max-w-[560px] mx-auto grid grid-flow-col auto-cols-fr items-center px-1.5">
         {visibleItems.map((tab) => {
           const Icon = tab.icon;
           const isActive = activeId === tab.id;

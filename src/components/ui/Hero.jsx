@@ -47,8 +47,8 @@ export const Hero = ({
           hasOverlap ? 'pb-11' : 'pb-5'
         } select-none ${className}`}
       >
-        <div className="relative z-20 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="relative z-20 flex items-start sm:items-center justify-between gap-3">
+          <div className="flex items-start sm:items-center gap-3 min-w-0 flex-1">
             {onBack && (
               <motion.button
                 type="button"
@@ -60,12 +60,12 @@ export const Hero = ({
                 <ArrowLeft className="w-5 h-5" />
               </motion.button>
             )}
-            <div className="min-w-0">
-              <h1 className="text-[20px] font-medium tracking-[-0.01em] text-white truncate leading-tight">
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[19px] sm:text-[20px] font-medium tracking-[-0.01em] text-white break-words leading-tight">
                 {title}
               </h1>
               {subtitle && (
-                <p className="text-[13px] text-white/85 truncate mt-0.5 leading-snug">
+                <p className="text-[12px] sm:text-[13px] text-white/85 line-clamp-2 mt-0.5 leading-snug break-words">
                   {subtitle}
                 </p>
               )}
@@ -201,13 +201,14 @@ export const Hero = ({
           initial={reduceMotion ? false : { scale: 0.75, opacity: 0 }}
           animate={{ scale: 1, opacity: 1 }}
           transition={{ ...SPRING_POP, delay: 0.14 }}
-          className="w-14 h-14 rounded-full bg-white/20 p-0.5 shrink-0"
+          className="w-14 h-14 rounded-full ring-2 ring-white/90 bg-white/15 shrink-0 overflow-hidden"
         >
           <DriveAvatar
             src={photoUrl}
             name={displayName}
             alt={displayName}
             className="w-full h-full rounded-full bg-[#0F2A4A] text-white flex items-center justify-center text-lg font-medium overflow-hidden"
+            imgClassName="w-full h-full object-cover object-top"
             fallbackNode={<span>{displayName.charAt(0) || 'M'}</span>}
           />
         </motion.div>

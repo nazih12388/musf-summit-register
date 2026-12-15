@@ -117,7 +117,7 @@ export const AttendanceAndSpotReport = ({
     reportTab === 'programs'
       ? [
           { key: 'title', label: 'Program', sortable: true },
-          { key: 'wingName', label: 'Wing', sortable: true },
+          { key: 'wingName', label: 'Sub committee', sortable: true },
           { key: 'online', label: 'Online', sortable: true, align: 'right' },
           { key: 'spot', label: 'Spot', sortable: true, align: 'right' },
           { key: 'present', label: 'Present', sortable: true, align: 'right' },
@@ -125,7 +125,7 @@ export const AttendanceAndSpotReport = ({
         ]
       : reportTab === 'wings'
         ? [
-            { key: 'wingName', label: 'Wing', sortable: true },
+            { key: 'wingName', label: 'Sub committee', sortable: true },
             { key: 'programs', label: 'Programs', sortable: true, align: 'right' },
             { key: 'online', label: 'Online', sortable: true, align: 'right' },
             { key: 'spot', label: 'Spot', sortable: true, align: 'right' },
@@ -150,7 +150,7 @@ export const AttendanceAndSpotReport = ({
           onChange={setReportTab}
           options={[
             { id: 'programs', label: 'Program-wise' },
-            { id: 'wings', label: 'Wing-wise' },
+            { id: 'wings', label: 'Sub committee-wise' },
             { id: 'students', label: 'Student-wise' }
           ]}
         />

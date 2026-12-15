@@ -309,13 +309,13 @@ export const ProgramsScreen = ({
           <div className="space-y-5">
             <div className="space-y-2.5">
               <SectionHeader
-                title={tr('Registered wing programs', 'രജിസ്റ്റർ ചെയ്ത പരിപാടികൾ')}
+                title={tr('Registered sub committee programs', 'രജിസ്റ്റർ ചെയ്ത പരിപാടികൾ')}
                 count={myRegisteredWingPrograms.length}
               />
               {myRegisteredWingPrograms.length === 0 ? (
                 <EmptyState
                   icon={Calendar}
-                  title={tr('No wing programs registered yet', 'ഇതുവരെ പരിപാടികളിൽ രജിസ്റ്റർ ചെയ്തിട്ടില്ല')}
+                  title={tr('No sub committee programs registered yet', 'ഇതുവരെ പരിപാടികളിൽ രജിസ്റ്റർ ചെയ്തിട്ടില്ല')}
                   actionLabel={tr('Browse upcoming', 'വരാനിരിക്കുന്നവ')}
                   onAction={() => setSegment('upcoming')}
                 />
@@ -326,7 +326,7 @@ export const ProgramsScreen = ({
                       key={program.id || idx}
                       dateBlock={formatDateBadge(program.date)}
                       title={program.title}
-                      subtitle={[program.date, program.venue].filter(Boolean).join(' • ') || 'Wing event'}
+                      subtitle={[program.date, program.venue].filter(Boolean).join(' • ') || 'Sub committee event'}
                       tags={[
                         <Tag key="w" variant="teal">
                           {wing?.shortName || wing?.name || 'Union'}
@@ -503,7 +503,7 @@ export const ProgramsScreen = ({
             )}
             <Card noPadding divided>
               <ListRow
-                title={tr('Wing', 'വിംഗ്')}
+                title={tr('Sub committee', 'സബ് കമ്മിറ്റി')}
                 trailingText={(wings || []).find((w) => w.id === selectedProgram.wingId)?.name || 'Union'}
                 showChevron={false}
               />

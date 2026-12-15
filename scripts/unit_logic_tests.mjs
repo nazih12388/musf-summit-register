@@ -401,7 +401,7 @@ function runSpotRegistrationAndAccountTests() {
   );
 
   assert.ok(
-    wingHomeCode.includes('No wing posters yet') && wingHomeCode.includes('Upload poster'),
+    wingHomeCode.includes('No sub committee posters yet') && wingHomeCode.includes('Upload poster'),
     'WingHomeScreen always renders poster section and upload action even when empty'
   );
 

@@ -32,7 +32,7 @@ export const SectionHeader = ({
           )}
         </div>
         {subtitle && (
-          <p className="text-[13px] text-slate-500 dark:text-slate-400 truncate mt-0.5 leading-snug">
+          <p className="text-[13px] text-slate-500 dark:text-slate-400 line-clamp-2 mt-0.5 leading-snug break-words">
             {subtitle}
           </p>
         )}

@@ -119,6 +119,14 @@
     color: #ffffff;
   }
 
+  /* Uniform sentence-case display helper: keeps first letter capitalised for labels/headings */
+  .sentence-case {
+    text-transform: none;
+  }
+  .sentence-case::first-letter {
+    text-transform: uppercase;
+  }
+
   .dark body {
     color: #E6EDF7;
     background-color: var(--color-bg);

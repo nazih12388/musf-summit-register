@@ -139,7 +139,7 @@ export const WingMeScreen = ({
               <ListRow
                 icon={FileText}
                 iconTone="blue"
-                title={tr('Wing Meeting Minutes & Resolutions', 'വിംഗ് മീറ്റിംഗ് മിനിറ്റ്സുകൾ')}
+                title={tr('Sub committee meeting minutes & resolutions', 'സബ് കമ്മിറ്റി മീറ്റിംഗ് മിനിറ്റ്സുകൾ')}
                 subtitle={tr('Record meeting discussions, decisions, agendas & resolutions', 'ഔദ്യോഗിക മീറ്റിംഗ് ചർച്ചകളും തീരുമാനങ്ങളും രേഖപ്പെടുത്തുക')}
                 onClick={onOpenMinutes}
               />
@@ -155,7 +155,7 @@ export const WingMeScreen = ({
               <ListRow
                 icon={FileText}
                 iconTone="teal"
-                title={tr('Wing official report (Word / Print)', 'വിംഗ് റിപ്പോർട്ട് (Word / Print)')}
+                title={tr('Sub committee official report (Word / Print)', 'സബ് കമ്മിറ്റി റിപ്പോർട്ട് (Word / Print)')}
                 subtitle={tr('Multi-month & section filter • Download Word (.doc) or Print', 'മാസവും സെക്ഷനും തിരഞ്ഞെടുക്കാം')}
                 onClick={onOpenOfficialReport}
               />
@@ -171,7 +171,7 @@ export const WingMeScreen = ({
               <ListRow
                 icon={ImageIcon}
                 iconTone="teal"
-                title={tr('Wing posters & slide banners', 'വിംഗ് പോസ്റ്ററുകളും ബാനറുകളും')}
+                title={tr('Sub committee posters & slide banners', 'സബ് കമ്മിറ്റി പോസ്റ്ററുകളും ബാനറുകളും')}
                 subtitle={tr('Upload promotional event posters & slide banners', 'പോസ്റ്ററുകൾ ചേർക്കാനും ക്രമീകരിക്കാനും')}
                 onClick={onOpenBannerManager}
               />

@@ -60,20 +60,20 @@ export const SummitRegisterModule = ({ onBack }) => {
     { id: 'summits', label: 'Summits', icon: Calendar, badge: summits?.length || 0, isEdit: true },
     {
       id: 'bulk_team_assign',
-      label: 'Bulk Team Assignment',
+      label: 'Bulk team assignment',
       icon: ArrowRightLeft,
       badge: unassignedCount > 0 ? unassignedCount : undefined,
       badgeTone: 'orange',
       isEdit: true
     },
-    { id: 'teams', label: 'House Teams', icon: Users, isEdit: true },
-    { id: 'leaders', label: 'Team Leaders', icon: UserCheck, isEdit: true },
-    { id: 'library', label: 'Events Library', icon: BookOpen, badge: programLibrary?.length || 0, isEdit: true },
-    { id: 'programs', label: 'Summit Programs', icon: Layers, badge: programs?.length || 0, isEdit: true },
-    { id: 'marks', label: 'Marks Moderation', icon: Award, isEdit: true },
-    { id: 'attendance', label: '3-Tier Attendance', icon: Clock, isEdit: true },
-    { id: 'judges', label: 'Judges & Blind Mode', icon: Scale, isEdit: true },
-    { id: 'rules', label: 'Festival Rules & OPS', icon: Sliders, isEdit: true },
+    { id: 'teams', label: 'House teams', icon: Users, isEdit: true },
+    { id: 'leaders', label: 'Team leaders', icon: UserCheck, isEdit: true },
+    { id: 'library', label: 'Events library', icon: BookOpen, badge: programLibrary?.length || 0, isEdit: true },
+    { id: 'programs', label: 'Summit programs', icon: Layers, badge: programs?.length || 0, isEdit: true },
+    { id: 'marks', label: 'Marks moderation', icon: Award, isEdit: true },
+    { id: 'attendance', label: '3-tier attendance', icon: Clock, isEdit: true },
+    { id: 'judges', label: 'Judges & blind mode', icon: Scale, isEdit: true },
+    { id: 'rules', label: 'Festival rules & OPS', icon: Sliders, isEdit: true },
     { id: 'certificates', label: 'Certificates', icon: FileCheck, isEdit: true },
     { id: 'reports', label: 'Reports', icon: BarChart3, isEdit: false }
   ];
@@ -105,15 +105,15 @@ export const SummitRegisterModule = ({ onBack }) => {
                 <span>Full Editing Authorized</span>
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-bold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[11px] font-semibold">
                 <Lock className="w-3.5 h-3.5 text-amber-600" />
-                <span>Read-Only View</span>
+                <span>View only</span>
               </span>
             )}
           </div>
           <p className="text-[13px] text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
             Collegiate arts evaluations: {programLibrary?.length || 0} events library across batches, house teams, nominations, and scoring.
-            {!canEditSummit && ' (Editing restricted strictly to Admin and Fine Arts Wing officials).'}
+            {!canEditSummit && ' (Editing restricted strictly to Admin and Fine arts sub committee officials).'}
           </p>
         </div>
 

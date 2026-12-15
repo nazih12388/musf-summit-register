@@ -333,7 +333,7 @@ export const BannerSlideManagerModal = ({
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="space-y-1">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                  Associated Wing
+                  Associated sub committee
                 </label>
                 <select
                   value={selectedWingId}
@@ -357,7 +357,7 @@ export const BannerSlideManagerModal = ({
                   className="w-full px-3 py-2 rounded-xl text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:border-[#0E7C86]"
                 >
                   <option value="programs">Open Programs</option>
-                  <option value="wings">Open Wings List</option>
+                  <option value="wings">Open sub committees list</option>
                   <option value="summit">Open Fine Arts Summit</option>
                   <option value="notices">Open Notices</option>
                   <option value="prizes">Open Prizes</option>

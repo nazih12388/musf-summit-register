@@ -8,7 +8,8 @@ import {
   ClipboardCheck,
   Award,
   Scale,
-  MoreHorizontal
+  MoreHorizontal,
+  BarChart3
 } from 'lucide-react';
 
 /**
@@ -26,11 +27,13 @@ export const ROLES = {
   EXECUTIVE: 'executive', // Chairman / Secretary (apex executive committee)
   ADMIN: 'admin',
   LEADER: 'leader', // Summit team leader
-  JUDGE: 'judge'
+  JUDGE: 'judge',
+  DIRECTOR: 'director'
 };
 
 export const ROLE_PRIORITY = [
   ROLES.ADMIN,
+  ROLES.DIRECTOR,
   ROLES.EXECUTIVE,
   ROLES.CONVENER,
   ROLES.JUDGE,
@@ -40,8 +43,9 @@ export const ROLE_PRIORITY = [
 
 export const ROLE_LABELS = {
   [ROLES.STUDENT]: { en: 'Student', ml: 'വിദ്യാർത്ഥി' },
-  [ROLES.CONVENER]: { en: 'Wing member', ml: 'വിംഗ് അംഗം' },
+  [ROLES.CONVENER]: { en: 'Sub committee member', ml: 'സബ് കമ്മിറ്റി അംഗം' },
   [ROLES.EXECUTIVE]: { en: 'Executive council', ml: 'എക്സിക്യൂട്ടീവ്' },
+  [ROLES.DIRECTOR]: { en: 'Union Director', ml: 'യൂണിയൻ ഡയറക്ടർ' },
   [ROLES.ADMIN]: { en: 'Admin', ml: 'അഡ്മിൻ' },
   [ROLES.LEADER]: { en: 'Team leader', ml: 'ടീം ലീഡർ' },
   [ROLES.JUDGE]: { en: 'Judge', ml: 'ജഡ്ജ്' }
@@ -61,11 +65,11 @@ export const ROLE_NAV_CONFIG = {
       },
       {
         id: 'wings',
-        label: 'Wings',
-        labelMl: 'വിംഗുകൾ',
+        label: 'Sub committees',
+        labelMl: 'സബ് കമ്മിറ്റികൾ',
         icon: Folder,
         segments: [
-          { id: 'wings', label: 'Wings', labelMl: 'വിംഗുകൾ' },
+          { id: 'wings', label: 'Sub committees', labelMl: 'സബ് കമ്മിറ്റികൾ' },
           { id: 'leaders', label: 'Leaders', labelMl: 'ഭാരവാഹികൾ' }
         ],
         features: ['wings_directory', 'wing_detail', 'leaders_directory']
@@ -83,15 +87,15 @@ export const ROLE_NAV_CONFIG = {
         features: ['programs_upcoming', 'programs_mine', 'summit_student']
       },
       {
-        id: 'prizes',
-        label: 'Prizes',
-        labelMl: 'സമ്മാനങ്ങൾ',
-        icon: Trophy,
+        id: 'activity',
+        label: 'Activity',
+        labelMl: 'പ്രവർത്തനങ്ങൾ',
+        icon: Award,
         segments: [
-          { id: 'prizes', label: 'Prizes', labelMl: 'സമ്മാനങ്ങൾ' },
-          { id: 'certificates', label: 'Certificates', labelMl: 'സർട്ടിഫിക്കറ്റുകൾ' }
+          { id: 'requests', label: 'My activities', labelMl: 'പ്രവർത്തനങ്ങൾ' },
+          { id: 'prizes', label: 'Prizes', labelMl: 'സമ്മാനങ്ങൾ' }
         ],
-        features: ['medal_counts', 'prizes_list', 'certificates_download']
+        features: ['student_activity_requests', 'medal_counts', 'prizes_list', 'certificates_download']
       },
       {
         id: 'me',
@@ -126,8 +130,8 @@ export const ROLE_NAV_CONFIG = {
       },
       {
         id: 'my_wing',
-        label: 'My wing',
-        labelMl: 'എന്റെ വിംഗ്',
+        label: 'My sub committee',
+        labelMl: 'എന്റെ സബ് കമ്മിറ്റി',
         icon: Folder,
         badgeKey: 'pendingJoinRequests',
         features: ['wing_members', 'wing_notices', 'wing_join_requests']
@@ -179,8 +183,8 @@ export const ROLE_NAV_CONFIG = {
       },
       {
         id: 'my_wing',
-        label: 'My wing',
-        labelMl: 'വിംഗുകൾ',
+        label: 'My sub committee',
+        labelMl: 'സബ് കമ്മിറ്റികൾ',
         icon: Folder,
         badgeKey: 'pendingJoinRequests',
         features: ['all_wings_directory_edit', 'wing_join_requests', 'wing_notices']
@@ -243,8 +247,8 @@ export const ROLE_NAV_CONFIG = {
       },
       {
         id: 'wings',
-        label: 'Wings',
-        labelMl: 'വിംഗുകൾ',
+        label: 'Sub committees',
+        labelMl: 'സബ് കമ്മിറ്റികൾ',
         icon: Folder,
         features: ['admin_wings_manage', 'admin_council_minutes']
       },
@@ -358,6 +362,49 @@ export const ROLE_NAV_CONFIG = {
           'settings_change_password',
           'logout'
         ]
+      }
+    ]
+  },
+
+  [ROLES.DIRECTOR]: {
+    defaultTab: 'overview',
+    bellFeature: 'notices_notifications',
+    tabs: [
+      {
+        id: 'overview',
+        label: 'Overview',
+        labelMl: 'അവലോകനം',
+        icon: Home,
+        features: ['director_kpis', 'director_posters']
+      },
+      {
+        id: 'insights',
+        label: 'Insights',
+        labelMl: 'നിരീക്ഷണം',
+        icon: BarChart3,
+        features: ['director_insights_classes', 'director_insights_union', 'director_insights_wings']
+      },
+      {
+        id: 'requests',
+        label: 'Requests',
+        labelMl: 'അപേക്ഷകൾ',
+        icon: ClipboardCheck,
+        badgeKey: 'pendingRequests',
+        features: ['director_activity_requests']
+      },
+      {
+        id: 'calendar',
+        label: 'Calendar',
+        labelMl: 'കലണ്ടർ',
+        icon: Calendar,
+        features: ['wing_calendar_schedule']
+      },
+      {
+        id: 'people',
+        label: 'People',
+        labelMl: 'അംഗങ്ങൾ',
+        icon: Users,
+        features: ['director_student_participation', 'director_officials']
       }
     ]
   }

@@ -83,7 +83,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
     ['chairman', 'general_secretary', 'treasurer', 'vice_chairman', 'joint_secretary', 'executive'].includes(posKey) ||
     isChairmanOrSecretary(currentUser, unionOfficials);
   const roleKey = isExecutive ? 'executive' : 'convener';
-  const roleLabel = currentUser?.designation || (isExecutive ? 'Executive Council' : 'Wing Member');
+  const roleLabel = currentUser?.designation || (isExecutive ? 'Executive council' : 'Sub committee member');
 
   const assignedWingIds = useMemo(
     () => getUserWingIds(currentUser, wings, unionOfficials),
@@ -129,8 +129,8 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
   const scopedWingIds = useMemo(() => new Set(scopedWings.map((w) => w.id)), [scopedWings]);
 
   const activeWingLabel = useMemo(() => {
-    if (effectiveSelectedWingId === 'all') return 'All wings';
-    return scopedWings[0]?.shortName || scopedWings[0]?.name || 'Union Wing';
+    if (effectiveSelectedWingId === 'all') return 'All sub committees';
+    return scopedWings[0]?.shortName || scopedWings[0]?.name || 'Sub committee';
   }, [effectiveSelectedWingId, scopedWings]);
 
   const scopedPrograms = useMemo(
@@ -316,7 +316,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
           : 'bg-white dark:bg-[#111B2B] border border-[#E2E8F0] dark:border-white/[0.08] text-slate-600 dark:text-slate-300'
           }`}
       >
-        {isExecutive ? 'All wings' : 'All my wings'}
+        {isExecutive ? 'All sub committees' : 'All my sub committees'}
       </button>
       {availableSwitchWings.map((w) => (
         <button
@@ -586,7 +586,7 @@ export const WingWorkspace = ({ activeTab: _activeTab, setActiveTab, isDark, set
         badges={badges}
         appTitle="MUSF Union"
         userName={currentUser?.name || currentUser?.username}
-        userRoleLabel={isExecutive ? 'Executive Council' : (activeWingLabel !== 'All wings' ? activeWingLabel : roleLabel)}
+        userRoleLabel={isExecutive ? 'Executive council' : (activeWingLabel !== 'All sub committees' ? activeWingLabel : roleLabel)}
         isDark={isDark}
         setIsDark={setIsDark}
       >

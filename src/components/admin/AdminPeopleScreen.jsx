@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useCallback } from 'react';
 import { UserPlus, Shield, Trash2, Edit2, KeyRound, ArrowRightLeft, X, Upload, Printer, Plus, Layers } from 'lucide-react';
 import {
   Hero,
@@ -9,7 +9,7 @@ import {
   DataTable,
   Sheet
 } from '@/components/ui';
-import { toTitleCase } from '@/utils/format';
+import { toTitleCase, formatWingDisplayName } from '@/utils/format';
 import { DEFAULT_POSITIONS } from '../../config/permissions';
 import { BulkClassChangeModal } from './BulkClassChangeModal';
 import { BulkImportStudentsModal } from './BulkImportStudentsModal';
@@ -91,7 +91,44 @@ export const AdminPeopleScreen = ({
   }, [positions]);
 
   const [appointOpen, setAppointOpen] = useState(initialOpenSheet === 'appoint');
-  const [appointMode, setAppointMode] = useState('executive'); // 'executive' | 'wing'
+  const [appointMode, setAppointMode] = useState('bearer'); // 'bearer' | 'staff'
+  const [directoryStudentSearch, setDirectoryStudentSearch] = useState('');
+
+  const OFFICE_BEARER_ROLE_OPTIONS = [
+    { id: 'executive', label: 'Executive' },
+    { id: 'chairman', label: 'Chairman' },
+    { id: 'convener', label: 'Sub committee convener' },
+    { id: 'leader', label: 'Leader' },
+    { id: 'assistant_leader', label: 'Assistant leader' }
+  ];
+
+  const STAFF_ROLE_OPTIONS = [
+    { id: 'director', label: 'Union director' },
+    { id: 'judge', label: 'Judge' }
+  ];
+
+  const isLegacyMixedDirector = (o) => {
+    if (!o) return false;
+    const rolesArr = Array.isArray(o.roles) ? o.roles : (o.role ? [o.role] : []);
+    const hasDirector = o.role === 'director' || o.category === 'director' || rolesArr.includes('director');
+    return Boolean(hasDirector && (!o.isStaff || o.studentId));
+  };
+
+  const legacyMixedDirectors = useMemo(
+    () => (unionOfficials || []).filter((o) => isLegacyMixedDirector(o)),
+    [unionOfficials]
+  );
+
+  const getNextStaffUserId = useCallback(() => {
+    const nums = (unionOfficials || [])
+      .map((o) => {
+        const m = String(o.userId || o.username || '').match(/^UD-(\d+)$/i);
+        return m ? parseInt(m[1], 10) : 0;
+      })
+      .filter((n) => n > 0);
+    const nextNum = (nums.length > 0 ? Math.max(...nums) : 0) + 1;
+    return `UD-${String(nextNum).padStart(3, '0')}`;
+  }, [unionOfficials]);
 
   const customDesignations = useMemo(
     () => (Array.isArray(settings?.customDesignations) ? settings.customDesignations : []),
@@ -102,7 +139,7 @@ export const AdminPeopleScreen = ({
 
   const availableDesignations = useMemo(() => {
     if (appointMode === 'wing') {
-      return ['Leader', 'Assistant Leader'];
+      return ['Leader', 'Assistant leader'];
     }
     const set = new Set(['Chairman', 'Treasurer', ...customDesignations]);
     return Array.from(set);
@@ -156,8 +193,11 @@ export const AdminPeopleScreen = ({
     studentId: '',
     name: '',
     cicNo: '',
+    userId: '',
+    username: '',
     positionId: 'treasurer',
     designation: 'Treasurer',
+    roles: ['executive'],
     assignedWingId: 'all',
     assignedWingIds: [],
     password: '',
@@ -286,14 +326,42 @@ export const AdminPeopleScreen = ({
     setStudentSheetOpen(false);
   };
 
-  const openNewOfficial = () => {
+  const openNewOfficeBearer = (presetWing = false) => {
     setEditingOfficial(null);
+    setAppointMode('bearer');
+    setDirectoryStudentSearch('');
     setAppointForm({
       studentId: '',
       name: '',
       cicNo: '',
-      positionId: 'treasurer',
-      designation: 'Treasurer',
+      userId: '',
+      username: '',
+      positionId: presetWing ? 'wing_convenor' : 'treasurer',
+      designation: presetWing ? 'Leader' : 'Treasurer',
+      roles: presetWing ? ['convener'] : ['executive'],
+      assignedWingId: presetWing ? (wings[0]?.id || '') : 'all',
+      assignedWingIds: presetWing && wings[0]?.id ? [wings[0].id] : [],
+      password: '',
+      phone: '',
+      photoUrl: ''
+    });
+    setAppointOpen(true);
+  };
+
+  const openNewStaff = () => {
+    setEditingOfficial(null);
+    setAppointMode('staff');
+    const nextStaffId = getNextStaffUserId();
+    setDirectoryStudentSearch('');
+    setAppointForm({
+      studentId: '',
+      name: '',
+      cicNo: '',
+      userId: nextStaffId,
+      username: nextStaffId,
+      positionId: 'director',
+      designation: 'Union director',
+      roles: ['director'],
       assignedWingId: 'all',
       assignedWingIds: [],
       password: '',
@@ -303,7 +371,7 @@ export const AdminPeopleScreen = ({
     setAppointOpen(true);
   };
 
-  const openEditOfficial = (official) => {
+  const openEditOfficial = (official, forceStaffMode = false) => {
     setEditingOfficial(official);
     const wingList =
       Array.isArray(official.assignedWingIds) && official.assignedWingIds.length > 0
@@ -311,17 +379,28 @@ export const AdminPeopleScreen = ({
         : official.assignedWingId && official.assignedWingId !== 'all'
           ? [official.assignedWingId]
           : [];
-    const isWingOff = official.role === 'convener' || official.category === 'convener' || wingList.length > 0;
-    setAppointMode(isWingOff ? 'wing' : 'executive');
+    const rolesArr = Array.isArray(official.roles) && official.roles.length > 0
+      ? official.roles
+      : [official.role || 'executive'];
+    const isStaffRecord = forceStaffMode || Boolean(official.isStaff) || (
+      !official.studentId && rolesArr.some((r) => r === 'director' || r === 'judge')
+    );
+    setAppointMode(isStaffRecord ? 'staff' : 'bearer');
+    setDirectoryStudentSearch('');
+    const sanitizedRoles = isStaffRecord
+      ? Array.from(new Set(rolesArr.filter((r) => r === 'director' || r === 'judge').concat(forceStaffMode ? ['director'] : [])))
+      : rolesArr.filter((r) => r !== 'director' && r !== 'judge');
     setAppointForm({
-      studentId: official.studentId || '',
+      studentId: isStaffRecord ? '' : (official.studentId || ''),
       name: official.name || '',
-      cicNo: official.cicNo || '',
-      username: official.username || '',
-      positionId: official.positionId || (isWingOff ? 'wing_convenor' : 'executive'),
-      designation: official.designation || (isWingOff ? 'Leader' : 'Chairman'),
-      assignedWingId: official.assignedWingId || wingList[0] || 'all',
-      assignedWingIds: wingList,
+      cicNo: isStaffRecord ? '' : (official.cicNo || ''),
+      userId: official.userId || official.username || '',
+      username: official.username || official.userId || '',
+      positionId: isStaffRecord ? 'director' : (official.positionId || 'executive'),
+      designation: isStaffRecord ? (sanitizedRoles.includes('director') ? 'Union director' : 'Judge') : (official.designation || 'Treasurer'),
+      roles: sanitizedRoles.length > 0 ? sanitizedRoles : (isStaffRecord ? ['director'] : ['executive']),
+      assignedWingId: isStaffRecord ? 'all' : (official.assignedWingId || wingList[0] || 'all'),
+      assignedWingIds: isStaffRecord ? [] : wingList,
       password: '',
       phone: official.phone || '',
       photoUrl: official.photoUrl || official.photo || ''
@@ -380,12 +459,60 @@ export const AdminPeopleScreen = ({
 
   const handleSaveAppointment = async (e) => {
     e.preventDefault();
+    if (appointMode === 'staff') {
+      const staffName = appointForm.name.trim();
+      const staffRoles = (appointForm.roles || []).filter((r) => r === 'director' || r === 'judge');
+      if (!staffName || staffRoles.length === 0) return;
+      const isDir = staffRoles.includes('director');
+      const staffDesig = staffRoles.includes('director') && staffRoles.includes('judge')
+        ? 'Union director & Judge'
+        : isDir
+          ? 'Union director'
+          : 'Judge';
+      const typedUserId = (appointForm.userId || appointForm.username || '').trim() || getNextStaffUserId();
+      const payload = {
+        studentId: null,
+        isStaff: true,
+        name: staffName,
+        cicNo: '',
+        classId: '',
+        teamId: '',
+        positionId: isDir ? 'director' : 'judge',
+        designation: staffDesig,
+        category: isDir ? 'director' : 'judge',
+        role: isDir ? 'director' : 'judge',
+        roles: staffRoles,
+        assignedWingId: 'all',
+        assignedWingIds: [],
+        phone: (appointForm.phone || '').trim(),
+        photoUrl: (appointForm.photoUrl || '').trim(),
+        userId: typedUserId,
+        username: typedUserId
+      };
+      if (appointForm.password.trim()) {
+        payload.password = appointForm.password.trim();
+      } else if (!editingOfficial) {
+        payload.password = 'union123';
+      }
+      if (editingOfficial) {
+        await onUpdateOfficial?.(editingOfficial.id, payload, actorName);
+      } else {
+        await onAppointOfficial?.(payload, actorName);
+      }
+      setEditingOfficial(null);
+      setAppointOpen(false);
+      return;
+    }
+
+    // Office Bearer Mode (always from Student list)
     const pos = allPositions.find((p) => p.id === appointForm.positionId);
     const st = students.find((s) => s.id === appointForm.studentId);
     const resolvedName = st?.name || appointForm.name.trim();
     if (!resolvedName) return;
 
-    const isExec = pos?.category === 'executive' || pos?.id === 'admin';
+    const bearerRoles = (appointForm.roles || []).filter((r) => r !== 'director' && r !== 'judge');
+    const finalRoles = bearerRoles.length > 0 ? bearerRoles : ['executive'];
+    const isExec = finalRoles.includes('executive') || finalRoles.includes('chairman') || pos?.category === 'executive' || pos?.id === 'admin';
     const wingIds = isExec
       ? []
       : appointForm.assignedWingIds.length > 0
@@ -394,25 +521,28 @@ export const AdminPeopleScreen = ({
           ? [appointForm.assignedWingId]
           : [];
 
-    const isDirector = appointMode === 'director' || editingOfficial?.role === 'director' || editingOfficial?.category === 'director';
+    const primaryRole = isExec ? 'executive' : 'convener';
     const payload = {
-      studentId: isDirector ? null : (st?.id || null),
-      isStaff: isDirector ? true : undefined,
+      studentId: st?.id || null,
+      isStaff: false,
       name: resolvedName,
-      cicNo: isDirector ? '' : (st?.cicNo || appointForm.cicNo.trim()),
-      classId: isDirector ? '' : (st?.classId || ''),
-      teamId: isDirector ? '' : (st?.teamId || ''),
-      positionId: isDirector ? 'director' : appointForm.positionId,
-      designation: isDirector ? (appointForm.designation || 'Union Director') : (appointForm.designation || pos?.name || 'Union Official'),
-      category: isDirector ? 'director' : (isExec ? 'executive' : 'convener'),
-      role: isDirector ? 'director' : (isExec ? 'executive' : 'convener'),
-      assignedWingId: isDirector ? 'all' : (isExec ? 'all' : wingIds[0] || ''),
-      assignedWingIds: isDirector ? [] : wingIds,
-      phone: isDirector ? appointForm.phone.trim() : (st?.phone || appointForm.phone.trim()),
-      photoUrl: (appointForm.photoUrl || '').trim() || (isDirector ? '' : (st?.photoUrl || ''))
+      cicNo: st?.cicNo || appointForm.cicNo.trim(),
+      classId: st?.classId || '',
+      teamId: st?.teamId || '',
+      positionId: appointForm.positionId,
+      designation: appointForm.designation?.trim() || pos?.name || 'Union official',
+      category: primaryRole,
+      role: primaryRole,
+      roles: finalRoles,
+      assignedWingId: isExec ? 'all' : (wingIds[0] || ''),
+      assignedWingIds: isExec ? [] : wingIds,
+      phone: st?.phone || appointForm.phone.trim(),
+      photoUrl: (appointForm.photoUrl || '').trim() || st?.photoUrl || ''
     };
-    if (appointForm.username && appointForm.username.trim()) {
-      payload.username = appointForm.username.trim();
+    const typedUsername = (appointForm.username || appointForm.userId || st?.cicNo || '').trim();
+    if (typedUsername) {
+      payload.username = typedUsername;
+      payload.userId = typedUsername;
     }
     if (appointForm.password.trim()) {
       payload.password = appointForm.password.trim();
@@ -475,6 +605,14 @@ export const AdminPeopleScreen = ({
           <span className="text-xs text-slate-400">—</span>
         );
       }
+    },
+    {
+      key: 'activityPoints',
+      label: 'Activity points',
+      sortable: true,
+      render: (s) => (
+        <Tag variant="success">{Number(s.activityPoints) || 0} pts</Tag>
+      )
     },
     {
       key: 'actions',
@@ -559,10 +697,10 @@ export const AdminPeopleScreen = ({
     { key: 'designation', label: 'Position', sortable: true },
     {
       key: 'assignedWingId',
-      label: 'Wing',
+      label: 'Sub committee',
       render: (o) => {
         if (o.assignedWingId === 'all' || (!o.assignedWingId && !o.assignedWingIds?.length)) {
-          return 'All wings';
+          return 'All sub committees';
         }
         const ids = Array.isArray(o.assignedWingIds) && o.assignedWingIds.length > 0
           ? o.assignedWingIds
@@ -595,7 +733,7 @@ export const AdminPeopleScreen = ({
               openEditOfficial(o);
             }}
             className="p-2 rounded-[8px] border border-[#E2E8F0] dark:border-white/[0.1] text-slate-600 cursor-pointer"
-            title="Edit office bearer"
+            title="Edit directory person"
           >
             <Edit2 className="w-3.5 h-3.5" />
           </button>
@@ -631,7 +769,7 @@ export const AdminPeopleScreen = ({
                 className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus className="w-4 h-4" />
-                <span>{tr('Add Class', 'ക്ലാസ് ചേർക്കുക')}</span>
+                <span>{tr('Add class', 'ക്ലാസ് ചേർക്കുക')}</span>
               </button>
               {segment === 'students' && (
                 <>
@@ -674,52 +812,19 @@ export const AdminPeopleScreen = ({
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setAppointMode('wing');
-                  openNewOfficial();
-                  setAppointForm((prev) => ({
-                    ...prev,
-                    positionId: 'wing_convenor',
-                    designation: 'Leader'
-                  }));
-                }}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                onClick={openNewStaff}
+                className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-amber-400 text-[#0F2A4A] text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Shield className="w-4 h-4" />
-                <span>{tr('Appoint Wing Leader', 'വിംഗ് ലീഡർ')}</span>
+                <span>{tr('Add staff', 'സ്റ്റാഫ് ചേർക്കുക')}</span>
               </button>
               <button
                 type="button"
-                onClick={() => {
-                  setAppointMode('director');
-                  openNewOfficial();
-                  setAppointForm((prev) => ({
-                    ...prev,
-                    studentId: '',
-                    positionId: 'director',
-                    designation: 'Union Director'
-                  }));
-                }}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-amber-400 text-[#0F2A4A] text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Shield className="w-4 h-4" />
-                <span>{tr('Add Union Director', 'യൂണിയൻ ഡയറക്ടർ')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setAppointMode('executive');
-                  openNewOfficial();
-                  setAppointForm((prev) => ({
-                    ...prev,
-                    positionId: 'chairman',
-                    designation: 'Chairman'
-                  }));
-                }}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                onClick={() => openNewOfficeBearer(false)}
+                className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
               >
                 <Shield className="w-4 h-4 text-[#0E7C86]" />
-                <span>{tr('Appoint Official', 'ഭാരവാഹിയെ നിയമിക്കുക')}</span>
+                <span>{tr('Add office bearer', 'ഭാരവാഹിയെ ചേർക്കുക')}</span>
               </button>
             </div>
           )
@@ -764,7 +869,7 @@ export const AdminPeopleScreen = ({
                     : 'bg-white dark:bg-[#0B1320] text-slate-600 dark:text-slate-300 border border-[#E2E8F0] dark:border-white/[0.1]'
                 }`}
               >
-                All Sections
+                All sections
               </button>
               {(sections || []).map((sec) => (
                 <button
@@ -810,7 +915,8 @@ export const AdminPeopleScreen = ({
                       s.cicNo ? `CIC ${s.cicNo}` : null,
                       classesMap[s.classId]?.name,
                       getSectionDisplayName(secId, sections),
-                      fieldsMap[s.fieldId]?.name || s.field || null
+                      fieldsMap[s.fieldId]?.name || s.field || null,
+                      `${Number(s.activityPoints) || 0} activity pts`
                     ]
                       .filter(Boolean)
                       .join(' • ')}
@@ -894,61 +1000,109 @@ export const AdminPeopleScreen = ({
             })}
           </Card>
         ) : (
-          <DataTable
-            rows={unionOfficials}
-            columns={officialColumns}
-            searchPlaceholder="Search office bearer, position, or username..."
-            searchKeys={['name', 'designation', 'username', 'cicNo']}
-            renderMobileRow={(o, idx) => (
-              <ListRow
-                key={o.id || idx}
-                avatarName={o.name}
-                avatarPhoto={o.photoUrl}
-                title={toTitleCase(o.name)}
-                subtitle={`${o.designation} • ${o.assignedWingId === 'all' || (!o.assignedWingId && !o.assignedWingIds?.length)
-                  ? 'All wings'
-                  : (Array.isArray(o.assignedWingIds) && o.assignedWingIds.length > 0
-                    ? o.assignedWingIds
-                    : [o.assignedWingId]
-                  )
-                    .map((id) => wingsMap[id]?.shortName || id)
-                    .join(', ')
-                  }`}
-                tags={
-                  o.designation?.toLowerCase().includes('treasurer')
-                    ? [<Tag key="t" variant="teal">Treasurer</Tag>]
-                    : []
-                }
-                onClick={() => openEditOfficial(o)}
-                action={
-                  <div className="flex items-center gap-1">
+          <div className="space-y-3">
+            {legacyMixedDirectors.length > 0 && (
+              <div className="p-3.5 rounded-[12px] bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1.5">
+                <div className="font-bold">
+                  {legacyMixedDirectors.length} directory {legacyMixedDirectors.length === 1 ? 'entry' : 'entries'} with Union director role need converting to staff:
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {legacyMixedDirectors.map((leg) => (
                     <button
+                      key={leg.id}
                       type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setNewOfficialPassword('');
-                        setPasswordTargetOfficial(o);
-                      }}
-                      className="p-2 rounded-[8px] text-[#0E7C86] cursor-pointer"
-                      title="Set / reset password"
+                      onClick={() => openEditOfficial(leg, true)}
+                      className="px-2.5 py-1 rounded-[8px] bg-amber-600 text-white font-semibold cursor-pointer"
                     >
-                      <KeyRound className="w-4 h-4" />
+                      Convert {toTitleCase(leg.name)} to staff
                     </button>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onRemoveOfficial?.(o.id, actorName);
-                      }}
-                      className="p-2 rounded-[8px] text-[#DC2626] cursor-pointer"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                }
-              />
+                  ))}
+                </div>
+              </div>
             )}
-          />
+            <DataTable
+              rows={unionOfficials}
+              columns={officialColumns}
+              searchPlaceholder="Search directory person, role, or ID..."
+              searchKeys={['name', 'designation', 'username', 'userId', 'cicNo']}
+              renderMobileRow={(o, idx) => {
+                const needsFixing = isLegacyMixedDirector(o);
+                const roleList = Array.isArray(o.roles) && o.roles.length > 0 ? o.roles : [o.role || 'official'];
+                const tags = [];
+                if (o.isStaff) tags.push(<Tag key="st" variant="teal">Staff</Tag>);
+                if (needsFixing) tags.push(<Tag key="nf" variant="warning">Needs fixing</Tag>);
+                roleList.forEach((r) => {
+                  const lbl = r === 'director' ? 'Union director' : r === 'judge' ? 'Judge' : null;
+                  if (lbl) tags.push(<Tag key={`r_${r}`} variant="grey">{lbl}</Tag>);
+                });
+                if (!o.isStaff && o.designation?.toLowerCase().includes('treasurer')) {
+                  tags.push(<Tag key="tr" variant="teal">Treasurer</Tag>);
+                }
+                return (
+                  <ListRow
+                    key={o.id || idx}
+                    avatarName={o.name}
+                    avatarPhoto={o.photoUrl}
+                    title={toTitleCase(o.name)}
+                    subtitle={
+                      o.isStaff
+                        ? `ID: ${o.userId || o.username || '—'} • ${roleList.map((r) => (r === 'director' ? 'Union director' : 'Judge')).join(', ')}`
+                        : `${o.designation} • ${o.assignedWingId === 'all' || (!o.assignedWingId && !o.assignedWingIds?.length)
+                          ? 'All sub committees'
+                          : (Array.isArray(o.assignedWingIds) && o.assignedWingIds.length > 0
+                            ? o.assignedWingIds
+                            : [o.assignedWingId]
+                          )
+                            .map((id) => wingsMap[id]?.shortName || id)
+                            .join(', ')
+                        }`
+                    }
+                    tags={tags}
+                    onClick={() => openEditOfficial(o)}
+                    action={
+                      <div className="flex items-center gap-1">
+                        {needsFixing && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openEditOfficial(o, true);
+                            }}
+                            className="px-2 py-1 rounded-[8px] bg-amber-500 text-white text-[11px] font-semibold cursor-pointer"
+                          >
+                            Convert to staff
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setNewOfficialPassword('');
+                            setPasswordTargetOfficial(o);
+                          }}
+                          className="p-2 rounded-[8px] text-[#0E7C86] cursor-pointer"
+                          title="Set or reset password"
+                        >
+                          <KeyRound className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onRemoveOfficial?.(o.id, actorName);
+                          }}
+                          className="p-2 rounded-[8px] text-[#DC2626] cursor-pointer"
+                          title="Remove from directory"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    }
+                  />
+                );
+              }}
+            />
+          </div>
         )}
       </div>
 
@@ -1009,7 +1163,7 @@ export const AdminPeopleScreen = ({
               value={studentForm.sectionId}
               onChange={(e) => setStudentForm({ ...studentForm, sectionId: e.target.value })}
               className="px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
-              aria-label="Student Section"
+              aria-label="Student section"
             >
               {(sections || []).map((sec) => (
                 <option key={sec.id} value={sec.id}>
@@ -1046,7 +1200,7 @@ export const AdminPeopleScreen = ({
               }}
               className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
             >
-              <option value="">Select Field (Optional)</option>
+              <option value="">Select field (optional)</option>
               {(fields || []).map((f) => (
                 <option key={f.id} value={f.id}>
                   {f.name}
@@ -1058,7 +1212,7 @@ export const AdminPeopleScreen = ({
             value={studentForm.photoUrl || ''}
             onChange={(url) => setStudentForm({ ...studentForm, photoUrl: url })}
             name={studentForm.name || 'Student'}
-            label="Student Photo (Google Drive Link)"
+            label="Student photo (Google Drive link)"
           />
           <button
             type="submit"
@@ -1069,149 +1223,287 @@ export const AdminPeopleScreen = ({
         </form>
       </Sheet>
 
-      {/* Appoint Office Bearer Sheet */}
+      {/* Add / Edit Office Bearer OR Staff Sheet (Sticky Footer Save Button) */}
       <Sheet
         isOpen={appointOpen}
         onClose={() => {
           setEditingOfficial(null);
           setAppointOpen(false);
         }}
-        title={editingOfficial ? 'Edit office bearer' : 'Appoint office bearer'}
-        subtitle="Select position (Treasurer, Chairman, Wing Convenor, etc.)"
-      >
-        <form onSubmit={handleSaveAppointment} className="space-y-3 text-[13px]">
-          <select
-            value={appointForm.studentId}
-            onChange={(e) => setAppointForm({ ...appointForm, studentId: e.target.value })}
-            className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+        title={
+          appointMode === 'staff'
+            ? (editingOfficial ? 'Edit staff account' : 'Add staff')
+            : (editingOfficial ? 'Edit office bearer' : 'Add office bearer')
+        }
+        subtitle={
+          appointMode === 'staff'
+            ? 'Staff account with Union director and/or Judge roles (not from student list)'
+            : 'Appoint an existing student to union executive or sub committee roles'
+        }
+        footer={
+          <button
+            type="submit"
+            form="directory-person-form"
+            className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] hover:bg-[#0B666E] text-white font-semibold text-sm cursor-pointer shadow-xs"
           >
-            <option value="">Pick existing student (or enter name below)</option>
-            {students.map((s) => (
-              <option key={s.id} value={s.id}>
-                {toTitleCase(s.name)} ({s.cicNo || '—'})
-              </option>
-            ))}
-          </select>
-
-          {!appointForm.studentId && (
-            <input
-              type="text"
-              required
-              value={appointForm.name}
-              onChange={(e) => setAppointForm({ ...appointForm, name: e.target.value })}
-              placeholder="Official name"
-              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
-            />
-          )}
-
-          <div className="space-y-2">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
-              {appointMode === 'wing'
-                ? 'Wing Role (Leader / Assistant Leader)'
-                : 'Designation (Treasurer manages Union Fund & Account Book)'}
-            </label>
-            <div className="flex items-center gap-2">
-              <select
-                value={appointForm.designation || ''}
-                onChange={(e) => {
-                  const val = e.target.value;
-                  if (val === '__CUSTOM__') {
-                    setShowAddDesignation(true);
-                    return;
-                  }
-                  setAppointForm({
-                    ...appointForm,
-                    positionId: inferPositionFromDesignation(val),
-                    designation: val
-                  });
-                }}
-                className="flex-1 px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
-              >
-                <option value="">Select...</option>
-                {availableDesignations.map((d) => (
-                  <option key={d} value={d}>
-                    {d}
-                  </option>
-                ))}
-                {appointMode === 'executive' && (
-                  <option value="__CUSTOM__">+ Custom Designation...</option>
-                )}
-              </select>
-              {appointMode === 'executive' && (
-                <button
-                  type="button"
-                  onClick={() => setShowAddDesignation((v) => !v)}
-                  className="min-h-[44px] px-3 rounded-[10px] bg-[#0E7C86]/10 text-[#0E7C86] dark:text-teal-300 text-xs font-medium whitespace-nowrap cursor-pointer"
-                >
-                  + Custom
-                </button>
-              )}
-            </div>
-
-            {appointMode === 'executive' && showAddDesignation && (
-              <div className="flex items-center gap-2">
+            {editingOfficial ? 'Save' : appointMode === 'staff' ? 'Save staff' : 'Save office bearer'}
+          </button>
+        }
+      >
+        <form id="directory-person-form" onSubmit={handleSaveAppointment} className="space-y-3 text-[13px]">
+          {appointMode === 'staff' ? (
+            <>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <input
                   type="text"
-                  value={newDesignationInput}
-                  onChange={(e) => setNewDesignationInput(e.target.value)}
-                  placeholder="Enter custom designation (e.g. Media Secretary)"
-                  className="flex-1 px-3.5 py-2 min-h-[40px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#0E7C86] text-[13px]"
+                  required
+                  value={appointForm.name}
+                  onChange={(e) => setAppointForm({ ...appointForm, name: e.target.value })}
+                  placeholder="Staff full name *"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
                 />
-                <button
-                  type="button"
-                  onClick={handleAddCustomDesignation}
-                  className="min-h-[40px] px-3.5 rounded-[10px] bg-[#0E7C86] text-white text-xs font-medium cursor-pointer"
-                >
-                  Save
-                </button>
+                <input
+                  type="tel"
+                  value={appointForm.phone}
+                  onChange={(e) => setAppointForm({ ...appointForm, phone: e.target.value })}
+                  placeholder="Phone (optional)"
+                  className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+                />
               </div>
-            )}
-          </div>
 
-          {appointMode === 'wing' && (
-            <div className="space-y-1.5">
-              <span className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
-                Assign wing(s) — select one or multiple
-              </span>
-              <div className="flex flex-wrap gap-1.5">
-                {wings.map((w) => {
-                  const selected = (appointForm.assignedWingIds || []).includes(w.id);
-                  return (
-                    <button
-                      key={w.id}
-                      type="button"
-                      onClick={() => {
-                        const prev = appointForm.assignedWingIds || [];
-                        const next = selected
-                          ? prev.filter((id) => id !== w.id)
-                          : [...prev, w.id];
-                        setAppointForm({
-                          ...appointForm,
-                          assignedWingIds: next,
-                          assignedWingId: next[0] || ''
-                        });
-                      }}
-                      className={`min-h-[36px] px-3 py-1 rounded-[8px] text-xs font-medium cursor-pointer border ${selected
-                        ? 'bg-[#0E7C86] border-[#0E7C86] text-white'
-                        : 'bg-white dark:bg-[#0B1320] border-[#E2E8F0] dark:border-white/[0.1] text-slate-700 dark:text-slate-300'
+              {/* Staff Roles: ONLY Union director & Judge (at least one required) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  Staff roles (select at least one)
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {STAFF_ROLE_OPTIONS.map((rOpt) => {
+                    const checked = (appointForm.roles || []).includes(rOpt.id);
+                    return (
+                      <label
+                        key={rOpt.id}
+                        className={`min-h-[44px] px-3 py-2 rounded-[10px] border text-xs font-semibold flex items-center gap-2 cursor-pointer transition ${
+                          checked
+                            ? 'bg-[#0E7C86]/10 border-[#0E7C86] text-[#0E7C86] dark:text-teal-300'
+                            : 'bg-white dark:bg-[#0B1320] border-[#E2E8F0] dark:border-white/[0.1] text-slate-700 dark:text-slate-300'
                         }`}
-                    >
-                      {w.shortName || w.name}
-                    </button>
-                  );
-                })}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const cur = (appointForm.roles || []).filter((r) => r === 'director' || r === 'judge');
+                            const next = checked
+                              ? cur.filter((x) => x !== rOpt.id)
+                              : [...cur, rOpt.id];
+                            if (next.length === 0) return; // Require at least one role ticked
+                            setAppointForm((prev) => ({ ...prev, roles: next }));
+                          }}
+                          className="rounded text-[#0E7C86] focus:ring-[#0E7C86]"
+                        />
+                        <span>{rOpt.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
-          )}
 
-          {appointMode !== 'wing' && (
-            <input
-              type="text"
-              value={appointForm.username || ''}
-              onChange={(e) => setAppointForm({ ...appointForm, username: e.target.value })}
-              placeholder="Login username (e.g. sports_convener or cicNo)"
-              className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
-            />
+              <input
+                type="text"
+                required
+                value={appointForm.userId || appointForm.username || ''}
+                onChange={(e) => setAppointForm({ ...appointForm, userId: e.target.value, username: e.target.value })}
+                placeholder={`Unique user ID (e.g. ${getNextStaffUserId()})`}
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] font-mono"
+              />
+            </>
+          ) : (
+            <>
+              {/* Office Bearer Mode: Pick Existing Student */}
+              <div className="space-y-2">
+                <input
+                  type="text"
+                  value={directoryStudentSearch}
+                  onChange={(e) => setDirectoryStudentSearch(e.target.value)}
+                  placeholder="Search student by name or CIC number..."
+                  className="w-full px-3.5 py-2 min-h-[42px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] text-xs"
+                />
+                <select
+                  required={!editingOfficial}
+                  value={appointForm.studentId}
+                  onChange={(e) => {
+                    const chosen = students.find((s) => s.id === e.target.value);
+                    setAppointForm({
+                      ...appointForm,
+                      studentId: e.target.value,
+                      name: chosen ? chosen.name : appointForm.name,
+                      cicNo: chosen ? chosen.cicNo || '' : '',
+                      userId: chosen?.cicNo ? String(chosen.cicNo) : appointForm.userId,
+                      username: chosen?.cicNo ? String(chosen.cicNo) : appointForm.username,
+                      phone: chosen?.phone || appointForm.phone
+                    });
+                  }}
+                  className="w-full px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+                >
+                  <option value="">Select existing student...</option>
+                  {students
+                    .filter((s) => {
+                      const q = directoryStudentSearch.trim().toLowerCase();
+                      if (!q) return true;
+                      return (
+                        String(s.name || '').toLowerCase().includes(q) ||
+                        String(s.cicNo || '').toLowerCase().includes(q)
+                      );
+                    })
+                    .map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {toTitleCase(s.name)} ({s.cicNo || '—'})
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              {/* Office Bearer Roles ONLY (NO Union Director, NO Judge) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-slate-700 dark:text-slate-300 block">
+                  Office bearer roles
+                </label>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {OFFICE_BEARER_ROLE_OPTIONS.map((rOpt) => {
+                    const checked = (appointForm.roles || []).includes(rOpt.id);
+                    return (
+                      <label
+                        key={rOpt.id}
+                        className={`min-h-[40px] px-2.5 py-1.5 rounded-[10px] border text-xs font-medium flex items-center gap-2 cursor-pointer transition ${
+                          checked
+                            ? 'bg-[#0E7C86]/10 border-[#0E7C86] text-[#0E7C86] dark:text-teal-300'
+                            : 'bg-white dark:bg-[#0B1320] border-[#E2E8F0] dark:border-white/[0.1] text-slate-700 dark:text-slate-300'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            const cur = (appointForm.roles || []).filter((r) => r !== 'director' && r !== 'judge');
+                            const next = checked
+                              ? cur.filter((x) => x !== rOpt.id)
+                              : [...cur, rOpt.id];
+                            setAppointForm((prev) => ({
+                              ...prev,
+                              roles: next.length > 0 ? next : [rOpt.id]
+                            }));
+                          }}
+                          className="rounded text-[#0E7C86] focus:ring-[#0E7C86]"
+                        />
+                        <span>{rOpt.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <input
+                type="text"
+                value={appointForm.username || appointForm.userId || ''}
+                onChange={(e) => setAppointForm({ ...appointForm, username: e.target.value, userId: e.target.value })}
+                placeholder="User ID / CIC number"
+                className="w-full px-3.5 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] font-mono"
+              />
+
+              <div className="space-y-2">
+                <label className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
+                  Designation (Treasurer manages union fund &amp; account book)
+                </label>
+                <div className="flex items-center gap-2">
+                  <select
+                    value={appointForm.designation || ''}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      if (val === '__CUSTOM__') {
+                        setShowAddDesignation(true);
+                        return;
+                      }
+                      setAppointForm({
+                        ...appointForm,
+                        positionId: inferPositionFromDesignation(val),
+                        designation: val
+                      });
+                    }}
+                    className="flex-1 px-3 py-2.5 min-h-[44px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1]"
+                  >
+                    <option value="">Select...</option>
+                    {availableDesignations.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                    <option value="__CUSTOM__">+ Custom designation...</option>
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddDesignation((v) => !v)}
+                    className="min-h-[44px] px-3 rounded-[10px] bg-[#0E7C86]/10 text-[#0E7C86] dark:text-teal-300 text-xs font-medium whitespace-nowrap cursor-pointer"
+                  >
+                    + Custom
+                  </button>
+                </div>
+
+                {showAddDesignation && (
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="text"
+                      value={newDesignationInput}
+                      onChange={(e) => setNewDesignationInput(e.target.value)}
+                      placeholder="Enter custom designation"
+                      className="flex-1 px-3.5 py-2 min-h-[40px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#0E7C86] text-[13px]"
+                    />
+                    <button
+                      type="button"
+                      onClick={handleAddCustomDesignation}
+                      className="min-h-[40px] px-3.5 rounded-[10px] bg-[#0E7C86] text-white text-xs font-medium cursor-pointer"
+                    >
+                      Save
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {(appointForm.roles || []).some((r) => ['convener', 'leader', 'assistant_leader'].includes(r)) && (
+                <div className="space-y-1.5">
+                  <span className="text-xs font-medium text-slate-600 dark:text-slate-400 block">
+                    Assign wing(s)
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {wings.map((w) => {
+                      const selected = (appointForm.assignedWingIds || []).includes(w.id);
+                      return (
+                        <button
+                          key={w.id}
+                          type="button"
+                          onClick={() => {
+                            const prev = appointForm.assignedWingIds || [];
+                            const next = selected
+                              ? prev.filter((id) => id !== w.id)
+                              : [...prev, w.id];
+                            setAppointForm({
+                              ...appointForm,
+                              assignedWingIds: next,
+                              assignedWingId: next[0] || ''
+                            });
+                          }}
+                          className={`min-h-[38px] px-3 py-1 rounded-[8px] text-xs font-medium cursor-pointer border ${selected
+                            ? 'bg-[#0E7C86] border-[#0E7C86] text-white'
+                            : 'bg-white dark:bg-[#0B1320] border-[#E2E8F0] dark:border-white/[0.1] text-slate-700 dark:text-slate-300'
+                            }`}
+                        >
+                          {formatWingDisplayName(w.shortName || w.name)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           <input
@@ -1230,15 +1522,8 @@ export const AdminPeopleScreen = ({
             value={appointForm.photoUrl || ''}
             onChange={(nextUrl) => setAppointForm({ ...appointForm, photoUrl: nextUrl })}
             name={appointForm.name || students.find((s) => s.id === appointForm.studentId)?.name || 'Official'}
-            label="Official Photo (Google Drive)"
+            label="Official photo (Google Drive)"
           />
-
-          <button
-            type="submit"
-            className="w-full min-h-[44px] py-2.5 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
-          >
-            {editingOfficial ? 'Save office bearer' : 'Appoint official'}
-          </button>
         </form>
       </Sheet>
 

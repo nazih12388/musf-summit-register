@@ -16,6 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { ConfirmDialog } from '../common/ConfirmDialog';
 import { printFineArtsProgramList } from '../../utils/programListPrint';
 import { findCrossWingDateClashes, formatDateClashMessage } from '../../utils/dateClash';
+import { formatWingDisplayName } from '@/utils/format';
 import { WingDocumentsSection } from './WingDocumentsSection';
 
 function formatDateBadge(dateStr) {
@@ -189,8 +190,8 @@ export const WingProgramsScreen = ({
                 type="button"
                 onClick={() =>
                   printFineArtsProgramList({
-                    title: 'MUSF Union • Wing Program List',
-                    subtitle: 'Official Wing Programs & Schedule',
+                    title: 'MUSF Union • Sub committee program list',
+                    subtitle: 'Official Sub Committee Programs & Schedule',
                     programs: filteredPrograms.map((p) => ({
                       ...p,
                       name: p.title,
@@ -209,16 +210,16 @@ export const WingProgramsScreen = ({
                     filterValue: 'all'
                   })
                 }
-                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
+                className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-4 h-4" />
-                <span>{tr('Print Program List', 'പ്രോഗ്രാം ലിസ്റ്റ്')}</span>
+                <span>{tr('Print program list', 'പ്രോഗ്രാം ലിസ്റ്റ്')}</span>
               </button>
               {canManagePrograms && (
                 <button
                   type="button"
                   onClick={openAddSheet}
-                  className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+                  className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
                 >
                   <Plus className="w-4 h-4 text-[#0E7C86]" />
                   <span>{tr('Add program', 'ചേർക്കുക')}</span>
@@ -239,7 +240,7 @@ export const WingProgramsScreen = ({
             onChange={setProgramMode}
             options={[
               { id: 'wing', label: tr('Wing programs', 'വിംഗ് പരിപാടികൾ'), count: filteredPrograms.length },
-              { id: 'summit', label: tr('Fine Arts Summit', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ്') }
+              { id: 'summit', label: tr('Fine arts summit', 'ഫൈൻ ആർട്സ് സമ്മിറ്റ്') }
             ]}
           />
         )}
@@ -339,13 +340,13 @@ export const WingProgramsScreen = ({
       <Sheet
         isOpen={isFormOpen}
         onClose={() => setIsFormOpen(false)}
-        title={tr('Add wing program', 'പുതിയ പരിപാടി')}
+        title={tr('Add sub committee program', 'പുതിയ പരിപാടി')}
         subtitle={tr('Set schedule, limits & spot rules', 'സമയവും നിയമങ്ങളും നൽകുക')}
       >
         <form onSubmit={handleCreate} className="space-y-3 text-[13px]">
           <div className="space-y-1">
             <label className="text-xs text-slate-500 dark:text-slate-400">
-              {tr('Wing', 'വിംഗ്')}
+              {tr('Sub committee', 'സബ് കമ്മിറ്റി')}
             </label>
             <select
               required
@@ -551,7 +552,7 @@ export const WingProgramsScreen = ({
         onConfirm={() => {
           if (pendingNotifyProgram) {
             const wObj = wingsMap[pendingNotifyProgram.wingId];
-            const wName = wObj?.name || wObj?.shortName || 'Union Wing';
+            const wName = wObj?.name || wObj?.shortName || 'Sub committee';
             const typeLabel = pendingNotifyProgram.type === 'competition' ? 'Competition' : 'Program';
             sendNotification?.(
               'all',

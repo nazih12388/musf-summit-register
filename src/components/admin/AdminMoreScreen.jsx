@@ -49,7 +49,7 @@ import { isEmulatorMode } from '../../services/firebase';
 
 const SCOPE_OPTIONS_WING = [
   { id: 'off', label: 'Off', value: false },
-  { id: 'own_wing', label: 'Own wing', value: 'own_wing' },
+  { id: 'own_wing', label: 'Own sub committee', value: 'own_wing' },
   { id: 'all', label: 'All', value: 'all' }
 ];
 
@@ -121,12 +121,31 @@ export const AdminMoreScreen = ({
         ? settings.fundOpeningBalance
         : (isEmulatorMode ? 25000 : 0)
   );
+  const [activityScaleDraft, setActivityScaleDraft] = useState(() => ({
+    College: settings?.activityPointsScale?.College ?? 5,
+    District: settings?.activityPointsScale?.District ?? 10,
+    State: settings?.activityPointsScale?.State ?? 15,
+    National: settings?.activityPointsScale?.National ?? 20,
+    Other: settings?.activityPointsScale?.Other ?? 5
+  }));
 
   React.useEffect(() => {
     if (settings?.fundOpeningBalance !== undefined && settings?.fundOpeningBalance !== null) {
       setOpeningBalanceDraft(settings.fundOpeningBalance);
     }
   }, [settings?.fundOpeningBalance]);
+
+  React.useEffect(() => {
+    if (settings?.activityPointsScale) {
+      setActivityScaleDraft({
+        College: settings.activityPointsScale.College ?? 5,
+        District: settings.activityPointsScale.District ?? 10,
+        State: settings.activityPointsScale.State ?? 15,
+        National: settings.activityPointsScale.National ?? 20,
+        Other: settings.activityPointsScale.Other ?? 5
+      });
+    }
+  }, [settings?.activityPointsScale]);
 
   const [settingsSavedToast, setSettingsSavedToast] = useState('');
 
@@ -176,7 +195,7 @@ export const AdminMoreScreen = ({
           variant="inner"
           hasOverlap={false}
           title={tr('Notices & broadcasts', 'അറിയിപ്പുകൾ')}
-          subtitle={tr('Publish notices & circulars to wings or all students', 'യൂണിയൻ അറിയിപ്പുകൾ നൽകുക')}
+          subtitle={tr('Publish notices & circulars to sub committees or all students', 'യൂണിയൻ അറിയിപ്പുകൾ നൽകുക')}
           onBack={() => setSubView(null)}
         />
         <div className="px-4 sm:px-6">
@@ -275,7 +294,7 @@ export const AdminMoreScreen = ({
           variant="inner"
           hasOverlap={false}
           title={tr('Permissions matrix', 'അനുമതികൾ')}
-          subtitle={tr('Configure role-based capabilities across wings and payments', 'ഓരോ പദവിയുടെയും അധികാരങ്ങൾ ക്രമീകരിക്കുക')}
+          subtitle={tr('Configure role-based capabilities across sub committees and payments', 'ഓരോ പദവിയുടെയും അധികാരങ്ങൾ ക്രമീകരിക്കുക')}
           onBack={() => setSubView(null)}
           action={
             <button
@@ -424,7 +443,7 @@ export const AdminMoreScreen = ({
           variant="inner"
           hasOverlap={false}
           title={tr('Positions', 'പദവികൾ')}
-          subtitle={tr('Official union council & wing roles (includes Treasurer)', 'ഭാരവാഹി പദവികൾ')}
+          subtitle={tr('Official union council & sub committee roles (includes Treasurer)', 'ഭാരവാഹി പദവികൾ')}
           onBack={() => setSubView(null)}
           action={
             <button
@@ -485,8 +504,8 @@ export const AdminMoreScreen = ({
               value={posForm.category}
               onChange={(val) => setPosForm({ ...posForm, category: val })}
               options={[
-                { id: 'wing', label: 'Wing scoped' },
-                { id: 'executive', label: 'Executive (All wings)' }
+                { id: 'wing', label: 'Sub committee scoped' },
+                { id: 'executive', label: 'Executive (All sub committees)' }
               ]}
             />
             <button
@@ -573,6 +592,20 @@ export const AdminMoreScreen = ({
       setTimeout(() => setSettingsSavedToast(''), 2500);
     };
 
+    const handleSaveActivityScale = (e) => {
+      e.preventDefault();
+      const cleaned = {
+        College: Math.max(0, Number(activityScaleDraft.College) || 0),
+        District: Math.max(0, Number(activityScaleDraft.District) || 0),
+        State: Math.max(0, Number(activityScaleDraft.State) || 0),
+        National: Math.max(0, Number(activityScaleDraft.National) || 0),
+        Other: Math.max(0, Number(activityScaleDraft.Other) || 0)
+      };
+      onUpdateSettings?.({ activityPointsScale: cleaned }, actorName);
+      setSettingsSavedToast('Activity points scale saved');
+      setTimeout(() => setSettingsSavedToast(''), 2500);
+    };
+
     return (
       <div className="space-y-6 pb-8 select-none">
         <Hero
@@ -636,6 +669,41 @@ export const AdminMoreScreen = ({
                   Save
                 </button>
               </div>
+            </form>
+          </Card>
+
+          <Card>
+            <form onSubmit={handleSaveActivityScale} className="space-y-3 text-[13px]">
+              <div className="flex items-center justify-between gap-2">
+                <label className="block font-medium text-[#0F2A4A] dark:text-slate-100">
+                  Activity points scale (Union director defaults)
+                </label>
+                <span className="text-xs text-slate-400">Pre-suggested points</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {['College', 'District', 'State', 'National', 'Other'].map((lvl) => (
+                  <div key={lvl}>
+                    <label className="block text-[11px] font-medium text-slate-500 mb-1">
+                      {lvl}
+                    </label>
+                    <input
+                      type="number"
+                      min="0"
+                      value={activityScaleDraft[lvl]}
+                      onChange={(e) =>
+                        setActivityScaleDraft((prev) => ({ ...prev, [lvl]: e.target.value }))
+                      }
+                      className="w-full px-3 py-2 min-h-[40px] rounded-[10px] bg-white dark:bg-[#0B1320] border border-[#E2E8F0] dark:border-white/[0.1] font-mono font-semibold"
+                    />
+                  </div>
+                ))}
+              </div>
+              <button
+                type="submit"
+                className="min-h-[44px] px-4 rounded-[10px] bg-[#0E7C86] text-white font-medium cursor-pointer"
+              >
+                Save points scale
+              </button>
             </form>
           </Card>
 
@@ -777,7 +845,7 @@ export const AdminMoreScreen = ({
               icon={ShieldCheck}
               iconTone="navy"
               title={tr('Permissions matrix', 'അനുമതി പട്ടിക')}
-              subtitle={tr('Fine-grained scopes for wings, programs & finance', 'ഓരോ പദവിക്കും അനുമതികൾ')}
+              subtitle={tr('Fine-grained scopes for sub committees, programs & finance', 'ഓരോ പദവിക്കും അനുമതികൾ')}
               onClick={() => setSubView('permissions')}
             />
             <ListRow

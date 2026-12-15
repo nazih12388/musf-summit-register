@@ -105,7 +105,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
   // Allow Admin to toggle to Treasurer ownership mode for testing or direct intervention
   // Check if current user is the Designated Executive Treasurer
   // Ledger editing is EXCLUSIVELY reserved for the designated Treasurer.
-  // Admin is strictly read-only for ledger transactions (balance overview & pending expenses only).
+  // Admin is strictly view-only for ledger transactions (balance overview & pending expenses only).
   const isTreasurer = useMemo(() => {
     if (!currentUser) return false;
     if (currentUser.role === 'admin') return false; // Strictly false for Admin!
@@ -1124,7 +1124,7 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
         </div>
       </div>
 
-      {/* Admin Read-Only Notice Banner */}
+      {/* Admin View-Only Notice Banner */}
       {!isTreasurer && (
         <div className="p-3.5 px-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800/80 text-amber-900 dark:text-amber-200 text-xs flex flex-wrap items-center justify-between gap-3 shadow-2xs">
           <div className="flex items-center gap-2">
@@ -1133,8 +1133,8 @@ export const UnionFundAccountBook = ({ onOpenSubscriptionModal: _onOpenSubscript
               <strong>Admin Audited Overview:</strong> Balance overview &amp; pending expenses only. Sole write, transaction editing, and student receipt issuance authority is held exclusively by designated Executive Treasurer (<strong>{treasurerName}</strong>).
             </span>
           </div>
-          <span className="text-[11px] font-bold px-2.5 py-1 rounded-xl bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200">
-            Read-Only Audited Mode
+          <span className="text-[11px] font-semibold px-2.5 py-1 rounded-xl bg-amber-200/80 dark:bg-amber-900/80 text-amber-900 dark:text-amber-200">
+            Audited overview
           </span>
         </div>
       )}

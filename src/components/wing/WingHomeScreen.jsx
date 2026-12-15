@@ -12,7 +12,7 @@ import {
   EmptyState,
   PosterSlider
 } from '@/components/ui';
-import { getTimeGreeting, toTitleCase } from '@/utils/format';
+import { getTimeGreeting, toTitleCase, formatWingDisplayName } from '@/utils/format';
 import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
 
@@ -64,7 +64,7 @@ export const WingHomeScreen = ({
     return 'ശുഭ സായാഹ്നം,';
   }, [lang]);
 
-  const subtitleLine = `${roleLabel} - ${activeWingLabel}`;
+  const subtitleLine = `${roleLabel} - ${formatWingDisplayName(activeWingLabel)}`;
   const wingsMap = useMemo(() => Object.fromEntries((wings || []).map((w) => [w.id, w])), [wings]);
 
   const wingBanners = useMemo(() => {
@@ -95,7 +95,7 @@ export const WingHomeScreen = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex-1 min-w-0">
                 <span className="text-xs text-[#0E7C86] dark:text-teal-300 font-medium block mb-2">
-                  {tr('Central Treasury & Account Book', 'സെൻട്രൽ ട്രഷറി & അക്കൗണ്ട് ബുക്ക്')}
+                  {tr('Central treasury & account book', 'സെൻട്രൽ ട്രഷറി & അക്കൗണ്ട് ബുക്ക്')}
                 </span>
                 <div className="grid grid-cols-3 gap-3">
                   <div>
@@ -205,7 +205,7 @@ export const WingHomeScreen = ({
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div className="flex-1 min-w-0">
                 <span className="text-xs text-[#0E7C86] dark:text-teal-300 font-medium block mb-2">
-                  {tr('Wing at a glance', 'വിംഗ് വിവരങ്ങൾ')}
+                  {tr('Sub committee at a glance', 'സബ് കമ്മിറ്റി വിവരങ്ങൾ')}
                 </span>
                 <div className="grid grid-cols-3 gap-3">
                   <div>
@@ -286,10 +286,10 @@ export const WingHomeScreen = ({
                 </div>
                 <div className="min-w-0">
                   <h4 className="text-[13px] font-medium text-[#0F2A4A] dark:text-slate-100 truncate">
-                    {tr('No wing posters yet', 'പോസ്റ്ററുകൾ ചേർത്തിട്ടില്ല')}
+                    {tr('No sub committee posters yet', 'പോസ്റ്ററുകൾ ചേർത്തിട്ടില്ല')}
                   </h4>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                    {tr('Upload event posters & slides for this wing', 'ഈ വിംഗിനായി പുതിയ പോസ്റ്റർ ചേർക്കാം')}
+                    {tr('Upload event posters & slides for this sub committee', 'ഈ സബ് കമ്മിറ്റിക്കായി പുതിയ പോസ്റ്റർ ചേർക്കാം')}
                   </p>
                 </div>
               </div>
@@ -311,14 +311,14 @@ export const WingHomeScreen = ({
         {(isExecutive || canViewPrivateMinutes) && (
           <div className="space-y-2.5">
             <SectionHeader
-              title={tr('Executive & Wing Governance', 'എക്സിക്യൂട്ടീവ് & വിംഗ് പ്രവർത്തനങ്ങൾ')}
+              title={tr('Executive & sub committee governance', 'എക്സിക്യൂട്ടീവ് & സബ് കമ്മിറ്റി പ്രവർത്തനങ്ങൾ')}
             />
             <Card noPadding divided>
               <ListRow
                 icon={Users}
                 iconTone="teal"
-                title={tr('Wing Leaders & Asst. Leaders', 'വിംഗ് ലീഡർ & അസിസ്റ്റന്റ് ലീഡർ')}
-                subtitle={tr('Appoint, edit or replace Leader & Assistant Leader for existing wings', 'വിംഗ് ലീഡർമാരെ നിയമിക്കാനും മാറ്റാനും')}
+                title={tr('Sub committee leaders & asst. leaders', 'സബ് കമ്മിറ്റി ലീഡർ & അസിസ്റ്റന്റ് ലീഡർ')}
+                subtitle={tr('Appoint, edit or replace leader & assistant leader for existing sub committees', 'സബ് കമ്മിറ്റി ലീഡർമാരെ നിയമിക്കാനും മാറ്റാനും')}
                 onClick={() => onNavigateTab?.('my_wing', { segment: 'leaders' })}
               />
               {canViewPrivateMinutes && (
@@ -386,8 +386,8 @@ export const WingHomeScreen = ({
             <ListRow
               icon={FileText}
               iconTone="blue"
-              title={tr('Wing Meeting Minutes', 'വിംഗ് മീറ്റിംഗ് മിനിറ്റ്സ്')}
-              subtitle={tr('Record official wing meetings, decisions & resolutions', 'ഔദ്യോഗിക മീറ്റിംഗ് രേഖകളും തീരുമാനങ്ങളും')}
+              title={tr('Sub committee meeting minutes', 'സബ് കമ്മിറ്റി മീറ്റിംഗ് മിനിറ്റ്സ്')}
+              subtitle={tr('Record official sub committee meetings, decisions & resolutions', 'ഔദ്യോഗിക മീറ്റിംഗ് രേഖകളും തീരുമാനങ്ങളും')}
               onClick={onOpenMinutes}
             />
           </Card>
@@ -455,7 +455,7 @@ export const WingHomeScreen = ({
                       key={prog.id || idx}
                       dateBlock={formatDateBadge(prog.date)}
                       title={prog.title}
-                      subtitle={[prog.time, prog.venue, wing?.shortName].filter(Boolean).join(' • ') || 'Campus event'}
+                      subtitle={[prog.time, prog.venue, wing ? formatWingDisplayName(wing.shortName || wing.name) : ''].filter(Boolean).join(' • ') || 'Campus event'}
                       statusBadge={statusTag}
                       trailingText={`${regCount} entries`}
                       index={idx}
@@ -490,7 +490,7 @@ export const WingHomeScreen = ({
                     key={prog.id || idx}
                     leading={<MedalIcon rank={1} />}
                     title={prog.title}
-                    subtitle={`1st: ${toTitleCase(firstName)}${wing ? ` • ${wing.shortName || wing.name}` : ''}`}
+                    subtitle={`1st: ${toTitleCase(firstName)}${wing ? ` • ${formatWingDisplayName(wing.shortName || wing.name)}` : ''}`}
                     statusBadge={<Tag variant="success">{tr('Published', 'പ്രസിദ്ധീകരിച്ചു')}</Tag>}
                     index={idx}
                     onClick={() => onOpenProgramDetail(prog, 'results')}

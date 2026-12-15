@@ -1017,18 +1017,18 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
 
               {/* Captain Identity + Avatar */}
               <div className="flex items-center justify-between gap-4">
-                <div className="min-w-0 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <p className="text-xs font-semibold text-teal-100/90">
-                    House Captain &middot; Leader {leaderNumber}
+                    House captain &middot; Leader {leaderNumber}
                   </p>
-                  <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">
+                  <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-snug line-clamp-2 [overflow-wrap:anywhere]">
                     {myTeam?.name || 'House Team'}
                   </h2>
-                  <p className="text-xs sm:text-sm text-teal-100/85 truncate">
+                  <p className="text-xs sm:text-sm text-teal-100/85 break-words">
                     {currentUser?.name || currentUser?.username} &middot; {myMembers.length} members
                   </p>
                 </div>
-                <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-full bg-white/20 border border-white/30 flex items-center justify-center text-lg sm:text-xl font-extrabold text-white shrink-0">
+                <div className="w-14 h-14 rounded-full bg-white/20 ring-2 ring-white flex items-center justify-center text-lg sm:text-xl font-extrabold text-white shrink-0">
                   {teamInitial}
                 </div>
               </div>
@@ -1932,8 +1932,8 @@ export const TeamLeaderDashboard = ({ activeTab, setActiveTab, isDark, setIsDark
                   <p className="text-xs text-slate-400">{currentUploadProgram.category} • Max Marks: 10</p>
                 </div>
                 {alreadySubmitted && (
-                  <span className="px-2.5 py-1 rounded bg-slate-100 text-slate-700 font-bold text-xs flex items-center gap-1">
-                    <Lock className="w-3.5 h-3.5" /> Already Submitted (Read-Only)
+                  <span className="px-2.5 py-1 rounded bg-slate-100 text-slate-700 font-semibold text-xs flex items-center gap-1">
+                    <Lock className="w-3.5 h-3.5" /> Already submitted
                   </span>
                 )}
               </div>

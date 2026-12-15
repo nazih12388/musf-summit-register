@@ -40,7 +40,9 @@ import { AppShell } from '../ui/AppShell';
 import { Sheet } from '@/components/ui';
 import { DriveMediaPreview } from '../common/DriveMediaPreview';
 import { DriveAvatar } from '../common/DriveAvatar';
+import { RoleSwitcherBar } from '../common/RoleSwitcherBar';
 import { getEffectiveStudentSectionId, getSectionDisplayName } from '../../utils/classSection';
+import { toSentenceCase, toTitleCase } from '../../utils/format';
 
 export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIsDark }) => {
   const {
@@ -654,6 +656,33 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     return (marks || []).filter(m => m.enteredBy === currentUser?.id);
   }, [marks, currentUser]);
 
+  const getProgramScoringSummary = (prog) => {
+    const progEntriesRaw = (entries || []).filter((e) => e.programId === prog.id);
+    const totalParticipants =
+      prog.type === 'group' || prog.isGroup
+        ? new Set(progEntriesRaw.map((e) => e.teamId || e.id)).size
+        : progEntriesRaw.length;
+    const progMyMarks = (marks || []).filter(
+      (m) => m.programId === prog.id && m.enteredBy === currentUser?.id
+    );
+    const scoredEntryIds = new Set(progMyMarks.map((m) => m.entryId).filter(Boolean));
+    progEntriesRaw.forEach((e) => {
+      if (e.status === 'scored' && e.score != null) {
+        scoredEntryIds.add(e.id);
+      }
+    });
+    const scoredCountVal = scoredEntryIds.size;
+    const isSubmitted =
+      (totalParticipants > 0 && scoredCountVal >= totalParticipants) ||
+      ((prog.status === 'locked' || prog.status === 'published') && scoredCountVal > 0);
+    const isInProgress = !isSubmitted && scoredCountVal > 0;
+    return { totalParticipants, scoredCountVal, isSubmitted, isInProgress };
+  };
+
+  const scoredProgramsCount = useMemo(() => {
+    return (assignedPrograms || []).filter((p) => getProgramScoringSummary(p).isSubmitted).length;
+  }, [assignedPrograms, entries, marks, currentUser?.id]);
+
   // History Filter State
   const [historySearch, setHistorySearch] = useState('');
   const [historySummitFilter, setHistorySummitFilter] = useState('all');
@@ -700,11 +729,17 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       isDark={isDark}
       setIsDark={setIsDark}
     >
-      <div className="max-w-5xl mx-auto px-3 sm:px-6 pt-3 pb-28 space-y-5 overflow-x-clip">
-        {/* Teal Gradient Header Card */}
-        <div className="relative overflow-hidden p-5 sm:p-6 rounded-t-3xl rounded-b-[28px] bg-gradient-to-br from-[#0E7C86] via-[#0B5D66] to-[#0F2A4A] text-white shadow-lg shadow-teal-950/20 space-y-4">
+      <div className="max-w-[560px] mx-auto w-full px-3 sm:px-4 pt-3 pb-[calc(88px+env(safe-area-inset-bottom,0px))] space-y-4 overflow-x-clip">
+        {Array.isArray(currentUser?.availableRoles) && currentUser.availableRoles.length > 1 && (
+          <div className="flex justify-end">
+            <RoleSwitcherBar />
+          </div>
+        )}
+
+        {/* Compact Teal Gradient Header Card */}
+        <div className="relative overflow-hidden p-4 sm:p-5 rounded-[24px] bg-gradient-to-br from-[#0E7C86] via-[#0B5D66] to-[#0F2A4A] text-white shadow-lg shadow-teal-950/20 space-y-4">
           <div className="flex items-start justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-start gap-3.5 min-w-0 flex-1">
               <DriveAvatar
                 src={
                   (judges || []).find(
@@ -717,85 +752,109 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   currentUser?.photo ||
                   ''
                 }
-                name={currentUser?.name || currentUser?.username || 'Judge'}
-                size="lg"
-                className="ring-2 ring-white/30 shrink-0"
+                name={toTitleCase(currentUser?.name || currentUser?.username || 'Judge')}
+                size="76"
+                className="w-[76px] h-[76px] ring-2 ring-white border-2 border-white/90 shrink-0"
+                imgClassName="w-full h-full object-cover object-top"
               />
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2 text-xs font-semibold">
-                  <span className="text-teal-100">Jury panel</span>
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-white/15 text-[11px] font-semibold">
+              <div className="min-w-0 flex-1 pt-0.5 space-y-1.5">
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white leading-snug line-clamp-2 [overflow-wrap:anywhere]">
+                  {toTitleCase(currentUser?.name || currentUser?.username || 'Judge')}
+                </h2>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/15 text-teal-50">
+                    Jury panel
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-white/15">
                     <span
-                      className={`w-2 h-2 rounded-full ${
-                        canEditMarks ? 'bg-emerald-400' : 'bg-slate-400'
+                      className={`w-2 h-2 rounded-full shrink-0 ${
+                        canEditMarks ? 'bg-emerald-400' : 'bg-slate-300'
                       }`}
                     />
-                    <span className={canEditMarks ? 'text-emerald-200' : 'text-slate-300'}>
-                      {canEditMarks ? 'Editing on' : 'Editing locked'}
+                    <span className={canEditMarks ? 'text-emerald-100' : 'text-slate-200'}>
+                      {canEditMarks ? 'Scoring open' : 'Scoring closed'}
                     </span>
                   </span>
                 </div>
-
-                <h2 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white truncate">
-                  {currentUser?.name || currentUser?.username || 'Judge'}
-                </h2>
-                <p className="text-xs text-teal-100/90 font-medium">
-                  {publishedSummits.length} summit &middot; {assignedPrograms.length} events
-                </p>
               </div>
             </div>
 
             <button
               type="button"
               onClick={() => handleTabChange('history')}
-              className="min-h-[44px] px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-bold inline-flex items-center gap-1.5 shrink-0 transition cursor-pointer"
+              className="min-h-[40px] px-3 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition cursor-pointer"
             >
-              <Clock className="w-4 h-4" />
+              <Clock className="w-4 h-4 shrink-0" />
               <span>History</span>
               {myEvaluationHistory.length > 0 && (
-                <span className="px-1.5 py-0.5 rounded-full bg-white text-[#0F2A4A] text-[10px] font-extrabold tabular-nums">
+                <span className="px-1.5 py-0.5 rounded-full bg-white text-[#0F2A4A] text-[10px] font-bold tabular-nums leading-none">
                   {myEvaluationHistory.length}
                 </span>
               )}
             </button>
           </div>
 
-          {/* Full-width Summit Dropdown */}
-          <div className="relative">
-            <div className="min-h-[44px] w-full px-4 py-2.5 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-between gap-2 text-xs sm:text-sm">
-              <span className="font-semibold text-teal-100 shrink-0">Summit</span>
-              <div className="flex items-center gap-1.5 min-w-0 font-bold text-white">
-                <span className="truncate">
-                  {selectedSummitFilter === 'all'
-                    ? 'All summits'
-                    : publishedSummits.find((s) => s.id === selectedSummitFilter)?.name || 'All summits'}
-                </span>
-                <ChevronDown className="w-4 h-4 shrink-0 text-teal-100" />
+          {/* Three Small Stat Tiles Inside the Card */}
+          <div className="grid grid-cols-3 gap-2">
+            <div className="px-3 py-2.5 rounded-2xl bg-white/10 border border-white/15">
+              <div className="text-[11px] font-medium text-teal-100/90">Summit</div>
+              <div className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
+                {publishedSummits.length}
               </div>
             </div>
-            <select
-              value={selectedSummitFilter}
-              onChange={(e) => {
-                const nextVal = e.target.value;
-                requestGuardedAction(() => {
-                  setSelectedSummitFilter(nextVal);
-                  setSelectedProgramId('');
-                  setJudgeSubView('list');
-                });
-              }}
-              aria-label="Filter by Summit"
-              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-            >
-              <option value="all" className="text-slate-900 bg-white">
-                All summits
-              </option>
-              {publishedSummits.map((s) => (
-                <option key={s.id} value={s.id} className="text-slate-900 bg-white">
-                  {s.name}
-                </option>
-              ))}
-            </select>
+            <div className="px-3 py-2.5 rounded-2xl bg-white/10 border border-white/15">
+              <div className="text-[11px] font-medium text-teal-100/90">Programs</div>
+              <div className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
+                {assignedPrograms.length}
+              </div>
+            </div>
+            <div className="px-3 py-2.5 rounded-2xl bg-white/10 border border-white/15">
+              <div className="text-[11px] font-medium text-teal-100/90">Scored</div>
+              <div className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
+                {scoredProgramsCount}/{assignedPrograms.length}
+              </div>
+            </div>
           </div>
+        </div>
+
+        {/* Summit Selector Row Under Card */}
+        <div className="relative">
+          <div className="min-h-[48px] w-full px-4 py-3 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 text-sm shadow-2xs">
+            <span className="font-medium text-slate-500 dark:text-slate-400 shrink-0">
+              Summit
+            </span>
+            <div className="flex items-center gap-1.5 min-w-0 font-semibold text-[#0F2A4A] dark:text-white">
+              <span className="truncate">
+                {selectedSummitFilter === 'all'
+                  ? 'All summits'
+                  : publishedSummits.find((s) => s.id === selectedSummitFilter)?.name || 'All summits'}
+              </span>
+              <ChevronDown className="w-4 h-4 shrink-0 text-slate-400" />
+            </div>
+          </div>
+          <select
+            value={selectedSummitFilter}
+            onChange={(e) => {
+              const nextVal = e.target.value;
+              requestGuardedAction(() => {
+                setSelectedSummitFilter(nextVal);
+                setSelectedProgramId('');
+                setJudgeSubView('list');
+              });
+            }}
+            aria-label="Filter by summit"
+            className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+          >
+            <option value="all" className="text-slate-900 bg-white">
+              All summits
+            </option>
+            {publishedSummits.map((s) => (
+              <option key={s.id} value={s.id} className="text-slate-900 bg-white">
+                {s.name}
+              </option>
+            ))}
+          </select>
         </div>
 
         {toastMsg && (
@@ -821,97 +880,101 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
         <div className="space-y-4">
           {judgeSubView === 'list' ? (
             <div className="space-y-3">
-              <div className="flex items-center justify-between px-1">
-                <h3 className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  ALLOCATED PROGRAMS ({assignedPrograms.length})
+              <div className="flex items-center justify-between gap-2 px-1">
+                <h3 className="text-sm sm:text-base font-semibold text-[#0F2A4A] dark:text-white">
+                  Allocated programs
                 </h3>
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                  {assignedPrograms.length} total
+                </span>
               </div>
 
               {assignedPrograms.length === 0 ? (
-                <div className="p-8 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] text-center space-y-2">
-                  <AlertCircle className="w-7 h-7 text-amber-500 mx-auto" />
-                  <p className="text-sm font-bold text-[#0F2A4A] dark:text-white">
-                    No Programs Assigned Yet
+                <div className="p-8 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] text-center space-y-2.5 shadow-2xs">
+                  <div className="w-12 h-12 rounded-2xl bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 flex items-center justify-center mx-auto">
+                    <Gavel className="w-6 h-6" />
+                  </div>
+                  <p className="text-sm font-semibold text-[#0F2A4A] dark:text-white">
+                    No programs allocated yet
                   </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Fine Arts Convenor or Admin has not assigned any events to your judge account for this summit.
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
+                    When the admin assigns you to a program, it will show up here.
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2.5">
-                  {assignedPrograms.map((prog, idx) => {
-                    const numLabel = String(idx + 1).padStart(2, '0');
-                    const progSummit = summits.find((s) => s.id === prog.summitId);
+                <div className="space-y-3">
+                  {assignedPrograms.map((prog) => {
                     const progLocked = prog.status === 'locked' || prog.status === 'published';
-                    const progEntriesRaw = (entries || []).filter((e) => e.programId === prog.id);
-                    const progEntryCount =
-                      prog.type === 'group' || prog.isGroup
-                        ? new Set(progEntriesRaw.map((e) => e.teamId || e.id)).size
-                        : progEntriesRaw.length;
-                    const progMyMarks = (marks || []).filter(
-                      (m) => m.programId === prog.id && m.enteredBy === currentUser?.id
-                    );
-                    const scoredEntryIds = new Set(progMyMarks.map((m) => m.entryId).filter(Boolean));
-                    progEntriesRaw.forEach((e) => {
-                      if (e.status === 'scored' && e.score != null) {
-                        scoredEntryIds.add(e.id);
-                      }
-                    });
-                    const isScored = progEntryCount > 0 && scoredEntryIds.size >= progEntryCount;
-                    const divLabel = prog.sectionId
-                      ? getSectionDisplayName(prog.sectionId, sections)
-                      : prog.division || 'All';
-                    const formatLabel = prog.type === 'group' || prog.isGroup ? 'Group' : 'Individual';
+                    const { totalParticipants, isSubmitted, isInProgress } = getProgramScoringSummary(prog);
+                    const rawField = fieldsMap?.[prog.fieldId]?.name || prog.fieldName || prog.field || 'General';
+                    const fieldLabel = toSentenceCase(rawField);
                     const smObj = (summits || []).find((s) => s.id === prog.summitId);
                     const effTime = getEffectiveProgramTime(prog, smObj);
                     const effLoc = getEffectiveProgramLocation(prog, smObj, fields);
-                    const timeVenue = [prog.date, effTime, effLoc].filter(Boolean).join(' • ');
+                    const metaLine = [fieldLabel, effLoc || 'Venue TBD', effTime || 'Time TBD']
+                      .filter(Boolean)
+                      .join(' • ');
 
-                    const badgeText = progLocked ? 'Closed' : isScored ? 'Scored' : 'Open';
-                    const badgeClass = progLocked
-                      ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                      : isScored
-                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                        : 'bg-teal-500/15 text-[#0E7C86] dark:text-teal-300';
+                    const statusText = isSubmitted
+                      ? 'Submitted'
+                      : isInProgress
+                        ? 'In progress'
+                        : 'Not scored';
+                    const statusClass = isSubmitted
+                      ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                      : isInProgress
+                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                        : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+
+                    const actionLabel =
+                      isSubmitted || progLocked || !canEditMarks
+                        ? 'View marks'
+                        : isInProgress
+                          ? 'Continue'
+                          : 'Start scoring';
+                    const actionBtnClass =
+                      isSubmitted || progLocked || !canEditMarks
+                        ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0F2A4A] dark:text-slate-100'
+                        : isInProgress
+                          ? 'bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/50 dark:hover:bg-teal-950/80 text-[#0E7C86] dark:text-teal-300 border border-[#0E7C86]/30'
+                          : 'bg-[#0E7C86] hover:bg-[#0B666E] text-white';
 
                     return (
-                      <button
+                      <div
                         key={prog.id}
-                        type="button"
-                        onClick={() => {
-                          setSelectedProgramId(prog.id);
-                          setJudgeSubView('scoring');
-                        }}
-                        className="w-full min-h-[76px] p-4 rounded-2xl bg-[#FFFDF9] dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] flex items-center justify-between gap-3 text-left hover:border-[#0E7C86]/50 active:scale-[0.99] transition cursor-pointer shadow-xs"
+                        className="w-full p-4 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-3 shadow-2xs"
                       >
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono text-xs font-extrabold text-[#0E7C86] dark:text-teal-300">
-                              {numLabel} &bull;
-                            </span>
-                            <span className="font-bold text-sm sm:text-base text-[#0F2A4A] dark:text-white truncate">
+                        <div className="flex items-start justify-between gap-2.5">
+                          <div className="min-w-0 flex-1 space-y-1">
+                            <h4 className="font-semibold text-[15px] text-[#0F2A4A] dark:text-white leading-snug [overflow-wrap:anywhere]">
                               {prog.name}
-                            </span>
+                            </h4>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 leading-snug break-words">
+                              {metaLine}
+                            </p>
                           </div>
-                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                            {progSummit?.name || 'Summit'} &middot; {timeVenue || 'Schedule TBD'}
-                          </p>
-                          <div className="flex items-center gap-2 flex-wrap text-[11px] font-semibold text-slate-600 dark:text-slate-300 pt-0.5">
-                            <span>{divLabel}</span>
-                            <span>&bull;</span>
-                            <span>{formatLabel}</span>
-                            <span>&bull;</span>
-                            <span>{progEntryCount} {formatLabel === 'Group' ? 'teams' : 'participants'}</span>
-                          </div>
+                          <span className={`px-2.5 py-1 rounded-full text-xs font-medium shrink-0 ${statusClass}`}>
+                            {statusText}
+                          </span>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${badgeClass}`}>
-                            {badgeText}
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-white/[0.06]">
+                          <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                            {totalParticipants} participants (blind)
                           </span>
-                          <ChevronRight className="w-4 h-4 text-slate-400" />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedProgramId(prog.id);
+                              setJudgeSubView('scoring');
+                            }}
+                            className={`min-h-[40px] px-4 py-2 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition cursor-pointer shrink-0 ${actionBtnClass}`}
+                          >
+                            <span>{actionLabel}</span>
+                            <ChevronRight className="w-3.5 h-3.5" />
+                          </button>
                         </div>
-                      </button>
+                      </div>
                     );
                   })}
                 </div>
@@ -923,17 +986,17 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                 <button
                   type="button"
                   onClick={() => requestGuardedAction(() => setJudgeSubView('list'))}
-                  className="min-h-[44px] px-3 py-2 -ml-2 rounded-xl text-xs font-bold text-[#0E7C86] dark:text-teal-300 hover:bg-teal-500/10 inline-flex items-center gap-1.5 transition cursor-pointer"
+                  className="min-h-[44px] px-3 py-2 -ml-2 rounded-xl text-xs font-semibold text-[#0E7C86] dark:text-teal-300 hover:bg-teal-500/10 inline-flex items-center gap-1.5 transition cursor-pointer"
                 >
                   <ArrowLeft className="w-4 h-4" />
-                  <span>Back to Programs</span>
+                  <span>Back to programs</span>
                 </button>
               </div>
 
               {/* Event Card */}
           <div className="space-y-1.5">
-            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 px-1">
-              EVENT
+            <div className="text-xs font-medium text-slate-500 dark:text-slate-400 px-1">
+              Event
             </div>
             <button
               type="button"
@@ -1405,7 +1468,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
             <div>
               <h3 className="text-base font-bold text-[#0F2A4A] dark:text-white flex items-center gap-2">
                 <History className="w-4 h-4 text-[#0E7C86]" />
-                <span>My Submitted Scores History</span>
+                <span>My submitted scores history</span>
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                 Review all past evaluations submitted by your account across allocated weekly summits.
@@ -1414,7 +1477,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
             <div className="flex items-center gap-2 text-xs">
               <span className="px-3 py-1 rounded-full bg-teal-50 dark:bg-teal-950/40 text-teal-800 dark:text-teal-300 font-bold border border-teal-200 dark:border-teal-800">
-                Total Evaluated: {myEvaluationHistory.length}
+                Total evaluated: {myEvaluationHistory.length}
               </span>
             </div>
           </div>
@@ -1431,7 +1494,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                 onChange={(e) => setHistorySummitFilter(e.target.value)}
                 className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-slate-900 dark:text-white"
               >
-                <option value="all">All Allocated Summits</option>
+                <option value="all">All allocated summits</option>
                 {publishedSummits.map(s => (
                   <option key={s.id} value={s.id}>
                     {s.name}
@@ -1541,15 +1604,15 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
           <div className="hidden md:block bg-white dark:bg-[#0F1B2B] rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 dark:bg-slate-900 font-bold uppercase tracking-wider text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
+                <thead className="bg-slate-50 dark:bg-slate-900 font-semibold text-slate-600 dark:text-slate-400 border-b border-slate-200 dark:border-slate-800">
                   <tr>
                     <th className="py-2.5 px-4 w-12 text-center">#</th>
-                    <th className="py-2.5 px-4">Date &amp; Time</th>
-                    <th className="py-2.5 px-4">Summit &amp; Program</th>
-                    <th className="py-2.5 px-4">Student Participant (Name &amp; CIC)</th>
-                    <th className="py-2.5 px-4">House Team &amp; Class</th>
-                    <th className="py-2.5 px-4 text-center">Score Given</th>
-                    <th className="py-2.5 px-4 text-center">Status &amp; Edit Policy</th>
+                    <th className="py-2.5 px-4">Date &amp; time</th>
+                    <th className="py-2.5 px-4">Summit &amp; program</th>
+                    <th className="py-2.5 px-4">Student participant (name &amp; CIC)</th>
+                    <th className="py-2.5 px-4">House team &amp; class</th>
+                    <th className="py-2.5 px-4 text-center">Score given</th>
+                    <th className="py-2.5 px-4 text-center">Status &amp; edit policy</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
@@ -1628,15 +1691,15 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
           <div className="p-5 sm:p-6 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <h3 className="text-lg font-extrabold text-[#0F2A4A] dark:text-white">
-                  {currentUser?.name || 'Judge'}
+                <h3 className="text-lg font-bold text-[#0F2A4A] dark:text-white leading-snug [overflow-wrap:anywhere]">
+                  {toTitleCase(currentUser?.name || 'Judge')}
                 </h3>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  @{currentUser?.username} &middot; {isUnrestricted ? 'Unrestricted Judge' : 'Assigned Summit Judge'}
+                  @{currentUser?.username} &middot; {isUnrestricted ? 'Unrestricted judge' : 'Assigned summit judge'}
                 </p>
               </div>
-              <span className="px-3 py-1 rounded-full bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 text-xs font-bold">
-                {myEvaluationHistory.length} Evaluated
+              <span className="px-3 py-1 rounded-full bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 text-xs font-semibold shrink-0">
+                {myEvaluationHistory.length} evaluated
               </span>
             </div>
 

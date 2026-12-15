@@ -82,7 +82,7 @@ export const Sidebar = ({
           <div className="text-[15px] font-bold text-[#0F2A4A] dark:text-slate-100 truncate leading-tight">
             {appTitle}
           </div>
-          <div className="text-[11px] font-semibold text-[#0E7C86] dark:text-teal-400 truncate mt-0.5 leading-tight uppercase tracking-wide">
+          <div className="text-[11px] font-semibold text-[#0E7C86] dark:text-teal-400 truncate mt-0.5 leading-tight sentence-case">
             {displayRole}
           </div>
         </div>
@@ -90,7 +90,7 @@ export const Sidebar = ({
 
       {/* Role Navigation Items (Exact same items & order as BottomBar) */}
       <nav className="flex-1 p-3 space-y-1 overflow-y-auto">
-        <div className="px-2 pt-1 pb-2 text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+        <div className="px-2 pt-1 pb-2 text-[11px] font-semibold text-slate-400 dark:text-slate-500">
           Navigation
         </div>
         {visibleItems.map((tab) => {

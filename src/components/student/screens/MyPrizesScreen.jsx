@@ -41,7 +41,7 @@ export const MyPrizesScreen = ({
       list.push({
         id: `wing_${w.program?.id || idx}_${w.place}`,
         title: w.program?.title || 'Competition',
-        wingName: w.wing?.name || w.wing?.shortName || 'Union Wing',
+        wingName: w.wing?.name || w.wing?.shortName || 'Sub committee',
         place: w.place,
         rank: w.place === '1st' ? 1 : w.place === '2nd' ? 2 : 3,
         points: w.points || (w.place === '1st' ? 10 : w.place === '2nd' ? 7 : 5),
@@ -112,7 +112,7 @@ export const MyPrizesScreen = ({
         subtitle={
           segment === 'certificates'
             ? tr('Official merit and participation certificates', 'ഔദ്യോഗിക സർട്ടിഫിക്കറ്റുകൾ')
-            : tr('Competition honors and points across wings', 'മത്സര വിജയങ്ങളും പോയിന്റുകളും')
+            : tr('Competition honors and points across sub committees', 'മത്സര വിജയങ്ങളും പോയിന്റുകളും')
         }
         onBack={onBack}
       />

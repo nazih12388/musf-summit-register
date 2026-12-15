@@ -36,6 +36,8 @@ import { DriveAvatar } from '../common/DriveAvatar';
 export const JudgeManagement = () => {
   const {
     judges = [],
+    unionOfficials = [],
+    students = [],
     programs = [],
     summits = [],
     sections = [],
@@ -43,6 +45,7 @@ export const JudgeManagement = () => {
     updateSettings,
     addJudge,
     updateJudge,
+    updateUnionOfficial,
     deleteJudge,
     toggleJudgeRestrictions
   } = useApp();
@@ -63,6 +66,43 @@ export const JudgeManagement = () => {
   const [allowMarkEditing, setAllowMarkEditing] = useState(true);
   const [programSearch, setProgramSearch] = useState('');
   const [photoUrl, setPhotoUrl] = useState('');
+  const [directoryPickMode, setDirectoryPickMode] = useState('new'); // 'new' | 'directory'
+  const [directorySearch, setDirectorySearch] = useState('');
+  const [selectedDirectoryEntry, setSelectedDirectoryEntry] = useState(null);
+
+  const displayedJudges = useMemo(() => {
+    const map = new Map();
+    (judges || []).forEach((j) => {
+      const key = j.officialId || (j.username ? `u:${j.username.toLowerCase()}` : j.id);
+      if (!map.has(key)) map.set(key, j);
+    });
+    (unionOfficials || []).forEach((o) => {
+      const rolesArr = Array.isArray(o.roles) ? o.roles : (o.role ? [o.role] : []);
+      if (!rolesArr.includes('judge') && o.role !== 'judge') return;
+      const key = o.id || (o.username ? `u:${o.username.toLowerCase()}` : `judge_${o.id}`);
+      const linked = (judges || []).find(
+        (j) => j.id === o.judgeId || j.officialId === o.id || (o.username && j.username?.toLowerCase() === o.username.toLowerCase())
+      );
+      if (!linked && !map.has(key)) {
+        map.set(key, {
+          id: o.judgeId || `judge_${o.id}`,
+          officialId: o.id,
+          name: o.name,
+          username: o.username || o.userId,
+          photoUrl: o.photoUrl || o.photo || '',
+          role: 'judge',
+          roles: rolesArr,
+          unrestricted: false,
+          allowMarkEditing: true,
+          assignedPrograms: [],
+          assignedSummits: []
+        });
+      } else if (linked) {
+        map.set(key, { ...linked, roles: rolesArr });
+      }
+    });
+    return Array.from(map.values());
+  }, [judges, unionOfficials]);
 
   // Edit form
   const [editName, setEditName] = useState('');
@@ -106,16 +146,43 @@ export const JudgeManagement = () => {
   const handleAddSubmit = async (e) => {
     e.preventDefault();
     if (!name || !username) return;
-    await addJudge({
-      name,
-      username,
-      password,
-      photoUrl: photoUrl.trim(),
-      unrestricted,
-      assignedSummits: unrestricted ? [] : assignedSummits,
-      assignedPrograms: unrestricted ? [] : assignedPrograms,
-      allowMarkEditing
-    }, currentUser?.username);
+    if (directoryPickMode === 'directory' && selectedDirectoryEntry?.kind === 'official') {
+      const off = selectedDirectoryEntry.data;
+      const prevRoles = Array.isArray(off.roles) ? off.roles : (off.role ? [off.role] : []);
+      const nextRoles = Array.from(new Set([...prevRoles, 'judge']));
+      const targetJudgeId = off.judgeId || `judge_${off.id}`;
+      if (typeof updateUnionOfficial === 'function') {
+        await updateUnionOfficial(off.id, {
+          roles: nextRoles,
+          judgeId: targetJudgeId,
+          ...(photoUrl.trim() ? { photoUrl: photoUrl.trim() } : {})
+        }, currentUser?.username);
+      }
+      await addJudge({
+        id: targetJudgeId,
+        officialId: off.id,
+        name,
+        username,
+        password: password || off.initialPassword || 'judge123',
+        photoUrl: photoUrl.trim(),
+        unrestricted,
+        assignedSummits: unrestricted ? [] : assignedSummits,
+        assignedPrograms: unrestricted ? [] : assignedPrograms,
+        allowMarkEditing
+      }, currentUser?.username);
+    } else {
+      await addJudge({
+        name,
+        username,
+        password,
+        studentId: selectedDirectoryEntry?.kind === 'student' ? selectedDirectoryEntry.data?.id : undefined,
+        photoUrl: photoUrl.trim(),
+        unrestricted,
+        assignedSummits: unrestricted ? [] : assignedSummits,
+        assignedPrograms: unrestricted ? [] : assignedPrograms,
+        allowMarkEditing
+      }, currentUser?.username);
+    }
     setIsAddOpen(false);
     setName('');
     setUsername('');
@@ -126,6 +193,9 @@ export const JudgeManagement = () => {
     setAssignedPrograms([]);
     setAllowMarkEditing(true);
     setProgramSearch('');
+    setDirectoryPickMode('new');
+    setDirectorySearch('');
+    setSelectedDirectoryEntry(null);
   };
 
   const handleEditSubmit = async (e) => {
@@ -200,9 +270,9 @@ export const JudgeManagement = () => {
         <div>
           <h3 className="text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <Gavel className="w-5 h-5 text-emerald-600" />
-            <span>Judges &amp; Evaluators</span>
+            <span>Judges &amp; evaluators</span>
             <span className="text-xs px-2 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-              {judges.length} Active
+              {judges.length} active
             </span>
           </h3>
           <p className="text-xs text-slate-500">
@@ -217,7 +287,7 @@ export const JudgeManagement = () => {
             className="min-h-[40px] py-2 px-3.5 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-semibold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
           >
             <Printer className="w-4 h-4" />
-            <span>Print Jury Credentials</span>
+            <span>Print jury credentials</span>
           </button>
 
           <button
@@ -228,10 +298,10 @@ export const JudgeManagement = () => {
               setAssignedPrograms([]);
               setAllowMarkEditing(true);
             }}
-            className="min-h-[40px] py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
+            className="min-h-[44px] py-2 px-3.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Add Judge</span>
+            <span>Add judge</span>
           </button>
         </div>
       </div>
@@ -257,7 +327,7 @@ export const JudgeManagement = () => {
                 <h4 className="font-bold text-sm text-slate-900 dark:text-white">
                   Summit &amp; Program Restriction
                 </h4>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                   globalRestrictionsEnforced
                     ? 'bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200'
                     : 'bg-emerald-200 dark:bg-emerald-900/60 text-emerald-900 dark:text-emerald-200'
@@ -314,7 +384,7 @@ export const JudgeManagement = () => {
                 <h4 className="font-bold text-sm text-slate-900 dark:text-white">
                   Judge Score Edit Policy
                 </h4>
-                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
+                <span className={`text-[10px] px-2 py-0.5 rounded-full font-bold ${
                   !globalMarkEditingAllowed
                     ? 'bg-rose-200 dark:bg-rose-900/60 text-rose-900 dark:text-rose-200'
                     : 'bg-teal-200 dark:bg-teal-900/60 text-teal-900 dark:text-teal-200'
@@ -471,7 +541,7 @@ export const JudgeManagement = () => {
 
       {/* Judges Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {judges.map(judge => {
+        {displayedJudges.map(judge => {
           const isJudgeUnrestricted = Boolean(judge.unrestricted) || !globalRestrictionsEnforced;
           const allJudgeAssignedIds = getJudgeAssignedProgramIds(judge);
           const assignedList = programs.filter((p) => allJudgeAssignedIds.includes(p.id));
@@ -559,11 +629,11 @@ export const JudgeManagement = () => {
               {/* Assigned Events Breakdown (Scoped to Selected Summit) */}
               <div className="p-3 rounded-xl bg-[#FFFDF9] dark:bg-slate-800/50 border border-slate-200/80 dark:border-slate-700/80 space-y-2 text-xs">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="text-[10px] uppercase font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                  <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
                     <Gavel className="w-3 h-3 text-[#0E7C86]" />
-                    <span>Assigned Events</span>
-                    <span className="px-2 py-0.5 rounded-full bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 font-extrabold normal-case">
-                      {summitAssignedEvents.length} {summitAssignedEvents.length === 1 ? 'Event' : 'Events'} Assigned
+                    <span>Assigned events</span>
+                    <span className="px-2 py-0.5 rounded-full bg-teal-500/15 text-[#0E7C86] dark:text-teal-300 font-extrabold">
+                      {summitAssignedEvents.length} {summitAssignedEvents.length === 1 ? 'event' : 'events'} assigned
                     </span>
                   </span>
                   <button
@@ -621,9 +691,9 @@ export const JudgeManagement = () => {
 
               {/* Allocated Summits Breakdown */}
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-100 dark:border-slate-800 space-y-1.5 text-xs">
-                <span className="text-[10px] uppercase font-bold text-slate-400 flex items-center gap-1">
+                <span className="text-[10px] font-bold text-slate-400 flex items-center gap-1">
                   <Calendar className="w-3 h-3 text-[#0E7C86]" />
-                  <span>Allocated Summits:</span>
+                  <span>Allocated summits:</span>
                 </span>
                 {isJudgeUnrestricted ? (
                   <span className="text-slate-600 dark:text-slate-300 font-semibold">
@@ -700,10 +770,110 @@ export const JudgeManagement = () => {
       </div>
 
       {/* Add Judge Modal */}
-      <Modal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} title="Add Judge / Evaluator" maxWidth="max-w-lg">
+      <Modal isOpen={isAddOpen} onClose={() => setIsAddOpen(false)} title="Add judge" maxWidth="max-w-lg">
         <form onSubmit={handleAddSubmit} className="space-y-4 text-xs">
+          {/* Source toggle: Pick from Directory (Judge role, including Staff) vs Create New */}
+          <div className="grid grid-cols-2 gap-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
+            <button
+              type="button"
+              onClick={() => setDirectoryPickMode('directory')}
+              className={`min-h-[44px] px-2 rounded-lg font-bold transition cursor-pointer ${
+                directoryPickMode === 'directory'
+                  ? 'bg-white dark:bg-slate-900 text-[#0E7C86] shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Pick from directory (Judge)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDirectoryPickMode('new');
+                setSelectedDirectoryEntry(null);
+              }}
+              className={`min-h-[44px] px-2 rounded-lg font-bold transition cursor-pointer ${
+                directoryPickMode === 'new'
+                  ? 'bg-white dark:bg-slate-900 text-[#0E7C86] shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300'
+              }`}
+            >
+              Create new judge
+            </button>
+          </div>
+
+          {directoryPickMode === 'directory' && (
+            <div className="space-y-2 p-3 rounded-xl bg-teal-50/60 dark:bg-teal-950/20 border border-[#0E7C86]/25">
+              <input
+                type="text"
+                value={directorySearch}
+                onChange={(e) => setDirectorySearch(e.target.value)}
+                placeholder="Search directory judges (including staff & dual-role)..."
+                className="w-full p-2.5 min-h-[44px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+              />
+              <div className="max-h-40 overflow-y-auto space-y-1">
+                {(() => {
+                  const seenKeys = new Set();
+                  const items = [];
+                  (unionOfficials || []).forEach((o) => {
+                    const rList = Array.isArray(o.roles) && o.roles.length > 0 ? o.roles : [o.role].filter(Boolean);
+                    if (!rList.includes('judge')) return;
+                    const uname = String(o.username || o.userId || o.cicNo || o.id || '').trim().toLowerCase();
+                    if ((uname && seenKeys.has(uname)) || seenKeys.has(o.id)) return;
+                    if (uname) seenKeys.add(uname);
+                    seenKeys.add(o.id);
+                    const roleText = Array.from(new Set(rList))
+                      .map((r) => (r === 'director' ? 'Union director' : r === 'judge' ? 'Judge' : r === 'convener' ? 'Sub committee convener' : r === 'executive' ? 'Executive' : r))
+                      .join(', ');
+                    items.push({
+                      key: `off:${o.id}`,
+                      kind: 'official',
+                      data: o,
+                      label: `${o.name} (${roleText}${o.isStaff ? ' • Staff' : ''})`,
+                      user: o.username || o.userId || o.cicNo || '',
+                      photo: o.photoUrl || o.photo || ''
+                    });
+                  });
+                  const q = directorySearch.trim().toLowerCase();
+                  const filtered = items
+                    .filter((item) => !q || item.label.toLowerCase().includes(q) || item.user.toLowerCase().includes(q))
+                    .slice(0, 25);
+                  if (filtered.length === 0) {
+                    return (
+                      <p className="text-[11px] text-slate-500 py-2 text-center">
+                        No directory person with the Judge role matches. Assign Judge in Union directory or use Create new judge.
+                      </p>
+                    );
+                  }
+                  return filtered.map((item) => {
+                    const isSelected = selectedDirectoryEntry?.key === item.key;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          setSelectedDirectoryEntry(item);
+                          setName(item.data.name || '');
+                          setUsername(item.user || '');
+                          setPhotoUrl(item.photo || '');
+                        }}
+                        className={`w-full text-left px-3 py-2 min-h-[44px] rounded-lg border text-[11px] font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+                          isSelected
+                            ? 'bg-[#0E7C86] border-[#0E7C86] text-white'
+                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {isSelected && <Check className="w-3.5 h-3.5 shrink-0" />}
+                      </button>
+                    );
+                  });
+                })()}
+              </div>
+            </div>
+          )}
+
           <div>
-            <label className="block font-semibold mb-1">Judge Full Name</label>
+            <label className="block font-semibold mb-1">Judge full name</label>
             <input
               type="text"
               required
@@ -718,12 +888,12 @@ export const JudgeManagement = () => {
             value={photoUrl}
             onChange={setPhotoUrl}
             name={name}
-            label="Judge Photo (Google Drive)"
+            label="Judge photo (Google Drive)"
           />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block font-semibold mb-1">Login Username</label>
+              <label className="block font-semibold mb-1">Login username</label>
               <input
                 type="text"
                 required
@@ -735,7 +905,7 @@ export const JudgeManagement = () => {
             </div>
 
             <div>
-              <label className="block font-semibold mb-1">Initial Password</label>
+              <label className="block font-semibold mb-1">Initial password</label>
               <input
                 type="password"
                 required
@@ -752,7 +922,7 @@ export const JudgeManagement = () => {
             <div>
               <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Sparkles className="w-4 h-4 text-emerald-600" />
-                <span>Allow Access to ALL Summits &amp; Programs</span>
+                <span>Allow access to all summits &amp; programs</span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
                 Judge can evaluate any program across all summits without requiring individual summit allocation.
@@ -778,7 +948,7 @@ export const JudgeManagement = () => {
             <div>
               <div className="font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
                 <Edit className="w-4 h-4 text-[#0E7C86]" />
-                <span>Allow Re-Editing Submitted Marks (Unrestricted Editing)</span>
+                <span>Allow re-editing submitted marks</span>
               </div>
               <p className="text-[11px] text-slate-500 mt-0.5">
                 When enabled, judge can re-edit scores anytime. When disabled, scores are locked upon saving.
@@ -913,7 +1083,7 @@ export const JudgeManagement = () => {
                             />
                             <span className="font-semibold text-slate-800 dark:text-slate-200">{p.name}</span>
                           </div>
-                          <span className="text-[10px] uppercase font-mono text-slate-400">{p.sectionId}</span>
+                          <span className="text-[10px] font-mono text-slate-400">{p.sectionId}</span>
                         </label>
                       );
                     })
@@ -925,9 +1095,9 @@ export const JudgeManagement = () => {
 
           <button
             type="submit"
-            className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl mt-4 shadow-xs"
+            className="w-full min-h-[44px] py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl mt-4 shadow-xs"
           >
-            Create Judge
+            Create judge
           </button>
         </form>
       </Modal>
@@ -1144,7 +1314,7 @@ export const JudgeManagement = () => {
                               />
                               <span className="font-semibold text-slate-800 dark:text-slate-200">{p.name}</span>
                             </div>
-                            <span className="text-[10px] uppercase font-mono text-slate-400">{p.sectionId}</span>
+                            <span className="text-[10px] font-mono text-slate-400">{p.sectionId}</span>
                           </label>
                         );
                       })
@@ -1156,9 +1326,9 @@ export const JudgeManagement = () => {
 
             <button
               type="submit"
-              className="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl mt-4 shadow-xs"
+              className="w-full min-h-[44px] py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl mt-4 shadow-xs"
             >
-              Update Judge &amp; Allocations
+              Update judge &amp; allocations
             </button>
           </form>
         </Modal>

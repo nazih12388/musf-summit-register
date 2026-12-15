@@ -96,7 +96,7 @@ export const NoticesScreen = ({
         variant="inner"
         hasOverlap={false}
         title={tr('Notices & Alerts', 'അറിയിപ്പുകൾ')}
-        subtitle={tr('Official circulars and wing notifications', 'ഔദ്യോഗിക അറിയിപ്പുകളും സർക്കുലറുകളും')}
+        subtitle={tr('Official circulars and sub committee notifications', 'ഔദ്യോഗിക അറിയിപ്പുകളും സർക്കുലറുകളും')}
         onBack={onBack}
       />
 

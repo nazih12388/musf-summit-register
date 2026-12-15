@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -379,7 +380,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     : !hasUnsavedChanges || liveCounts.marked === 0;
 
   return (
-    <div className={`space-y-5 ${showStickySaveBar ? 'pb-36 sm:pb-28' : 'pb-6'}`}>
+    <div className={`space-y-5 ${showStickySaveBar ? 'pb-44 sm:pb-32' : 'pb-6'}`}>
       {/* Top Banner / Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
@@ -514,8 +515,8 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
           {isAdminLocked ? <Lock className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
           <span>
             {isAdminLocked
-              ? 'Attendance is locked by admin. Read-only view.'
-              : `Submitted${formattedSubmittedTime ? ` on ${formattedSubmittedTime}` : ''}. Only an Admin can reopen this session for editing.`}
+              ? 'Attendance is locked by admin.'
+              : `Submitted${formattedSubmittedTime ? ` on ${formattedSubmittedTime}` : ''}. Only an admin can reopen this session for editing.`}
           </span>
         </div>
       )}
@@ -1038,11 +1039,18 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
         </>
       )}
 
-      {/* Phone-First Sticky Bottom Action Bar */}
-      {showStickySaveBar && (
+      {/* Phone-First Fixed Bottom Action Bar (Portaled to document.body so no ancestor transform/overflow breaks fixed bottom positioning) */}
+      {showStickySaveBar && typeof document !== 'undefined' && createPortal(
         <div
-          className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 dark:bg-[#0F1B2B]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700/80 shadow-[0_-8px_24px_rgba(15,42,74,0.12)] px-3 pt-2.5 sm:px-6"
-          style={{ paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))' }}
+          data-testid="attendance-fixed-bottom-bar"
+          className="fixed bottom-0 left-0 right-0 z-[95] bg-white/95 dark:bg-[#0F1B2B]/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-700/80 shadow-[0_-8px_24px_rgba(15,42,74,0.16)] px-3 pt-2.5 sm:px-6"
+          style={{
+            position: 'fixed',
+            left: 0,
+            right: 0,
+            bottom: 0,
+            paddingBottom: 'max(0.75rem, env(safe-area-inset-bottom))'
+          }}
         >
           <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             {/* Live Counts + Dirty / Saved State */}
@@ -1100,7 +1108,8 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
