@@ -8,6 +8,7 @@ import { Instagram } from './InstagramIcon';
 import {
   Activity,
   Bell,
+  BellRing,
   Moon,
   Sun,
   Globe,
@@ -45,6 +46,10 @@ import {
 } from 'lucide-react';
 import { useReducedMotionPreference } from '../../utils/motion';
 import { resolveConvenerWing } from '../../utils/wingHelper';
+import {
+  enablePushNotifications,
+  getNotificationPermissionState
+} from '../../services/fcmService';
 
 export const Navbar = ({
   isDark,
@@ -73,6 +78,19 @@ export const Navbar = ({
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [internalDrawerOpen, setInternalDrawerOpen] = useState(false);
   const [isCloudUsageOpen, setIsCloudUsageOpen] = useState(false);
+  const [pushPerm, setPushPerm] = useState(() => getNotificationPermissionState());
+  const [pushBusy, setPushBusy] = useState(false);
+
+  const handleEnablePush = async (e) => {
+    e?.stopPropagation?.();
+    setPushBusy(true);
+    try {
+      const res = await enablePushNotifications({ role: currentUser?.role });
+      setPushPerm(res.permission || getNotificationPermissionState());
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const mobileDrawerOpen = externalDrawerOpen !== undefined ? externalDrawerOpen : internalDrawerOpen;
   const setMobileDrawerOpen = setExternalDrawerOpen || setInternalDrawerOpen;
@@ -161,12 +179,29 @@ export const Navbar = ({
                     className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96 max-w-full bg-white dark:bg-[#0F1B2B] rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 py-2 text-xs z-50 animate-in fade-in max-h-[80vh] flex flex-col"
                     onClick={(e) => e.stopPropagation()}
                   >
-                    <div className="flex items-center justify-between px-4 py-2 border-b border-slate-100 dark:border-slate-800">
+                    <div className="flex items-center justify-between px-4 py-2 border-b border-slate-100 dark:border-slate-800 gap-2">
                       <span className="font-bold text-[#0F2A4A] dark:text-white flex items-center gap-1.5">
                         <Bell className="w-3.5 h-3.5 text-[#0E7C86]" />
                         <span>Notifications ({unreadCount} new)</span>
                       </span>
                       <div className="flex items-center gap-2">
+                        {pushPerm === 'default' && (
+                          <button
+                            type="button"
+                            disabled={pushBusy}
+                            onClick={handleEnablePush}
+                            className="text-[11px] px-2 py-0.5 rounded-lg bg-teal-50 dark:bg-teal-950/50 text-[#0E7C86] dark:text-teal-300 border border-teal-200 dark:border-teal-800 font-semibold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            title="Enable push notifications"
+                          >
+                            <BellRing className="w-3 h-3" />
+                            <span>{pushBusy ? 'Enabling...' : 'Enable notifications'}</span>
+                          </button>
+                        )}
+                        {pushPerm === 'granted' && (
+                          <span className="text-[10px] px-2 py-0.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold">
+                            Push on
+                          </span>
+                        )}
                         {unreadCount > 0 && (
                           <button
                             onClick={() => markAllNotificationsRead(currentUser?.id)}

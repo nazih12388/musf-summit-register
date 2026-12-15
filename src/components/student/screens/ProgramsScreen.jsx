@@ -15,6 +15,7 @@ import { useLanguage } from '../../../context/LanguageContext';
 import { FineArtsSummitScreen } from './FineArtsSummitScreen';
 import { StudentDriveUploadCard } from '../StudentDriveUploadCard';
 import { WingDocumentsSection } from '../../wing/WingDocumentsSection';
+import { isWingProgramCompleted } from '../../../utils/wingProgramRules';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -53,10 +54,11 @@ export const ProgramsScreen = ({
   const [selectedWingFilter, setSelectedWingFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedProgram, setSelectedProgram] = useState(null);
+  const [selectedSummitItem, setSelectedSummitItem] = useState(null);
   const [registeringProgId, setRegisteringProgId] = useState(null);
 
   const nonMeetingPrograms = useMemo(
-    () => (wingPrograms || []).filter((p) => p.type !== 'meeting'),
+    () => (wingPrograms || []).filter((p) => p.type !== 'meeting' && p.status !== 'cancelled' && !isWingProgramCompleted(p)),
     [wingPrograms]
   );
 
@@ -166,8 +168,9 @@ export const ProgramsScreen = ({
                             </Tag>
                           )
                         ].filter(Boolean)}
-                        showChevron={false}
+                        showChevron
                         index={idx}
+                        onClick={() => setSelectedSummitItem(item)}
                       />
                     );
                   })}
@@ -340,6 +343,8 @@ export const ProgramsScreen = ({
                           <Tag variant="success">{tr('Present', 'ഹാജർ')}</Tag>
                         ) : registration?.attended === false ? (
                           <Tag variant="danger">{tr('Absent', 'ഇല്ല')}</Tag>
+                        ) : isWingProgramCompleted(program) ? (
+                          <Tag variant="success">{tr('Completed', 'പൂർത്തിയായി')}</Tag>
                         ) : (
                           <Tag variant="grey">{tr('Registered', 'രജിസ്റ്റർഡ്')}</Tag>
                         )
@@ -422,8 +427,9 @@ export const ProgramsScreen = ({
                               ? `${Number(item.obtainedMark).toFixed(1)}/${item.maxMarks}`
                               : ''
                         }
-                        showChevron={false}
+                        showChevron
                         index={idx}
+                        onClick={() => setSelectedSummitItem(item)}
                       />
                       {(item.program?.enableDriveUpload || item.program?.allowDriveUpload || item.program?.requiresDriveUpload) && <StudentDriveUploadCard item={item} />}
                       </React.Fragment>
@@ -514,6 +520,59 @@ export const ProgramsScreen = ({
                 <ListRow title={tr('Venue', 'വേദി')} trailingText={selectedProgram.venue} showChevron={false} />
               )}
             </Card>
+          </div>
+        )}
+      </Sheet>
+
+      {/* Summit Program Detail & Drive File Upload Sheet */}
+      <Sheet
+        isOpen={Boolean(selectedSummitItem)}
+        onClose={() => setSelectedSummitItem(null)}
+        title={selectedSummitItem?.programName || selectedSummitItem?.program?.name || 'Summit Program'}
+        subtitle={[selectedSummitItem?.summitName, selectedSummitItem?.fieldName].filter(Boolean).join(' • ')}
+      >
+        {selectedSummitItem && (
+          <div className="space-y-4 text-[13px]">
+            <Card noPadding divided>
+              {selectedSummitItem.topic && (
+                <ListRow title={tr('Topic', 'വിഷയം')} trailingText={selectedSummitItem.topic} showChevron={false} />
+              )}
+              {selectedSummitItem.division && (
+                <ListRow
+                  title={tr('Category', 'വിഭാഗം')}
+                  trailingText={`${selectedSummitItem.division}${selectedSummitItem.format ? ` (${selectedSummitItem.format})` : ''}`}
+                  showChevron={false}
+                />
+              )}
+              {selectedSummitItem.timeVenue && (
+                <ListRow title={tr('Schedule & Venue', 'സമയവും വേദിയും')} trailingText={selectedSummitItem.timeVenue} showChevron={false} />
+              )}
+              {selectedSummitItem.teamMembers?.length > 0 && (
+                <ListRow
+                  title={selectedSummitItem.teamName || 'Team'}
+                  trailingText={selectedSummitItem.teamMembers.join(', ')}
+                  showChevron={false}
+                />
+              )}
+              <ListRow
+                title={tr('Status', 'നില')}
+                trailingText={
+                  selectedSummitItem.isAbsent
+                    ? 'Registered • Absent'
+                    : selectedSummitItem.isPublished && selectedSummitItem.obtainedMark != null
+                      ? `${Number(selectedSummitItem.obtainedMark).toFixed(1)}/${selectedSummitItem.maxMarks}${selectedSummitItem.grade && selectedSummitItem.grade !== '-' ? ` (Grade ${selectedSummitItem.grade})` : ''}`
+                      : selectedSummitItem.completionStatus || selectedSummitItem.timeStatus || 'Upcoming'
+                }
+                showChevron={false}
+              />
+            </Card>
+
+            {(selectedSummitItem.program?.enableDriveUpload ||
+              selectedSummitItem.program?.allowDriveUpload ||
+              selectedSummitItem.program?.requiresDriveUpload ||
+              selectedSummitItem.entry?.driveSubmission) && (
+              <StudentDriveUploadCard item={selectedSummitItem} />
+            )}
           </div>
         )}
       </Sheet>

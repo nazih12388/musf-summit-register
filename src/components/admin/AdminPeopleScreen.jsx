@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
-import { UserPlus, Shield, Trash2, Edit2, KeyRound, ArrowRightLeft, X, Upload, Printer, Plus, Layers } from 'lucide-react';
+import { UserPlus, Shield, Trash2, Edit2, KeyRound, ArrowRightLeft, X, Upload, Printer, Plus, Layers, GripVertical, ArrowUp, ArrowDown } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -93,6 +93,45 @@ export const AdminPeopleScreen = ({
   const [appointOpen, setAppointOpen] = useState(initialOpenSheet === 'appoint');
   const [appointMode, setAppointMode] = useState('bearer'); // 'bearer' | 'staff'
   const [directoryStudentSearch, setDirectoryStudentSearch] = useState('');
+  const [dragOfficialId, setDragOfficialId] = useState(null);
+  const [localLeaderOrderIds, setLocalLeaderOrderIds] = useState(null);
+  const [showOrderPanel, setShowOrderPanel] = useState(true);
+
+  const orderedExecutiveLeaders = useMemo(() => {
+    const filtered = (unionOfficials || []).filter(
+      (o) =>
+        o.category === 'executive' ||
+        o.role === 'executive' ||
+        o.role === 'director' ||
+        (Array.isArray(o.roles) && (o.roles.includes('executive') || o.roles.includes('director'))) ||
+        o.assignedWingId === 'all' ||
+        !o.assignedWingId
+    );
+    const orderIds =
+      localLeaderOrderIds ||
+      (Array.isArray(settings?.unionLeadersOrder) ? settings.unionLeadersOrder : []);
+    if (orderIds.length === 0) return filtered;
+    const rankMap = new Map(orderIds.map((id, i) => [id, i]));
+    return [...filtered].sort((a, b) => {
+      const ra = rankMap.has(a.id) ? rankMap.get(a.id) : 9999;
+      const rb = rankMap.has(b.id) ? rankMap.get(b.id) : 9999;
+      return ra - rb;
+    });
+  }, [unionOfficials, localLeaderOrderIds, settings?.unionLeadersOrder]);
+
+  const saveUnionLeadersOrder = async (nextList) => {
+    const ids = nextList.map((o) => o.id).filter(Boolean);
+    setLocalLeaderOrderIds(ids);
+    await onUpdateSettings?.({ unionLeadersOrder: ids }, actorName);
+  };
+
+  const moveLeaderIndex = async (fromIdx, toIdx) => {
+    if (fromIdx === toIdx || toIdx < 0 || toIdx >= orderedExecutiveLeaders.length) return;
+    const next = [...orderedExecutiveLeaders];
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
+    await saveUnionLeadersOrder(next);
+  };
 
   const OFFICE_BEARER_ROLE_OPTIONS = [
     { id: 'executive', label: 'Executive' },
@@ -754,84 +793,45 @@ export const AdminPeopleScreen = ({
   ];
 
   return (
-    <div className="space-y-6 pb-8 select-none">
+    <div className="w-full max-w-full overflow-x-clip space-y-6 pb-8 select-none">
       <Hero
         variant="inner"
         hasOverlap={false}
         title={tr('People', 'അംഗങ്ങൾ')}
         subtitle={tr('Students directory & appointed union office bearers', 'വിദ്യാർത്ഥികളും യൂണിയൻ ഭാരവാഹികളും')}
         action={
-          segment === 'students' || segment === 'classes' ? (
-            <div className="flex items-center gap-2 flex-wrap justify-end">
-              <button
-                type="button"
-                onClick={() => setClassSheetOpen(true)}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>{tr('Add class', 'ക്ലാസ് ചേർക്കുക')}</span>
-              </button>
-              {segment === 'students' && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => setBulkImportModalOpen(true)}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <Upload className="w-4 h-4" />
-                    <span>{tr('Bulk import', 'ബൾക്ക് ആഡ്')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBulkClassModalOpen(true)}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <ArrowRightLeft className="w-4 h-4" />
-                    <span>{tr('Bulk upgrade class', 'ക്ലാസ് അപ്‌ഗ്രേഡ്')}</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={openNewStudent}
-                    className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-                  >
-                    <UserPlus className="w-4 h-4 text-[#0E7C86]" />
-                    <span>{tr('Add student', 'വിദ്യാർത്ഥി')}</span>
-                  </button>
-                </>
-              )}
-            </div>
+          segment === 'students' ? (
+            <button
+              type="button"
+              onClick={openNewStudent}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
+            >
+              <UserPlus className="w-4 h-4 text-[#0E7C86]" />
+              <span>{tr('Add student', 'വിദ്യാർത്ഥി')}</span>
+            </button>
+          ) : segment === 'classes' ? (
+            <button
+              type="button"
+              onClick={() => setClassSheetOpen(true)}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
+            >
+              <Plus className="w-4 h-4 text-[#0E7C86]" />
+              <span>{tr('Add class', 'ക്ലാസ് ചേർക്കുക')}</span>
+            </button>
           ) : (
-            <div className="flex items-center gap-2 flex-wrap justify-end">
-              <button
-                type="button"
-                onClick={handlePrintOfficials}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white/15 hover:bg-white/25 text-white text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <Printer className="w-4 h-4" />
-                <span>{tr('Print', 'പ്രിന്റ്')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={openNewStaff}
-                className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-amber-400 text-[#0F2A4A] text-[13px] font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Shield className="w-4 h-4" />
-                <span>{tr('Add staff', 'സ്റ്റാഫ് ചേർക്കുക')}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewOfficeBearer(false)}
-                className="min-h-[44px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
-              >
-                <Shield className="w-4 h-4 text-[#0E7C86]" />
-                <span>{tr('Add office bearer', 'ഭാരവാഹിയെ ചേർക്കുക')}</span>
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => openNewOfficeBearer(false)}
+              className="min-h-[40px] px-3.5 py-1.5 rounded-[10px] bg-white text-[#0F2A4A] text-[13px] font-medium inline-flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0 whitespace-nowrap"
+            >
+              <Shield className="w-4 h-4 text-[#0E7C86]" />
+              <span>{tr('Add office bearer', 'ഭാരവാഹിയെ ചേർക്കുക')}</span>
+            </button>
           )
         }
       />
 
-      <div className="px-4 sm:px-6 space-y-5">
+      <div className="px-4 sm:px-6 space-y-5 min-w-0">
         {bulkSuccessToast && (
           <div className="px-4 py-3 rounded-[12px] bg-[#E0F2F1] text-[#0E7C86] dark:bg-teal-950/60 dark:text-teal-300 text-[13px] font-medium flex items-center justify-between">
             <span>{bulkSuccessToast}</span>
@@ -855,6 +855,56 @@ export const AdminPeopleScreen = ({
             { id: 'officials', label: tr('Office bearers', 'ഭാരവാഹികൾ'), count: unionOfficials.length }
           ]}
         />
+
+        {segment === 'students' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setClassSheetOpen(true)}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#0E7C86]/40 transition"
+            >
+              <Plus className="w-3.5 h-3.5 text-[#0E7C86]" />
+              <span>{tr('Add class', 'ക്ലാസ് ചേർക്കുക')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBulkImportModalOpen(true)}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#0E7C86]/40 transition"
+            >
+              <Upload className="w-3.5 h-3.5 text-[#0E7C86]" />
+              <span>{tr('Bulk import', 'ബൾക്ക് ആഡ്')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setBulkClassModalOpen(true)}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#0E7C86]/40 transition"
+            >
+              <ArrowRightLeft className="w-3.5 h-3.5 text-[#0E7C86]" />
+              <span>{tr('Bulk upgrade class', 'ക്ലാസ് അപ്‌ഗ്രേഡ്')}</span>
+            </button>
+          </div>
+        )}
+
+        {segment === 'officials' && (
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={openNewStaff}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-400 text-[#0F2A4A] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer shadow-xs"
+            >
+              <Shield className="w-3.5 h-3.5" />
+              <span>{tr('Add staff', 'സ്റ്റാഫ് ചേർക്കുക')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={handlePrintOfficials}
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.1] text-[#0F2A4A] dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer hover:border-[#0E7C86]/40 transition"
+            >
+              <Printer className="w-3.5 h-3.5 text-[#0E7C86]" />
+              <span>{tr('Print', 'പ്രിന്റ്')}</span>
+            </button>
+          </div>
+        )}
 
         {segment === 'students' ? (
           <div className="space-y-3">
@@ -1020,6 +1070,104 @@ export const AdminPeopleScreen = ({
                 </div>
               </div>
             )}
+            {orderedExecutiveLeaders.length > 1 && (
+              <div className="rounded-2xl border border-slate-200 dark:border-white/[0.08] bg-white dark:bg-[#0F1B2B] p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold text-[#0F2A4A] dark:text-white">
+                      Student Home leaders order
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Drag &amp; drop (or use arrows) to choose who appears 1st, 2nd, 3rd on Student Home
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowOrderPanel((prev) => !prev)}
+                    className="min-h-[34px] px-3 py-1 rounded-xl border border-[#0E7C86]/40 bg-teal-50/70 dark:bg-teal-950/30 text-[#0E7C86] dark:text-teal-300 text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    {showOrderPanel ? 'Hide' : 'Reorder'}
+                  </button>
+                </div>
+
+                {showOrderPanel && (
+                  <div className="space-y-1.5 pt-1">
+                    {orderedExecutiveLeaders.map((ldr, idx) => (
+                      <div
+                        key={ldr.id || idx}
+                        draggable
+                        onDragStart={(e) => {
+                          setDragOfficialId(ldr.id);
+                          try {
+                            e.dataTransfer.effectAllowed = 'move';
+                            e.dataTransfer.setData('text/plain', String(ldr.id));
+                          } catch {}
+                        }}
+                        onDragOver={(e) => {
+                          e.preventDefault();
+                          try {
+                            e.dataTransfer.dropEffect = 'move';
+                          } catch {}
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const sourceId = dragOfficialId || e.dataTransfer?.getData('text/plain');
+                          if (!sourceId || sourceId === ldr.id) {
+                            setDragOfficialId(null);
+                            return;
+                          }
+                          const fromIdx = orderedExecutiveLeaders.findIndex((x) => x.id === sourceId);
+                          if (fromIdx >= 0) moveLeaderIndex(fromIdx, idx);
+                          setDragOfficialId(null);
+                        }}
+                        onDragEnd={() => setDragOfficialId(null)}
+                        className={`p-2.5 rounded-xl border flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing transition ${
+                          dragOfficialId === ldr.id
+                            ? 'border-[#0E7C86] bg-teal-50/60 dark:bg-teal-950/30'
+                            : 'border-slate-200/80 dark:border-white/[0.08] bg-slate-50/70 dark:bg-[#0B1320]'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <GripVertical className="w-4 h-4 text-slate-400 shrink-0" />
+                          <span className="w-5 h-5 rounded-full bg-[#0E7C86]/15 text-[#0E7C86] text-[10px] font-bold flex items-center justify-center shrink-0 tabular-nums">
+                            {idx + 1}
+                          </span>
+                          <div className="min-w-0">
+                            <div className="text-xs font-semibold text-[#0F2A4A] dark:text-white truncate">
+                              {toTitleCase(ldr.name)}
+                            </div>
+                            <div className="text-[10.5px] text-slate-500 truncate">
+                              {ldr.designation || (ldr.role === 'director' ? 'Union director' : 'Union Official')}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            disabled={idx === 0}
+                            onClick={() => moveLeaderIndex(idx, idx - 1)}
+                            className="w-7 h-7 rounded-lg border border-slate-200 dark:border-white/[0.1] flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                            title="Move up"
+                          >
+                            <ArrowUp className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={idx === orderedExecutiveLeaders.length - 1}
+                            onClick={() => moveLeaderIndex(idx, idx + 1)}
+                            className="w-7 h-7 rounded-lg border border-slate-200 dark:border-white/[0.1] flex items-center justify-center text-slate-600 dark:text-slate-300 disabled:opacity-30 cursor-pointer"
+                            title="Move down"
+                          >
+                            <ArrowDown className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
             <DataTable
               rows={unionOfficials}
               columns={officialColumns}

@@ -18,6 +18,7 @@ import { printFineArtsProgramList } from '../../utils/programListPrint';
 import { findCrossWingDateClashes, formatDateClashMessage } from '../../utils/dateClash';
 import { formatWingDisplayName } from '@/utils/format';
 import { WingDocumentsSection } from './WingDocumentsSection';
+import { isWingProgramCompleted } from '../../utils/wingProgramRules';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -96,9 +97,10 @@ export const WingProgramsScreen = ({
       .filter((p) => p.type !== 'meeting')
       .filter((p) => (selectedWingId === 'all' ? true : p.wingId === selectedWingId))
       .filter((p) => {
-        if (filter === 'today') return p.date === todayStr;
-        if (filter === 'completed') return p.status === 'completed';
-        if (filter === 'upcoming') return p.status !== 'completed' && (!p.date || p.date >= todayStr);
+        const completed = isWingProgramCompleted(p);
+        if (filter === 'today') return p.date === todayStr && !completed;
+        if (filter === 'completed') return completed;
+        if (filter === 'upcoming') return !completed;
         return true;
       })
       .filter((p) => {
@@ -297,8 +299,9 @@ export const WingProgramsScreen = ({
             {filteredPrograms.map((prog, idx) => {
               const wing = wingsMap[prog.wingId];
               const regCount = Array.isArray(prog.registeredStudents) ? prog.registeredStudents.length : 0;
+              const completed = isWingProgramCompleted(prog);
               const statusTag =
-                prog.status === 'completed' ? (
+                completed ? (
                   <Tag variant="success">{tr('Completed', 'പൂർത്തിയായി')}</Tag>
                 ) : prog.spotRegistrationOpen ? (
                   <Tag variant="teal">{tr('Spot open', 'സ്പോട്ട് ഓപ്പൺ')}</Tag>

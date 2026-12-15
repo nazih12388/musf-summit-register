@@ -11,6 +11,7 @@ import {
   EmptyState
 } from '@/components/ui';
 import { toTitleCase } from '@/utils/format';
+import { useApp } from '../../../context/AppContext';
 import { useLanguage } from '../../../context/LanguageContext';
 
 export const UnionLeadersScreen = ({
@@ -21,6 +22,7 @@ export const UnionLeadersScreen = ({
   onBack
 }) => {
   const { tr } = useLanguage();
+  const { settings = {} } = useApp();
   const [activeTab, setActiveTab] = useState('executives');
   const [selectedLeader, setSelectedLeader] = useState(null);
 
@@ -29,17 +31,25 @@ export const UnionLeadersScreen = ({
     [wings]
   );
 
-  const executives = useMemo(
-    () =>
-      (unionOfficials || []).filter(
-        (o) =>
-          o.category === 'executive' ||
-          o.role === 'executive' ||
-          o.assignedWingId === 'all' ||
-          !o.assignedWingId
-      ),
-    [unionOfficials]
-  );
+  const executives = useMemo(() => {
+    const filtered = (unionOfficials || []).filter(
+      (o) =>
+        o.category === 'executive' ||
+        o.role === 'executive' ||
+        o.role === 'director' ||
+        (Array.isArray(o.roles) && (o.roles.includes('executive') || o.roles.includes('director'))) ||
+        o.assignedWingId === 'all' ||
+        !o.assignedWingId
+    );
+    const orderIds = Array.isArray(settings?.unionLeadersOrder) ? settings.unionLeadersOrder : [];
+    if (orderIds.length === 0) return filtered;
+    const rankMap = new Map(orderIds.map((id, i) => [id, i]));
+    return [...filtered].sort((a, b) => {
+      const ra = rankMap.has(a.id) ? rankMap.get(a.id) : 9999;
+      const rb = rankMap.has(b.id) ? rankMap.get(b.id) : 9999;
+      return ra - rb;
+    });
+  }, [unionOfficials, settings?.unionLeadersOrder]);
 
   const conveners = useMemo(
     () => (unionOfficials || []).filter((o) => !executives.some((e) => e.id === o.id)),

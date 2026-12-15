@@ -89,7 +89,7 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
       return { tab: 'wings', wingSegment: 'leaders', initialWingId: null };
     }
     if (key === 'programs') {
-      return { tab: 'programs', programSegment: opts.segment || 'upcoming' };
+      return { tab: 'programs', ...(opts.segment ? { programSegment: opts.segment } : {}) };
     }
     if (key === 'summit' || key === 'fine_arts_summit') {
       return { tab: 'programs', programSegment: 'summit' };

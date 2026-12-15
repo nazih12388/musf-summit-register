@@ -5,6 +5,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import {
   Bell,
+  BellRing,
   Sparkles,
   X,
   CheckCheck,
@@ -13,6 +14,13 @@ import {
   ShieldCheck,
   ExternalLink
 } from 'lucide-react';
+import {
+  enablePushNotifications,
+  getNotificationPermissionState,
+  listenForegroundFcmMessages,
+  showNativeBrowserNotification,
+  syncExistingFcmToken
+} from '../../services/fcmService';
 
 export const BroadcastNotificationPopup = ({ setActiveTab }) => {
   const { currentUser } = useAuth();
@@ -31,6 +39,8 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
   const [forceOpen, setForceOpen] = useState(false);
   const [selectedNotifId, setSelectedNotifId] = useState(null);
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [pushPerm, setPushPerm] = useState(() => getNotificationPermissionState());
+  const [pushBusy, setPushBusy] = useState(false);
   const recordedSeenInMountRef = useRef(new Set());
 
   const userIdentityKeys = useMemo(() => {
@@ -98,6 +108,42 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
     });
   }, [relevantNotifs, currentUser, userNotifsLoaded, seenNotificationIds, userIdentityKeys]);
 
+  // Silently sync FCM token once per user session if permission is already granted
+  useEffect(() => {
+    if (!currentUser) return;
+    setPushPerm(getNotificationPermissionState());
+    if (getNotificationPermissionState() === 'granted') {
+      syncExistingFcmToken({ role: currentUser.role });
+    }
+    let unsubscribe = () => {};
+    listenForegroundFcmMessages((payload) => {
+      const title = payload?.notification?.title || payload?.data?.title;
+      const body = payload?.notification?.body || payload?.data?.body;
+      if (title) {
+        showNativeBrowserNotification({
+          title,
+          body,
+          tag: payload?.data?.notifId ? `musf-notif-${payload.data.notifId}` : 'musf-union-push'
+        });
+      }
+    }).then((unsub) => {
+      unsubscribe = typeof unsub === 'function' ? unsub : () => {};
+    });
+    return () => {
+      unsubscribe();
+    };
+  }, [currentUser]);
+
+  const handleEnablePushFromPopup = async () => {
+    setPushBusy(true);
+    try {
+      const res = await enablePushNotifications({ role: currentUser?.role });
+      setPushPerm(res.permission || getNotificationPermissionState());
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
   // As soon as genuinely unseen notifications arrive, queue them to show AND persist as seen in Firestore immediately
   useEffect(() => {
     if (!currentUser || !userNotifsLoaded || unseenPopupNotifs.length === 0) return;
@@ -110,6 +156,16 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
 
     setQueuedPopupIds(prev => Array.from(new Set([...prev, ...newlyShownIds])));
     markNotificationsSeen?.(newlyShownIds, userIdentityKeys);
+
+    // Trigger native browser/system notification for the newest genuinely unseen item
+    const newestUnseen = unseenPopupNotifs[0];
+    if (newestUnseen && getNotificationPermissionState() === 'granted') {
+      showNativeBrowserNotification({
+        title: newestUnseen.title || 'MUSF Union Notice',
+        body: newestUnseen.message || '',
+        tag: `musf-notif-${newestUnseen.id}`
+      });
+    }
   }, [currentUser, userNotifsLoaded, unseenPopupNotifs, markNotificationsSeen, userIdentityKeys]);
 
   const queuedNotifs = useMemo(
@@ -224,14 +280,28 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => handleDismiss(currentNotif.id)}
-              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
-              title="Close announcement"
-            >
-              <X className="w-5 h-5" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {pushPerm === 'default' && (
+                <button
+                  type="button"
+                  disabled={pushBusy}
+                  onClick={handleEnablePushFromPopup}
+                  className="px-2.5 py-1.5 rounded-xl bg-teal-50 dark:bg-teal-950/60 border border-teal-200 dark:border-teal-800 text-[11px] font-semibold text-[#0E7C86] dark:text-teal-300 inline-flex items-center gap-1 hover:bg-teal-100 transition cursor-pointer disabled:opacity-50"
+                  title="Enable push notifications"
+                >
+                  <BellRing className="w-3.5 h-3.5" />
+                  <span>{pushBusy ? 'Enabling...' : 'Enable notifications'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleDismiss(currentNotif.id)}
+                className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                title="Close announcement"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
           </div>
 
           {/* Animated Notification Content Area */}

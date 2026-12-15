@@ -126,7 +126,7 @@ service cloud.firestore {
         request.auth.uid == userId &&
         (
           request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer', 'director'] ||
-          request.resource.data.keys().hasOnly(['uid', 'seenNotificationIds', 'lastSeenNotificationAt', 'updatedAt'])
+          request.resource.data.keys().hasOnly(['uid', 'seenNotificationIds', 'lastSeenNotificationAt', 'fcmToken', 'fcmTokens', 'pushEnabled', 'pushUpdatedAt', 'updatedAt'])
         )
       );
       allow update: if isAdmin() || (
@@ -134,7 +134,7 @@ service cloud.firestore {
         request.auth.uid == userId &&
         (
           request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer', 'director'] ||
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenNotificationIds', 'lastSeenNotificationAt', 'updatedAt'])
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenNotificationIds', 'lastSeenNotificationAt', 'fcmToken', 'fcmTokens', 'pushEnabled', 'pushUpdatedAt', 'updatedAt'])
         )
       );
       allow delete: if isAdmin();

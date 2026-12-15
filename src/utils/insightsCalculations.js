@@ -6,6 +6,7 @@ import {
 } from './reportCalculations';
 import { formatWingDisplayName, toSentenceCase, toTitleCase } from './format';
 import { resolveDriveImageUrl, getDriveImageFallbackUrl } from '../services/driveUploadService';
+import { isWingProgramCompleted } from './wingProgramRules';
 
 export const ACTIVITY_CATEGORIES = [
   'Academic',
@@ -325,13 +326,11 @@ export function computeDirectorUnionInsights({
   });
   const averageAttendancePct = attMarked > 0 ? Math.round((attPresent / attMarked) * 100) : null;
 
-  const wingProgsConducted = nonMeetingWingProgs.filter(
-    (wp) => wp.status === 'completed' || (wp.date && wp.date < today && wp.status !== 'upcoming')
-  );
+  const wingProgsConducted = nonMeetingWingProgs.filter((wp) => isWingProgramCompleted(wp));
 
   const monthBuckets = {};
   nonMeetingWingProgsAll
-    .filter((wp) => wp.status === 'completed' || (wp.date && wp.date < today && wp.status !== 'upcoming'))
+    .filter((wp) => isWingProgramCompleted(wp))
     .forEach((wp) => {
       const mKey = extractMonthKey(wp.date);
       if (!mKey) return;
@@ -385,9 +384,7 @@ export function computeDirectorUnionInsights({
   // Sub-committees graph rows (strictly for Union Insights)
   const subCommitteeGraphRows = (wings || []).map((w) => {
     const wProgs = nonMeetingWingProgs.filter((wp) => wp.wingId === w.id);
-    const conducted = wProgs.filter(
-      (wp) => wp.status === 'completed' || (wp.date && wp.date < today && wp.status !== 'upcoming')
-    ).length;
+    const conducted = wProgs.filter((wp) => isWingProgramCompleted(wp)).length;
     const upcoming = Math.max(0, wProgs.length - conducted);
     const reachedSet = new Set();
     wProgs.forEach((wp) => {
@@ -457,9 +454,7 @@ export function computeDirectorWingsInsights({
         wp.type !== 'meeting' &&
         matchesTimeScope(wp.date)
     );
-    const conducted = wProgs.filter(
-      (wp) => wp.status === 'completed' || (wp.date && wp.date < today && wp.status !== 'upcoming')
-    ).length;
+    const conducted = wProgs.filter((wp) => isWingProgramCompleted(wp)).length;
     const upcomingCount = Math.max(0, wProgs.length - conducted);
 
     const reachedSet = new Set();

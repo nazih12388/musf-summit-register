@@ -54,6 +54,7 @@ import { ClassWiseActivityReportModal } from '../reports/ClassWiseActivityReport
 import { printHtmlDocument } from '../../utils/printHelper';
 import { printSingleStudentReport } from '../../utils/studentReportPrint';
 import { buildUnifiedUnionAccount } from '../../utils/unionAccount';
+import { isWingProgramCompleted } from '../../utils/wingProgramRules';
 import { formatWingDisplayName, toSentenceCase, toTitleCase } from '@/utils/format';
 import { resolveDriveImageUrl, getDriveImageFallbackUrl } from '../../services/driveUploadService';
 import {
@@ -278,7 +279,8 @@ export const DirectorDashboard = () => {
   const [calendarPickerOpen, setCalendarPickerOpen] = useState(false);
   const [calendarNavMonth, setCalendarNavMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [financeSheetOpen, setFinanceSheetOpen] = useState(false);
-  const [financeSubTab, setFinanceSubTab] = useState('classes'); // classes | pending | expenses
+  const [financeSubTab, setFinanceSubTab] = useState('classes'); // classes | students | expenses
+  const [financeStudentFilter, setFinanceStudentFilter] = useState('pending'); // pending | paid
   const [financeClassFilter, setFinanceClassFilter] = useState('all');
 
   const [reqFilter, setReqFilter] = useState('pending'); // pending | approved | rejected
@@ -399,46 +401,82 @@ export const DirectorDashboard = () => {
     [accountBook, payments, dues, subscriptions, students, wings, classesMap, settings?.fundOpeningBalance]
   );
 
-  const classPaymentRows = useMemo(() => {
+  const annualSubFee = Number(settings?.annualSubscriptionFee) || 1000;
+
+  const unionFinanceSummary = useMemo(() => {
     const activeStudents = (students || []).filter((s) => !s.isArchived);
     const stuAccMap = Object.fromEntries((unionFinance.studentAccounts || []).map((a) => [a.studentId, a]));
-    return (classes || []).map((cl) => {
-      const clStudents = activeStudents.filter((s) => s.classId === cl.id);
-      let paidTotal = 0;
-      let pendingTotal = 0;
-      let pendingStudentsCount = 0;
-      clStudents.forEach((st) => {
-        const acc = stuAccMap[st.id];
-        if (!acc) return;
-        paidTotal += acc.paidAmount || 0;
-        pendingTotal += acc.pendingAmount || 0;
-        if ((acc.pendingAmount || 0) > 0) pendingStudentsCount += 1;
-      });
+
+    let paidStudentsCount = 0;
+    let totalSubscriptionTarget = 0;
+    let totalCollectedFromStudents = 0;
+    let totalPendingAll = 0;
+
+    const studentRows = activeStudents.map((st) => {
+      const acc = stuAccMap[st.id] || { paidAmount: 0, pendingAmount: 0, pendingItems: [] };
+      const paid = Number(acc.paidAmount) || 0;
+      const duesPending = Number(acc.pendingAmount) || 0;
+      const subShortfall = Math.max(0, annualSubFee - paid);
+      const effectivePending = duesPending > 0 ? duesPending : subShortfall;
+      totalSubscriptionTarget += annualSubFee;
+      totalCollectedFromStudents += paid;
+      totalPendingAll += effectivePending;
+      if (paid > 0) paidStudentsCount += 1;
+
+      const clsName = (st.classId && classesMap?.[st.classId]?.name) || st.className || 'Class';
+      return {
+        studentId: st.id,
+        name: st.name || 'Student',
+        cicNo: st.cicNo || '',
+        classId: st.classId || '',
+        className: toSentenceCase(clsName),
+        paidAmount: paid,
+        pendingAmount: effectivePending,
+        pendingItems: acc.pendingItems || []
+      };
+    });
+
+    const classRows = (classes || []).map((cl) => {
+      const clRows = studentRows.filter((r) => r.classId === cl.id);
+      const paidCnt = clRows.filter((r) => r.paidAmount > 0).length;
+      const pendCnt = clRows.filter((r) => r.pendingAmount > 0).length;
+      const paidTotal = clRows.reduce((s, r) => s + r.paidAmount, 0);
+      const pendingTotal = clRows.reduce((s, r) => s + r.pendingAmount, 0);
+      const targetTotal = clRows.length * annualSubFee;
       return {
         classId: cl.id,
         className: toSentenceCase(cl.name || cl.id),
-        totalStudents: clStudents.length,
+        totalStudents: clRows.length,
+        paidCount: paidCnt,
+        pendingStudentsCount: pendCnt,
         paidTotal,
         pendingTotal,
-        pendingStudentsCount
+        targetTotal
       };
     });
-  }, [classes, students, unionFinance.studentAccounts]);
 
-  const pendingStudentRows = useMemo(() => {
-    const activeStuMap = Object.fromEntries(
-      (students || []).filter((s) => !s.isArchived).map((s) => [s.id, s])
-    );
-    return (unionFinance.studentAccounts || [])
-      .filter((a) => (a.pendingAmount || 0) > 0)
-      .map((a) => {
-        const st = activeStuMap[a.studentId];
-        const clsId = st?.classId || '';
-        const clsName = (clsId && classesMap?.[clsId]?.name) || a.className || 'Class';
-        return { ...a, classId: clsId, className: toSentenceCase(clsName) };
-      })
-      .filter((a) => financeClassFilter === 'all' || a.classId === financeClassFilter);
-  }, [unionFinance.studentAccounts, students, classesMap, financeClassFilter]);
+    return {
+      totalStudents: activeStudents.length,
+      paidStudentsCount,
+      pendingStudentsCount: studentRows.filter((r) => r.pendingAmount > 0).length,
+      totalSubscriptionTarget,
+      totalCollectedFromStudents,
+      totalPendingAll,
+      studentRows,
+      classRows
+    };
+  }, [students, unionFinance.studentAccounts, annualSubFee, classesMap, classes]);
+
+  const filteredFinanceStudentRows = useMemo(() => {
+    return (unionFinanceSummary.studentRows || [])
+      .filter((r) => (financeClassFilter === 'all' ? true : r.classId === financeClassFilter))
+      .filter((r) => (financeStudentFilter === 'paid' ? r.paidAmount > 0 : r.pendingAmount > 0))
+      .sort((a, b) =>
+        financeStudentFilter === 'paid'
+          ? b.paidAmount - a.paidAmount
+          : b.pendingAmount - a.pendingAmount
+      );
+  }, [unionFinanceSummary.studentRows, financeClassFilter, financeStudentFilter]);
 
   const expenseRows = useMemo(
     () => [...(unionFinance.ledgerChrono || [])].filter((r) => (r.expenseAmount || 0) > 0).reverse(),
@@ -530,11 +568,15 @@ export const DirectorDashboard = () => {
   }, [scopeMonth, scopeSelectedDates, calendarNavMonth]);
 
   const programDatesInNavMonth = useMemo(() => {
-    const map = new Set();
+    const map = new Map();
     (wingPrograms || []).forEach((wp) => {
       if (wp?.status === 'cancelled' || wp?.type === 'meeting') return;
       const d = String(wp?.date || '').slice(0, 10);
-      if (d && d.startsWith(calendarNavMonth)) map.add(d);
+      if (d && d.startsWith(calendarNavMonth)) {
+        const list = map.get(d) || [];
+        list.push(wp.title || 'Program');
+        map.set(d, list);
+      }
     });
     return map;
   }, [wingPrograms, calendarNavMonth]);
@@ -548,7 +590,8 @@ export const DirectorDashboard = () => {
     for (let i = 0; i < firstDay; i++) cells.push(null);
     for (let d = 1; d <= daysInMonth; d++) {
       const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-      cells.push({ day: d, iso, hasEvents: programDatesInNavMonth.has(iso) });
+      const evTitles = programDatesInNavMonth.get(iso) || [];
+      cells.push({ day: d, iso, hasEvents: evTitles.length > 0, evTitles });
     }
     return cells;
   }, [calendarNavMonth, programDatesInNavMonth]);
@@ -912,21 +955,27 @@ export const DirectorDashboard = () => {
             </button>
           </div>
 
-          <div className="grid grid-cols-3 gap-2">
-            <div className="px-3 py-2.5 rounded-2xl bg-white/10 border border-white/15">
-              <div className="text-[11px] font-medium text-teal-100/90">Students</div>
+          <div className="grid grid-cols-4 gap-2">
+            <div className="px-2.5 py-2.5 rounded-2xl bg-white/10 border border-white/15">
+              <div className="text-[10.5px] font-medium text-teal-100/90">Students</div>
               <div className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
                 {overviewInsights.totalStudents}
               </div>
             </div>
-            <div className="px-3 py-2.5 rounded-2xl bg-white/10 border border-white/15">
-              <div className="text-[11px] font-medium text-teal-100/90">Conducted</div>
+            <div className="px-2.5 py-2.5 rounded-2xl bg-white/10 border border-white/15">
+              <div className="text-[10.5px] font-medium text-teal-100/90">Conducted</div>
               <div className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
                 {overviewInsights.wingProgramsConducted}
               </div>
             </div>
-            <div className="px-3 py-2.5 rounded-2xl bg-white/10 border border-white/15">
-              <div className="text-[11px] font-medium text-teal-100/90">Requests</div>
+            <div className="px-2.5 py-2.5 rounded-2xl bg-white/10 border border-white/15">
+              <div className="text-[10.5px] font-medium text-teal-100/90">Upcoming</div>
+              <div className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
+                {Math.max(0, overviewInsights.wingProgramsTotal - overviewInsights.wingProgramsConducted)}
+              </div>
+            </div>
+            <div className="px-2.5 py-2.5 rounded-2xl bg-white/10 border border-white/15">
+              <div className="text-[10.5px] font-medium text-teal-100/90">Requests</div>
               <div className="text-base sm:text-lg font-bold text-white tabular-nums mt-0.5">
                 {reqCounts.pending}
               </div>
@@ -2250,12 +2299,20 @@ export const DirectorDashboard = () => {
                 {selectedWingDetail.programs.length === 0 ? (
                   <p className="text-slate-400 text-center py-3">No sub committee programs logged yet.</p>
                 ) : (
-                  selectedWingDetail.programs.map((wp) => (
+                  selectedWingDetail.programs.map((wp) => {
+                    const completed = isWingProgramCompleted(wp);
+                    return (
                     <div key={wp.id} className="p-3 rounded-xl border border-slate-200 dark:border-white/[0.1] space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[#0F2A4A] dark:text-white">{wp.title}</span>
-                        <span className="px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] text-[11px] font-medium">
-                          {toSentenceCase(wp.status || 'upcoming')}
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                            completed
+                              ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                              : 'bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86]'
+                          }`}
+                        >
+                          {completed ? 'Completed' : toSentenceCase(wp.status || 'upcoming')}
                         </span>
                       </div>
                       <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
@@ -2274,7 +2331,8 @@ export const DirectorDashboard = () => {
                         )}
                       </div>
                     </div>
-                  ))
+                  );
+                  })
                 )}
               </div>
 
@@ -2490,7 +2548,7 @@ export const DirectorDashboard = () => {
                           : [...prev, cell.iso].sort()
                       );
                     }}
-                    className={`relative min-h-[40px] rounded-xl text-xs font-semibold flex flex-col items-center justify-center cursor-pointer transition border ${
+                    className={`relative min-h-[54px] p-1 rounded-xl text-xs font-semibold flex flex-col items-center justify-start cursor-pointer transition border ${
                       isSelected
                         ? 'bg-[#0E7C86] border-[#0E7C86] text-white'
                         : cell.hasEvents
@@ -2498,13 +2556,23 @@ export const DirectorDashboard = () => {
                           : 'bg-slate-50 dark:bg-[#0B1320] border-slate-200/70 dark:border-white/[0.06] text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <span className="tabular-nums">{cell.day}</span>
+                    <span className="tabular-nums text-[11px]">{cell.day}</span>
                     {cell.hasEvents && (
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full mt-0.5 ${
-                          isSelected ? 'bg-white' : 'bg-emerald-500'
-                        }`}
-                      />
+                      <div className="w-full space-y-0.5 mt-0.5">
+                        <div
+                          className={`text-[8px] leading-tight font-semibold truncate w-full text-center ${
+                            isSelected ? 'text-white/95' : 'text-emerald-800 dark:text-emerald-200'
+                          }`}
+                          title={cell.evTitles.join(', ')}
+                        >
+                          {cell.evTitles[0]}
+                        </div>
+                        {cell.evTitles.length > 1 && (
+                          <div className={`text-[7.5px] leading-none text-center ${isSelected ? 'text-white/80' : 'text-emerald-700 dark:text-emerald-300'}`}>
+                            +{cell.evTitles.length - 1}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </button>
                 );
@@ -2547,12 +2615,12 @@ export const DirectorDashboard = () => {
           </div>
         </Sheet>
 
-        {/* Union Finance & Payments Sheet (Income, Expense, Class-wise & Pending Students) */}
+        {/* Union Finance & Payments Sheet (Subscription, Income, Expense, Class-wise & Paid/Pending) */}
         <Sheet
           isOpen={financeSheetOpen}
           onClose={() => setFinanceSheetOpen(false)}
-          title="Union finance & payments"
-          subtitle="Total income, expenses, class-wise totals & pending students"
+          title="Union finance & subscription"
+          subtitle={`Annual subscription: ₹${annualSubFee.toLocaleString('en-IN')}/student • ${unionFinanceSummary.paidStudentsCount}/${unionFinanceSummary.totalStudents} students paid`}
         >
           <div className="space-y-4 text-xs">
             <div className="grid grid-cols-2 gap-2.5">
@@ -2561,26 +2629,35 @@ export const DirectorDashboard = () => {
                 <div className="text-lg font-bold text-emerald-800 dark:text-emerald-200 tabular-nums mt-0.5">
                   ₹{(unionFinance.summary?.totalIncome || 0).toLocaleString('en-IN')}
                 </div>
+                <div className="text-[10px] text-emerald-700/80 dark:text-emerald-300/80 tabular-nums">
+                  {unionFinanceSummary.paidStudentsCount}/{unionFinanceSummary.totalStudents} paid union fee
+                </div>
               </div>
               <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25">
                 <div className="text-[11px] font-medium text-rose-700 dark:text-rose-300">Total expense</div>
                 <div className="text-lg font-bold text-rose-800 dark:text-rose-200 tabular-nums mt-0.5">
                   ₹{(unionFinance.summary?.totalExpense || 0).toLocaleString('en-IN')}
                 </div>
+                <div className="text-[10px] text-rose-700/80 dark:text-rose-300/80 tabular-nums">
+                  {expenseRows.length} expense entries
+                </div>
               </div>
               <div className="p-3 rounded-2xl bg-teal-50/70 dark:bg-teal-950/30 border border-[#0E7C86]/25">
-                <div className="text-[11px] font-medium text-[#0E7C86] dark:text-teal-300">Net balance</div>
+                <div className="text-[11px] font-medium text-[#0E7C86] dark:text-teal-300">Union balance</div>
                 <div className="text-lg font-bold text-[#0F2A4A] dark:text-white tabular-nums mt-0.5">
                   ₹{(unionFinance.summary?.closingBalance || 0).toLocaleString('en-IN')}
+                </div>
+                <div className="text-[10px] text-slate-500 tabular-nums">
+                  Available net balance
                 </div>
               </div>
               <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-500/25">
                 <div className="text-[11px] font-medium text-amber-700 dark:text-amber-300">Total pending</div>
                 <div className="text-lg font-bold text-amber-800 dark:text-amber-200 tabular-nums mt-0.5">
-                  ₹{(unionFinance.summary?.balancePendingTotal || 0).toLocaleString('en-IN')}
+                  ₹{unionFinanceSummary.totalPendingAll.toLocaleString('en-IN')}
                 </div>
                 <div className="text-[10px] text-amber-700/80 dark:text-amber-300/80 tabular-nums">
-                  {unionFinance.summary?.balancePendingStudentsCount || 0} students pending
+                  {unionFinanceSummary.pendingStudentsCount} students pending
                 </div>
               </div>
             </div>
@@ -2588,7 +2665,7 @@ export const DirectorDashboard = () => {
             <div className="grid grid-cols-3 gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-[#0B1320]">
               {[
                 { id: 'classes', label: 'Class totals' },
-                { id: 'pending', label: `Pending (${pendingStudentRows.length})` },
+                { id: 'students', label: 'Paid / Pending' },
                 { id: 'expenses', label: `Expenses (${expenseRows.length})` }
               ].map((t) => (
                 <button
@@ -2608,23 +2685,23 @@ export const DirectorDashboard = () => {
 
             {financeSubTab === 'classes' && (
               <div className="space-y-2">
-                {classPaymentRows.length === 0 ? (
+                {unionFinanceSummary.classRows.length === 0 ? (
                   <p className="text-center text-slate-400 py-4">No class payment data yet.</p>
                 ) : (
-                  classPaymentRows.map((row) => (
+                  unionFinanceSummary.classRows.map((row) => (
                     <button
                       key={row.classId}
                       type="button"
                       onClick={() => {
                         setFinanceClassFilter(row.classId);
-                        setFinanceSubTab('pending');
+                        setFinanceSubTab('students');
                       }}
                       className="w-full text-left p-3 rounded-2xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200/80 dark:border-white/[0.08] hover:border-[#0E7C86]/60 flex items-center justify-between gap-2 cursor-pointer"
                     >
                       <div className="min-w-0">
                         <div className="font-bold text-[#0F2A4A] dark:text-white">{row.className}</div>
                         <div className="text-[11px] text-slate-500 tabular-nums">
-                          {row.totalStudents} students &bull; Paid: ₹{row.paidTotal.toLocaleString('en-IN')}
+                          {row.paidCount}/{row.totalStudents} paid &bull; Collected: ₹{row.paidTotal.toLocaleString('en-IN')} / ₹{row.targetTotal.toLocaleString('en-IN')}
                         </div>
                       </div>
                       <div className="text-right shrink-0">
@@ -2633,7 +2710,7 @@ export const DirectorDashboard = () => {
                         </div>
                         {row.pendingStudentsCount > 0 && (
                           <div className="text-[10px] text-slate-400 tabular-nums">
-                            {row.pendingStudentsCount} students
+                            {row.pendingStudentsCount} pending
                           </div>
                         )}
                       </div>
@@ -2643,8 +2720,27 @@ export const DirectorDashboard = () => {
               </div>
             )}
 
-            {financeSubTab === 'pending' && (
+            {financeSubTab === 'students' && (
               <div className="space-y-2.5">
+                <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-slate-100 dark:bg-[#0B1320]">
+                  {[
+                    { id: 'pending', label: 'Pending' },
+                    { id: 'paid', label: 'Paid' }
+                  ].map((f) => (
+                    <button
+                      key={f.id}
+                      type="button"
+                      onClick={() => setFinanceStudentFilter(f.id)}
+                      className={`min-h-[36px] rounded-lg text-xs font-semibold cursor-pointer ${
+                        financeStudentFilter === f.id
+                          ? 'bg-[#0E7C86] text-white'
+                          : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
                 <select
                   value={financeClassFilter}
                   onChange={(e) => setFinanceClassFilter(e.target.value)}
@@ -2655,10 +2751,10 @@ export const DirectorDashboard = () => {
                     <option key={c.id} value={c.id}>{c.name}</option>
                   ))}
                 </select>
-                {pendingStudentRows.length === 0 ? (
-                  <p className="text-center text-slate-400 py-4">No pending payments in this filter.</p>
+                {filteredFinanceStudentRows.length === 0 ? (
+                  <p className="text-center text-slate-400 py-4">No students in this filter.</p>
                 ) : (
-                  pendingStudentRows.map((st) => (
+                  filteredFinanceStudentRows.map((st) => (
                     <div
                       key={st.studentId}
                       className="p-3 rounded-2xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200/80 dark:border-white/[0.08] space-y-1"
@@ -2669,14 +2765,20 @@ export const DirectorDashboard = () => {
                             {toTitleCase(st.name)}
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            CIC {st.cicNo || '—'} &bull; {st.className} &bull; Paid: ₹{(st.paidAmount || 0).toLocaleString('en-IN')}
+                            CIC {st.cicNo || '—'} &bull; {st.className} &bull; Paid: ₹{st.paidAmount.toLocaleString('en-IN')}
                           </div>
                         </div>
-                        <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold tabular-nums shrink-0">
-                          ₹{(st.pendingAmount || 0).toLocaleString('en-IN')}
-                        </span>
+                        {financeStudentFilter === 'paid' ? (
+                          <span className="px-2.5 py-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-bold tabular-nums shrink-0">
+                            ₹{st.paidAmount.toLocaleString('en-IN')}
+                          </span>
+                        ) : (
+                          <span className="px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 font-bold tabular-nums shrink-0">
+                            ₹{st.pendingAmount.toLocaleString('en-IN')}
+                          </span>
+                        )}
                       </div>
-                      {Array.isArray(st.pendingItems) && st.pendingItems.length > 0 && (
+                      {Array.isArray(st.pendingItems) && st.pendingItems.length > 0 && financeStudentFilter === 'pending' && (
                         <div className="text-[10.5px] text-slate-500 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
                           {st.pendingItems.map((it) => `${it.feeName} (₹${it.amount})`).join(', ')}
                         </div>

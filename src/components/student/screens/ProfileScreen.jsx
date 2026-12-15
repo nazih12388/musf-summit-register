@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import {
+  BellRing,
   Globe,
   Moon,
   Sun,
@@ -30,6 +31,10 @@ import { ConfirmDialog } from '../../common/ConfirmDialog';
 import { DriveAvatar } from '../../common/DriveAvatar';
 import { useLanguage } from '../../../context/LanguageContext';
 import { useAuth } from '../../../context/AuthContext';
+import {
+  enablePushNotifications,
+  getNotificationPermissionState
+} from '../../../services/fcmService';
 
 export const ProfileScreen = ({
   student,
@@ -59,6 +64,27 @@ export const ProfileScreen = ({
   const [achievementsOpen, setAchievementsOpen] = useState(false);
   const [attendanceOpen, setAttendanceOpen] = useState(false);
   const [manualOpen, setManualOpen] = useState(false);
+  const [pushPerm, setPushPerm] = useState(() => getNotificationPermissionState());
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState('');
+
+  const handleEnablePush = async () => {
+    setPushBusy(true);
+    setPushMessage('');
+    try {
+      const res = await enablePushNotifications({ role: currentUser?.role });
+      setPushPerm(res.permission || getNotificationPermissionState());
+      if (res.ok) {
+        setPushMessage(tr('Push notifications enabled', 'നോട്ടിഫിക്കേഷനുകൾ ഓണാക്കി'));
+      } else if (res.reason === 'denied') {
+        setPushMessage(tr('Blocked in browser settings', 'ബ്രൗസർ സെറ്റിംഗ്സിൽ അനുവദിക്കുക'));
+      } else if (res.reason === 'unsupported') {
+        setPushMessage(tr('Not supported on this browser', 'ഈ ബ്രൗസറിൽ പിന്തുണയില്ല'));
+      }
+    } finally {
+      setPushBusy(false);
+    }
+  };
 
   const localDark = isDark !== undefined ? isDark : document.documentElement.classList.contains('dark');
 
@@ -360,6 +386,39 @@ export const ProfileScreen = ({
                 >
                   {localDark ? tr('Switch to light', 'ലൈറ്റ് ആക്കുക') : tr('Switch to dark', 'ഡാർക്ക് ആക്കുക')}
                 </button>
+              }
+            />
+
+            <ListRow
+              icon={BellRing}
+              iconTone="teal"
+              title={tr('Push notifications', 'പുഷ് നോട്ടിഫിക്കേഷനുകൾ')}
+              subtitle={
+                pushMessage ||
+                (pushPerm === 'granted'
+                  ? tr('Instant alerts enabled on this device', 'ഈ ഉപകരണത്തിൽ അലർട്ടുകൾ ഓണാണ്')
+                  : pushPerm === 'denied'
+                    ? tr('Blocked in browser settings', 'ബ്രൗസർ സെറ്റിംഗ്സിൽ അനുവദിക്കുക')
+                    : pushPerm === 'unsupported'
+                      ? tr('Not supported on this browser', 'ഈ ബ്രൗസറിൽ പിന്തുണയില്ല')
+                      : tr('Get instant updates for events and notices', 'പ്രധാന അറിയിപ്പുകൾ ഉടൻ ലഭിക്കാൻ'))
+              }
+              showChevron={false}
+              action={
+                pushPerm === 'granted' ? (
+                  <span className="px-3 py-1.5 rounded-[8px] bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
+                    {tr('Enabled', 'ഓൺ')}
+                  </span>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={pushBusy || pushPerm === 'unsupported'}
+                    onClick={handleEnablePush}
+                    className="px-3 py-1.5 rounded-[8px] bg-[#0E7C86] text-white text-xs font-medium cursor-pointer disabled:opacity-50"
+                  >
+                    {pushBusy ? tr('Enabling...', 'കാത്തിരിക്കുക...') : tr('Enable notifications', 'അനുവദിക്കുക')}
+                  </button>
+                )
               }
             />
 

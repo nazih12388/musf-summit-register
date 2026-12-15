@@ -11,6 +11,7 @@ import {
   Wallet
 } from 'lucide-react';
 import { useAuth } from '../../../context/AuthContext';
+import { useApp } from '../../../context/AppContext';
 import { useLanguage } from '../../../context/LanguageContext';
 import {
   Hero,
@@ -33,6 +34,7 @@ import {
   useReducedMotionPreference
 } from '@/utils/motion';
 import { getTimeGreeting, toTitleCase } from '@/utils/format';
+import { isWingProgramCompleted } from '../../../utils/wingProgramRules';
 
 const FALLBACK_POSTERS = [
   {
@@ -161,12 +163,12 @@ export const StudentHomeScreen = ({
     return parts.join(' • ');
   }, [student, cl, sec, team]);
 
-  // All upcoming non-meeting programs sorted by date
+  // All upcoming non-meeting programs sorted by date (automatically excludes date+time passed)
   const allUpcomingPrograms = useMemo(() => {
     return [...(wingPrograms || [])]
-      .filter((p) => p.type !== 'meeting' && (p.status === 'upcoming' || !p.date || p.date >= todayStr))
+      .filter((p) => p.type !== 'meeting' && p.status !== 'cancelled' && !isWingProgramCompleted(p))
       .sort((a, b) => String(a.date || '9999-12-31').localeCompare(String(b.date || '9999-12-31')));
-  }, [wingPrograms, todayStr]);
+  }, [wingPrograms]);
 
   const nextProgram = allUpcomingPrograms[0] || null;
   const comingUpPreview = useMemo(() => {
@@ -274,16 +276,27 @@ export const StudentHomeScreen = ({
     setSelectedPoster(slide);
   };
 
-  // Executive Council preview row
+  // Executive Council & Union Directors preview row (sorted by Admin drag-order in settings.unionLeadersOrder)
+  const { settings = {} } = useApp();
   const executiveOfficials = useMemo(() => {
-    return (unionOfficials || []).filter(
+    const filtered = (unionOfficials || []).filter(
       (o) =>
         o.category === 'executive' ||
         o.role === 'executive' ||
+        o.role === 'director' ||
+        (Array.isArray(o.roles) && (o.roles.includes('executive') || o.roles.includes('director'))) ||
         o.assignedWingId === 'all' ||
         !o.assignedWingId
     );
-  }, [unionOfficials]);
+    const orderIds = Array.isArray(settings?.unionLeadersOrder) ? settings.unionLeadersOrder : [];
+    if (orderIds.length === 0) return filtered;
+    const rankMap = new Map(orderIds.map((id, i) => [id, i]));
+    return [...filtered].sort((a, b) => {
+      const ra = rankMap.has(a.id) ? rankMap.get(a.id) : 9999;
+      const rb = rankMap.has(b.id) ? rankMap.get(b.id) : 9999;
+      return ra - rb;
+    });
+  }, [unionOfficials, settings?.unionLeadersOrder]);
 
   const nextWing = nextProgram ? (wings || []).find((w) => w.id === nextProgram.wingId) : null;
   const nextIsRegistered = isStudentRegistered(nextProgram);
@@ -499,7 +512,7 @@ export const StudentHomeScreen = ({
                     <button
                       key={item.program?.id || idx}
                       type="button"
-                      onClick={() => onNavigate('programs', { segment: 'summit' })}
+                      onClick={() => onNavigate('programs', { segment: 'my_programs' })}
                       className="w-full py-2.5 flex items-start justify-between gap-2.5 text-left cursor-pointer hover:opacity-85 transition"
                     >
                       <div className="min-w-0 flex-1">
@@ -602,17 +615,13 @@ export const StudentHomeScreen = ({
                     (s) => s.id === official.studentId || s.cicNo === official.cicNo
                   );
                   const photo = official.photoUrl || official.photo || sObj?.photoUrl || sObj?.photo || '';
-                  const hasRecent = official.lastActive
-                    ? nowTs - new Date(official.lastActive).getTime() < 86400000
-                    : idx < 2;
-
                   return (
                     <AvatarRing
                       key={official.id || idx}
                       name={official.name}
                       subtitle={official.designation || 'Union Official'}
                       photoUrl={photo}
-                      hasRecentPost={hasRecent}
+                      hasRecentPost={true}
                       index={idx}
                       onClick={() => setSelectedLeader(official)}
                     />

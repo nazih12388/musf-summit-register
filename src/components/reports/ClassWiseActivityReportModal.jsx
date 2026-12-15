@@ -51,9 +51,10 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
   // Current selected class object
   const selectedClass = selectedClassId !== 'all' ? classesMap[selectedClassId] : null;
 
-  // Students belonging to the chosen class
+  // Students belonging to the chosen class (active students only)
   const classStudents = useMemo(() => {
     return (students || []).filter(s => {
+      if (s.isArchived) return false;
       if (selectedClassId === 'all') return true;
       return s.classId === selectedClassId;
     });
@@ -88,13 +89,15 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
       filteredWingPrograms.forEach(p => {
         const reg = (p.registeredStudents || []).find(r => r.studentId === student.id || r.cicNo === student.cicNo);
         if (reg) {
+          const hasMarked = reg.attended === true || reg.attended === false;
           registeredWingProgs.push({
             id: p.id,
             title: p.title,
             type: p.type === 'competition' ? 'Competition' : 'General Program',
-            wingName: wingsMap[p.wingId]?.name || 'Union Wing',
+            wingName: wingsMap[p.wingId]?.name || 'Sub committee',
             date: p.date,
             attended: reg.attended === true,
+            hasMarkedAttendance: hasMarked,
             isCompetition: p.type === 'competition',
             programObj: p
           });
@@ -108,13 +111,16 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
         const isEnrolled = progEntries.some(e => e.studentId === student.id || (e.memberIds && e.memberIds.includes(student.id)));
         if (isEnrolled) {
           const res = (programResultsMap[p.id] || []).find(r => r.studentId === student.id || (r.memberIds && r.memberIds.includes(student.id)));
+          const hasMarked = Boolean(res);
+          const isAttended = Boolean(res && !res.isAbsent);
           registeredSummitProgs.push({
             id: p.id,
             title: p.title,
             type: 'Summit Competition',
             wingName: 'Fine Arts Summit',
             date: p.date,
-            attended: Boolean(res),
+            attended: isAttended,
+            hasMarkedAttendance: hasMarked,
             isCompetition: true,
             programObj: p
           });
@@ -122,10 +128,11 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
       });
 
       const allRegistered = [...registeredWingProgs, ...registeredSummitProgs];
-      const attendedCount = allRegistered.filter(p => p.attended).length;
-      const attendancePercent = allRegistered.length > 0 ? Math.round((attendedCount / allRegistered.length) * 100) : 0;
+      const markedPrograms = allRegistered.filter(p => p.hasMarkedAttendance);
+      const attendedCount = markedPrograms.filter(p => p.attended).length;
+      const attendancePercent = markedPrograms.length > 0 ? Math.round((attendedCount / markedPrograms.length) * 100) : null;
 
-      // Competition Wins & 1st Places
+      // Competition Wins & 1st Places (ONLY real 1st/2nd/3rd podium places)
       const competitionWins = [];
       filteredWingPrograms.forEach(p => {
         if (!p.winners) return;
@@ -135,7 +142,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
           if (entry.studentId === student.id || entry.cicNo === student.cicNo || (entry.name && entry.name.toLowerCase().trim() === student.name.toLowerCase().trim())) {
             competitionWins.push({
               programTitle: p.title,
-              wingName: w?.name || 'Union Wing',
+              wingName: w?.name || 'Sub committee',
               place: placeLabel,
               date: p.date
             });
@@ -149,11 +156,25 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
       filteredSummitPrograms.forEach(p => {
         const results = programResultsMap[p.id] || [];
         const res = results.find(r => r.studentId === student.id || (r.memberIds && r.memberIds.includes(student.id)));
-        if (res && res.position) {
+        const posStr = String(res?.position || '').trim();
+        const posLower = posStr.toLowerCase();
+        const isRealPrize =
+          Boolean(posStr) &&
+          posLower !== '-' &&
+          posLower !== 'none' &&
+          posLower !== 'participant' &&
+          (posLower.includes('1st') ||
+            posLower.includes('2nd') ||
+            posLower.includes('3rd') ||
+            posLower.includes('first') ||
+            posLower.includes('second') ||
+            posLower.includes('third') ||
+            ['1', '2', '3'].includes(posLower));
+        if (res && isRealPrize) {
           competitionWins.push({
             programTitle: p.title,
             wingName: 'Fine Arts Summit',
-            place: res.position || `${res.rank} Place`,
+            place: posStr,
             date: p.date
           });
         }
@@ -174,11 +195,15 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
         teamName: studentTeam.name,
         totalPrograms: allRegistered.length,
         attendedCount,
-        attendancePercent,
-        attendancePercentDisplay: allRegistered.length > 0 && attendedCount > 0 ? `${attendancePercent}%` : '-',
+        markedCount: markedPrograms.length,
+        attendancePercent: attendancePercent ?? 0,
+        attendancePercentDisplay: attendancePercent !== null ? `${attendancePercent}%` : '-',
         registeredPrograms: allRegistered,
         competitionWins,
-        firstPlaceWins: competitionWins.filter(w => w.place.includes('1st')).length,
+        firstPlaceWins: competitionWins.filter(w => {
+          const pl = String(w.place || '').toLowerCase();
+          return pl.includes('1st') || pl.includes('first') || pl === '1';
+        }).length,
         certificates: studentCerts
       };
     });
@@ -188,6 +213,7 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
   const summaryMetrics = useMemo(() => {
     const totalStudents = studentReports.length;
     let totalProgramEngagements = 0;
+    let totalMarkedEngagements = 0;
     let totalAttendedEngagements = 0;
     let totalWins = 0;
     let totalFirstPlaces = 0;
@@ -195,14 +221,15 @@ export const ClassWiseActivityReportModal = ({ isOpen, onClose, defaultClassId =
 
     studentReports.forEach(sr => {
       totalProgramEngagements += sr.totalPrograms;
+      totalMarkedEngagements += sr.markedCount || 0;
       totalAttendedEngagements += sr.attendedCount;
       totalWins += sr.competitionWins.length;
       totalFirstPlaces += sr.firstPlaceWins;
       totalCerts += sr.certificates.length;
     });
 
-    const avgAttendance = totalProgramEngagements > 0 && totalAttendedEngagements > 0
-      ? Math.round((totalAttendedEngagements / totalProgramEngagements) * 100)
+    const avgAttendance = totalMarkedEngagements > 0
+      ? Math.round((totalAttendedEngagements / totalMarkedEngagements) * 100)
       : null;
 
     return {
