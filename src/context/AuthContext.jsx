@@ -362,11 +362,12 @@ export const AuthProvider = ({ children }) => {
   const ensureFirebaseAuthSession = async (usernameForAuth, passwordForAuth) => {
     if (!auth) return null;
 
-    const normalizedId = String(usernameForAuth || '')
+    const cleanUsername = String(usernameForAuth || '')
       .trim()
       .toLowerCase()
       .replace(/@musf\.app$/i, '')
-      .replace(/[^a-z0-9._-]/g, '');
+      .replace(/\s+/g, ' ');
+    const normalizedId = cleanUsername.replace(/[^a-z0-9._-]/g, '');
     if (!normalizedId) return null;
 
     const internalEmail = `${normalizedId}@musf.app`;
@@ -398,11 +399,14 @@ export const AuthProvider = ({ children }) => {
       const res = await fetch(migrateUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: usernameForAuth, password: passStr })
+        body: JSON.stringify({ username: cleanUsername, password: passStr })
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) {
         console.warn('[Auth] Legacy migration notice:', data?.error || res.status);
+        if (res.status === 401 && data?.error) {
+          throw new Error(data.error);
+        }
         return null;
       }
 
@@ -416,6 +420,9 @@ export const AuthProvider = ({ children }) => {
         return cred?.user || auth.currentUser || null;
       }
     } catch (migrateErr) {
+      if (migrateErr?.message && !String(migrateErr.message).includes('fetch')) {
+        throw migrateErr;
+      }
       console.warn('[Auth] Legacy migration request failed:', migrateErr?.message || migrateErr);
     }
 

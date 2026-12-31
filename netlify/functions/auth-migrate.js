@@ -147,9 +147,33 @@ function resolveWingIds(official) {
   return arr;
 }
 
+function normVal(v) {
+  return String(v ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function matchesIdentifier(fieldVal, queryNorm) {
+  if (fieldVal == null || fieldVal === '') return false;
+  const str = normVal(fieldVal);
+  if (!str) return false;
+  if (str === queryNorm) return true;
+  if (str.replace(/\s+/g, '') === queryNorm.replace(/\s+/g, '')) return true;
+  if (/^\d+$/.test(str) && /^\d+$/.test(queryNorm) && Number(str) === Number(queryNorm)) {
+    return true;
+  }
+  return false;
+}
+
 async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
-  const trimmedUser = String(usernameRaw || '').trim().toLowerCase().replace(/@musf\.app$/i, '');
-  const candidatePass = passwordRaw ? String(passwordRaw).trim() : '';
+  const trimmedUser = normVal(usernameRaw).replace(/@musf\.app$/i, '');
+  const candidatePass = passwordRaw != null ? String(passwordRaw).trim() : '';
+
+  console.log('[auth-migrate] Lookup identifier:', {
+    normalizedUser: trimmedUser,
+    hasPassword: Boolean(candidatePass)
+  });
 
   if (!trimmedUser) {
     return { ok: false, status: 400, error: 'Username or CIC number is required.' };
@@ -199,14 +223,28 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
   const officials = officialsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
   const teams = teamsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
 
-  // 2. Regular Students (CIC / username / chestNo / id)
-  const student = students.find(
+  // 2. Regular Students (cicNo / cic / cicNumber / admissionNo / username / chestNo / doc id)
+  let student = students.find(
     (s) =>
-      (s.cicNo && String(s.cicNo).toLowerCase().trim() === trimmedUser) ||
-      (s.username && String(s.username).toLowerCase().trim() === trimmedUser) ||
-      (s.chestNo && String(s.chestNo).toLowerCase().trim() === trimmedUser) ||
-      (s.id && String(s.id).toLowerCase().trim() === trimmedUser)
+      matchesIdentifier(s.cicNo, trimmedUser) ||
+      matchesIdentifier(s.cic, trimmedUser) ||
+      matchesIdentifier(s.cicNumber, trimmedUser) ||
+      matchesIdentifier(s.admissionNo, trimmedUser) ||
+      matchesIdentifier(s.username, trimmedUser) ||
+      matchesIdentifier(s.chestNo, trimmedUser) ||
+      matchesIdentifier(s.id, trimmedUser)
   );
+
+  // 2b. Fallback: if student typed their CIC number in the password field
+  if (!student && candidatePass) {
+    const passNorm = normVal(candidatePass);
+    student = students.find(
+      (s) =>
+        matchesIdentifier(s.cicNo, passNorm) ||
+        matchesIdentifier(s.cic, passNorm) ||
+        matchesIdentifier(s.username, passNorm)
+    );
+  }
 
   if (student) {
     const officialMatch = officials.find(
@@ -247,7 +285,7 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
           officialMatch.assignedWingId === 'all');
       const unionRole = isDirectorOff ? 'director' : isOfficialExec ? 'executive' : officialMatch.role || 'convener';
       const wingIdsArr = resolveWingIds(officialMatch);
-      const emailId = normalizeEmailId(student.username || student.cicNo || student.id);
+      const emailId = normalizeEmailId(student.username || student.cicNo || student.cic || student.id);
 
       return {
         ok: true,
@@ -255,12 +293,12 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
         passwordForAuth: candidatePass,
         userDoc: {
           id: student.id,
-          username: student.username || student.cicNo || emailId,
+          username: student.username || String(student.cicNo || student.cic || emailId),
           name: student.name || officialMatch.name || emailId,
           role: unionRole,
           positionId: officialMatch.positionId || null,
           studentId: student.id,
-          cicNo: student.cicNo || null,
+          cicNo: student.cicNo != null ? String(student.cicNo) : (student.cic != null ? String(student.cic) : null),
           classId: student.classId || null,
           teamId: student.teamId || null,
           assignedWingId: isOfficialExec || isDirectorOff ? 'all' : officialMatch.assignedWingId || null,
@@ -271,10 +309,11 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     }
 
     // If student has a custom passwordHash/password set, verify it when a password is supplied
+    const studentCicVal = student.cicNo ?? student.cic ?? '';
     if (student.passwordHash || student.password) {
       const passOk =
         !candidatePass ||
-        candidatePass === String(student.cicNo || '').trim() ||
+        matchesIdentifier(studentCicVal, normVal(candidatePass)) ||
         (student.password && candidatePass === student.password) ||
         (student.passwordHash && verifyPasswordServer(candidatePass, student.passwordHash));
       if (!passOk) {
@@ -289,7 +328,7 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
         t.leader1Id === student.id ||
         t.leader2Id === student.id
     );
-    const emailId = normalizeEmailId(student.username || student.cicNo || student.id);
+    const emailId = normalizeEmailId(student.username || studentCicVal || student.id);
 
     return {
       ok: true,
@@ -297,12 +336,12 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
       passwordForAuth: candidatePass,
       userDoc: {
         id: student.id,
-        username: student.username || student.cicNo || emailId,
+        username: student.username || String(studentCicVal || emailId),
         name: student.name || emailId,
         role: 'student',
         positionId: null,
         studentId: student.id,
-        cicNo: student.cicNo || null,
+        cicNo: studentCicVal ? String(studentCicVal) : null,
         classId: student.classId || null,
         teamId: student.teamId || matchedTeam?.id || null,
         assignedWingId: null,
@@ -474,29 +513,38 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     }
   }
 
-  // 7. Direct users/{trimmedUser} legacy record
-  const legacyUserSnap = await db.collection('users').doc(trimmedUser).get();
-  if (legacyUserSnap.exists) {
-    const uData = legacyUserSnap.data() || {};
+  // 7. Legacy users collection lookup (by doc ID, cicNo, cic, or username)
+  const usersSnap = await db.collection('users').get();
+  const legacyUserDoc = usersSnap.docs.find((d) => {
+    const u = d.data() || {};
+    return (
+      matchesIdentifier(d.id, trimmedUser) ||
+      matchesIdentifier(u.username, trimmedUser) ||
+      matchesIdentifier(u.cicNo, trimmedUser) ||
+      matchesIdentifier(u.cic, trimmedUser)
+    );
+  });
+  if (legacyUserDoc) {
+    const uData = legacyUserDoc.data() || {};
     const isValidPass =
       candidatePass === 'MUSF' ||
       (uData.password && candidatePass === uData.password) ||
       (uData.initialPassword && candidatePass === uData.initialPassword) ||
       (uData.passwordHash && verifyPasswordServer(candidatePass, uData.passwordHash));
     if (isValidPass) {
-      const emailId = normalizeEmailId(uData.username || legacyUserSnap.id);
+      const emailId = normalizeEmailId(uData.username || uData.cicNo || uData.cic || legacyUserDoc.id);
       return {
         ok: true,
         emailId,
         passwordForAuth: candidatePass,
         userDoc: {
-          id: uData.id || legacyUserSnap.id,
+          id: uData.id || legacyUserDoc.id,
           username: uData.username || trimmedUser,
           name: uData.name || uData.username || trimmedUser,
           role: uData.role || 'student',
           positionId: uData.positionId || null,
           studentId: uData.studentId || null,
-          cicNo: uData.cicNo || null,
+          cicNo: uData.cicNo || uData.cic || null,
           classId: uData.classId || null,
           assignedWingId: uData.assignedWingId || uData.wingId || null,
           assignedWingIds: Array.isArray(uData.assignedWingIds) ? uData.assignedWingIds : []
@@ -505,6 +553,7 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     }
   }
 
+  console.warn('[auth-migrate] No matching user/student found for identifier:', trimmedUser);
   return { ok: false, status: 401, error: 'Invalid username or password.' };
 }
 
