@@ -3,6 +3,7 @@ import {
   Bot,
   Sparkles,
   X,
+  MessageSquare,
   FileText,
   Megaphone,
   ListChecks,
@@ -11,17 +12,26 @@ import {
   Trash2,
   Loader2,
   AlertTriangle,
-  CheckCircle2
+  CheckCircle2,
+  Send
 } from 'lucide-react';
+import { auth } from '../../services/firebase';
 
 const MAX_CHARS = 4000;
 
 const MODES = [
   {
+    id: 'chat',
+    label: 'Ask AI',
+    icon: MessageSquare,
+    placeholderMl: 'ഉദാ: ഹാജർ കുറവുള്ള വിദ്യാർത്ഥികൾ ആരൊക്കെയാണ്? അല്ലെങ്കിൽ വരുന്ന പ്രോഗ്രാമുകൾ ഏതെല്ലാമാണ്?',
+    placeholderEn: 'Ask about students, lowest attendance, or upcoming wing programs...'
+  },
+  {
     id: 'report',
     label: 'Polish Report',
     icon: FileText,
-    placeholderMl: 'ഉദാ: ഇന്നലെ ഫൈൻ ആർട്സ് വിംഗ് മീറ്റിംഗ് നടന്നു. 25 പേർ പങ്കെടുത്തു. സമ്മിറ്റ് തീയതി ഡിസംബർ 17...',
+    placeholderMl: 'ഉദാ: ഇന്നലെ ഫൈൻ ആർട്സ് വിംഗ് മീറ്റിംഗ് നടന്നു. 25 പേർ പങ്കെടുത്തു...',
     placeholderEn: 'Paste rough Malayalam, Manglish, or English notes to format into a formal wing report...'
   },
   {
@@ -29,7 +39,7 @@ const MODES = [
     label: 'Draft Notice',
     icon: Megaphone,
     placeholderMl: 'ഉദാ: നാളെ 2 മണിക്ക് ഓഡിറ്റോറിയത്തിൽ എല്ലാവരും എത്തണം...',
-    placeholderEn: 'Enter a short instruction to turn into a ready-to-share union notice or WhatsApp caption...'
+    placeholderEn: 'Enter a short instruction to turn into a ready-to-share union notice...'
   },
   {
     id: 'parse-list',
@@ -42,12 +52,13 @@ const MODES = [
 
 export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState('report');
+  const [mode, setMode] = useState('chat');
   const [language, setLanguage] = useState('ml');
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [resultText, setResultText] = useState('');
+  const [chatHistory, setChatHistory] = useState([]); // { role: 'user' | 'model', text }
   const [parsedRows, setParsedRows] = useState([]);
   const [copied, setCopied] = useState(false);
   const [appliedMsg, setAppliedMsg] = useState('');
@@ -62,6 +73,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
   const handleClear = () => {
     setInput('');
     setResultText('');
+    setChatHistory([]);
     setParsedRows([]);
     setErrorMsg('');
     setAppliedMsg('');
@@ -88,11 +100,23 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
       return;
     }
     const formatted = parsedRows
-      .map((r, i) => `${i + 1}. ${r.name || '-'}${r.class ? ` (${r.class})` : ''}${r.chestNo || r.id ? ` — ${r.chestNo || r.id}` : ''}`)
+      .map(
+        (r, i) =>
+          `${i + 1}. ${r.name || '-'}${r.class ? ` (${r.class})` : ''}${r.chestNo || r.id ? ` — ${r.chestNo || r.id}` : ''}`
+      )
       .join('\n');
     await handleCopyText(formatted);
     setAppliedMsg(`Copied ${parsedRows.length} formatted rows ready to paste!`);
     setTimeout(() => setAppliedMsg(''), 3000);
+  };
+
+  const getFirebaseIdToken = async () => {
+    if (!auth?.currentUser || auth.currentUser.isAnonymous) return null;
+    try {
+      return await auth.currentUser.getIdToken();
+    } catch {
+      return null;
+    }
   };
 
   const handleGenerate = async () => {
@@ -102,14 +126,14 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
 
     if (!aiEndpoint) {
       setErrorMsg(
-        'AI endpoint (VITE_AI_ENDPOINT) is not configured yet. Deploy the Netlify function and set VITE_AI_ENDPOINT to enable AI Wing Assistant.'
+        'AI endpoint (VITE_AI_ENDPOINT) is not configured yet. Set VITE_AI_ENDPOINT in .env to enable AI Wing Assistant.'
       );
       return;
     }
 
     const trimmed = input.trim();
     if (!trimmed) {
-      setErrorMsg('Please enter some text before generating.');
+      setErrorMsg('Please enter some text before sending.');
       return;
     }
     if (trimmed.length > MAX_CHARS) {
@@ -117,19 +141,37 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
       return;
     }
 
+    const idToken = await getFirebaseIdToken();
+    if (!idToken) {
+      setErrorMsg('Authentication required: please sign in to use AI Wing Assistant.');
+      return;
+    }
+
     setLoading(true);
-    setResultText('');
-    setParsedRows([]);
+    if (mode !== 'chat') {
+      setResultText('');
+      setParsedRows([]);
+    }
+
+    const recentHistory = mode === 'chat' ? chatHistory.slice(-6) : [];
+    if (mode === 'chat') {
+      setInput('');
+      setChatHistory((prev) => [...prev, { role: 'user', text: trimmed }]);
+    }
 
     try {
       const res = await fetch(aiEndpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
         body: JSON.stringify({
           mode,
           input: trimmed,
           language,
-          wingName
+          wingName,
+          history: recentHistory
         })
       });
 
@@ -141,6 +183,9 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
 
       if (mode === 'parse-list') {
         setParsedRows(Array.isArray(data.rows) ? data.rows : []);
+      } else if (mode === 'chat') {
+        const reply = String(data.text || '');
+        setChatHistory((prev) => [...prev, { role: 'model', text: reply }]);
       } else {
         setResultText(String(data.text || ''));
       }
@@ -155,7 +200,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
     <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
       {/* Compact Chat/Drawer Popover */}
       {open && (
-        <div className="w-[calc(100vw-24px)] sm:w-[400px] max-h-[80vh] flex flex-col rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.1] shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2">
+        <div className="w-[calc(100vw-24px)] sm:w-[410px] max-h-[82vh] flex flex-col rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.1] shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2">
           {/* Popover Header */}
           <div className="px-4 py-3 bg-gradient-to-r from-[#0F2A4A] to-[#0E7C86] text-white flex items-center justify-between gap-2 shrink-0">
             <div className="flex items-center gap-2 min-w-0">
@@ -170,7 +215,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
                   </span>
                 </div>
                 <p className="text-[10.5px] text-teal-100 truncate">
-                  {wingName ? `${wingName} • Free Gemini` : 'Free Gemini Assistant'}
+                  {wingName ? `${wingName} • Role-Aware Gemini` : 'Role-Aware Gemini Assistant'}
                 </p>
               </div>
             </div>
@@ -195,8 +240,8 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
               </div>
             )}
 
-            {/* 3 Mode Tabs */}
-            <div className="grid grid-cols-3 gap-1.5">
+            {/* 4 Mode Tabs */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
               {MODES.map((m) => {
                 const Icon = m.icon;
                 const active = mode === m.id;
@@ -208,13 +253,13 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
                       setMode(m.id);
                       setErrorMsg('');
                     }}
-                    className={`min-h-[38px] px-1.5 py-1.5 rounded-xl text-[11px] font-semibold inline-flex items-center justify-center gap-1 border transition cursor-pointer ${
+                    className={`min-h-[36px] px-1.5 py-1 rounded-xl text-[10.5px] font-semibold inline-flex items-center justify-center gap-1 border transition cursor-pointer ${
                       active
                         ? 'bg-[#0E7C86] border-[#0E7C86] text-white'
                         : 'bg-slate-50 dark:bg-[#0B1320] border-slate-200 dark:border-white/[0.1] text-slate-700 dark:text-slate-300'
                     }`}
                   >
-                    <Icon className="w-3.5 h-3.5 shrink-0" />
+                    <Icon className="w-3 h-3 shrink-0" />
                     <span className="truncate">{m.label}</span>
                   </button>
                 );
@@ -225,7 +270,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
             {mode !== 'parse-list' && (
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                  Output language
+                  Language
                 </span>
                 <div className="inline-flex rounded-xl bg-slate-100 dark:bg-[#0B1320] p-0.5 border border-slate-200 dark:border-white/[0.08]">
                   <button
@@ -254,13 +299,41 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
               </div>
             )}
 
+            {/* Chat Conversation History */}
+            {mode === 'chat' && chatHistory.length > 0 && (
+              <div className="max-h-52 overflow-y-auto space-y-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200 dark:border-white/[0.08]">
+                {chatHistory.map((turn, idx) => (
+                  <div
+                    key={idx}
+                    className={`flex ${turn.role === 'user' ? 'justify-end' : 'justify-start'}`}
+                  >
+                    <div
+                      className={`max-w-[88%] px-3 py-2 rounded-2xl text-xs leading-relaxed whitespace-pre-wrap ${
+                        turn.role === 'user'
+                          ? 'bg-[#0E7C86] text-white rounded-br-xs'
+                          : 'bg-white dark:bg-[#0F1B2B] text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-white/[0.08] rounded-bl-xs'
+                      }`}
+                    >
+                      {turn.text}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
             {/* Input Textarea */}
             <div className="space-y-1.5">
               <textarea
-                rows={3}
+                rows={mode === 'chat' ? 2 : 3}
                 maxLength={MAX_CHARS}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (mode === 'chat' && e.key === 'Enter' && !e.shiftKey) {
+                    e.preventDefault();
+                    handleGenerate();
+                  }
+                }}
                 placeholder={language === 'ml' ? activeModeMeta.placeholderMl : activeModeMeta.placeholderEn}
                 className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B1320] text-xs text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0E7C86]/40"
               />
@@ -284,7 +357,12 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
                     {loading ? (
                       <>
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        <span>Generating...</span>
+                        <span>Thinking...</span>
+                      </>
+                    ) : mode === 'chat' ? (
+                      <>
+                        <Send className="w-3.5 h-3.5" />
+                        <span>Ask</span>
                       </>
                     ) : (
                       <>
@@ -312,7 +390,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
             )}
 
             {/* Output for Polish Report & Draft Notice */}
-            {mode !== 'parse-list' && resultText && (
+            {(mode === 'report' || mode === 'notice') && resultText && (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200 dark:border-white/[0.1] space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#0E7C86] dark:text-teal-300">

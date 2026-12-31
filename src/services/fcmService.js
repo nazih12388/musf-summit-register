@@ -16,10 +16,29 @@ const DEFAULT_VAPID_KEY =
   'BNdUZw6_AE43Qa_IrNGiZ__flKgkvp3K6GOuoV3SwC_--DQTdGwN-sSC9F7ADEIBdbAEhOOBaHMCu5vDknroErg';
 
 const FCM_SW_PATH = '/firebase-messaging-sw.js';
-const FCM_SW_SCOPE = '/firebase-cloud-messaging-push-scope';
+const FCM_SW_SCOPE = '/firebase-cloud-messaging-push-scope/';
 
 let cachedSwRegistration = null;
 let lastSyncedKey = '';
+let activeForegroundUnsub = null;
+const foregroundListeners = new Set();
+
+function waitForSwActive(reg, timeoutMs = 2500) {
+  if (!reg || reg.active) return Promise.resolve(reg);
+  const worker = reg.installing || reg.waiting;
+  if (!worker) return Promise.resolve(reg);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve(reg), timeoutMs);
+    const onState = () => {
+      if (worker.state === 'activated' || worker.state === 'redundant') {
+        clearTimeout(timer);
+        worker.removeEventListener('statechange', onState);
+        resolve(reg);
+      }
+    };
+    worker.addEventListener('statechange', onState);
+  });
+}
 
 export function getVapidKey() {
   const envKey = import.meta.env?.VITE_FIREBASE_VAPID_KEY;
@@ -49,10 +68,12 @@ export async function registerMessagingServiceWorker() {
   try {
     const existing = await navigator.serviceWorker.getRegistration(FCM_SW_SCOPE);
     if (existing) {
+      await waitForSwActive(existing);
       cachedSwRegistration = existing;
       return existing;
     }
     const reg = await navigator.serviceWorker.register(FCM_SW_PATH, { scope: FCM_SW_SCOPE });
+    await waitForSwActive(reg);
     cachedSwRegistration = reg;
     return reg;
   } catch (err) {
@@ -61,7 +82,7 @@ export async function registerMessagingServiceWorker() {
   }
 }
 
-async function saveFcmTokenToFirestore(uid, token, role) {
+async function saveFcmTokenToFirestore(uid, token) {
   if (!db || !uid || !token) return false;
   const syncKey = `${uid}::${token}`;
   if (lastSyncedKey === syncKey) return true;
@@ -73,9 +94,6 @@ async function saveFcmTokenToFirestore(uid, token, role) {
     pushUpdatedAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   };
-  if (role) {
-    payload.role = role;
-  }
 
   await setDoc(doc(db, 'users', uid), payload, { merge: true });
   lastSyncedKey = syncKey;
@@ -104,11 +122,16 @@ export async function enablePushNotifications({ uid, role } = {}) {
     return { ok: false, reason: 'no_firebase_app', permission };
   }
 
+  const vapidKey = getVapidKey();
+  if (!vapidKey) {
+    return { ok: false, reason: 'missing_vapid_key', permission };
+  }
+
   try {
     const swRegistration = await registerMessagingServiceWorker();
     const messaging = getMessaging(app);
     const token = await getToken(messaging, {
-      vapidKey: getVapidKey(),
+      vapidKey,
       ...(swRegistration ? { serviceWorkerRegistration: swRegistration } : {})
     });
 
@@ -116,9 +139,9 @@ export async function enablePushNotifications({ uid, role } = {}) {
       return { ok: false, reason: 'no_token', permission };
     }
 
-    const targetUid = uid || auth?.currentUser?.uid || null;
+    const targetUid = uid || (auth?.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser.uid : null);
     if (targetUid) {
-      await saveFcmTokenToFirestore(targetUid, token, role);
+      await saveFcmTokenToFirestore(targetUid, token);
     }
 
     return { ok: true, token, permission };
@@ -191,18 +214,40 @@ export async function showNativeBrowserNotification({ title, body, tag, url = '/
  * Subscribes to foreground FCM messages while the app is open.
  */
 export async function listenForegroundFcmMessages(onPayload) {
+  if (typeof onPayload !== 'function') return () => {};
   const supported = await isPushSupported();
   if (!supported || !app) return () => {};
-  try {
-    const messaging = getMessaging(app);
-    return onMessage(messaging, (payload) => {
-      if (typeof onPayload === 'function') {
-        onPayload(payload);
-      }
-    });
-  } catch {
-    return () => {};
+
+  foregroundListeners.add(onPayload);
+
+  if (!activeForegroundUnsub) {
+    try {
+      const messaging = getMessaging(app);
+      activeForegroundUnsub = onMessage(messaging, (payload) => {
+        foregroundListeners.forEach((cb) => {
+          try {
+            cb(payload);
+          } catch {
+            // Ignore listener errors
+          }
+        });
+      });
+    } catch {
+      activeForegroundUnsub = null;
+    }
   }
+
+  return () => {
+    foregroundListeners.delete(onPayload);
+    if (foregroundListeners.size === 0 && typeof activeForegroundUnsub === 'function') {
+      try {
+        activeForegroundUnsub();
+      } catch {
+        // Ignore
+      }
+      activeForegroundUnsub = null;
+    }
+  };
 }
 
 /**

@@ -57,7 +57,7 @@ import {
   orderBy,
   limit
 } from 'firebase/firestore';
-import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
+import { onAuthStateChanged } from 'firebase/auth';
 import { db, auth, STORAGE_KEYS, COLLECTIONS, isEmulatorMode } from '../services/firebase';
 import { DEFAULT_PERMISSIONS_MATRIX, DEFAULT_POSITIONS } from '../config/permissions';
 import { formatReceiptNumber, getNextReceiptSequence } from '../services/paymentsService';
@@ -127,30 +127,21 @@ export const AppProvider = ({ children }) => {
     receiptCounter: 0
   });
 
-  const [authUid, setAuthUid] = useState(() => auth?.currentUser?.uid || '');
+  const [authUid, setAuthUid] = useState(() => (auth?.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser.uid : ''));
   const [authReady, setAuthReady] = useState(() => !auth || Boolean(auth?.currentUser));
-  const lastSyncedRoleSigRef = useRef('');
-  const syncRolePromiseRef = useRef(null);
 
   useEffect(() => {
     if (!auth) {
       setAuthReady(true);
       return undefined;
     }
-    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
-      if (fbUser) {
+    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser && !fbUser.isAnonymous) {
         setAuthUid(fbUser.uid);
-        setAuthReady(true);
       } else {
-        try {
-          const cred = await signInAnonymously(auth);
-          setAuthUid(cred?.user?.uid || '');
-        } catch (err) {
-          console.warn('[Auth] Anonymous sign-in notice:', err?.message || err);
-        } finally {
-          setAuthReady(true);
-        }
+        setAuthUid('');
       }
+      setAuthReady(true);
     });
     return () => unsubAuth();
   }, []);
@@ -158,6 +149,7 @@ export const AppProvider = ({ children }) => {
   // Collegiate Master Datasets (live Firestore onSnapshot; production starts empty)
   const [summits, setSummits] = useState(isEmulatorMode ? INITIAL_SUMMITS : []);
   const [students, setStudents] = useState(isEmulatorMode ? INITIAL_STUDENTS : []);
+  const [studentsLoaded, setStudentsLoaded] = useState(isEmulatorMode);
   const [archivedStudents, setArchivedStudents] = useState([]);
   const [programs, setPrograms] = useState(isEmulatorMode ? INITIAL_PROGRAMS : []);
   const [entries, setEntries] = useState([]);
@@ -166,6 +158,8 @@ export const AppProvider = ({ children }) => {
   const [notices, setNotices] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [seenNotificationIds, setSeenNotificationIds] = useState([]);
+  const seenNotificationIdsRef = useRef([]);
+  seenNotificationIdsRef.current = seenNotificationIds;
   const [lastSeenNotificationAt, setLastSeenNotificationAt] = useState(null);
   const [userNotifsLoaded, setUserNotifsLoaded] = useState(false);
   const [auditLogs, setAuditLogs] = useState([]);
@@ -383,15 +377,24 @@ export const AppProvider = ({ children }) => {
       seedFirestoreIfEmpty();
     }
 
-    const bindCollection = (colName, setter, fallbackDefault = null, transformFn = null) => {
+    const bindCollection = (colName, setter, fallbackDefault = null, transformFn = null, constraints = [], onFirstSnapshot = null) => {
       try {
+        let settled = false;
+        const markSettled = () => {
+          if (!settled) {
+            settled = true;
+            if (typeof onFirstSnapshot === 'function') onFirstSnapshot();
+          }
+        };
         const colRef = collection(db, colName);
-        const unsub = onSnapshot(colRef, (snapshot) => {
+        const targetRef = Array.isArray(constraints) && constraints.length > 0 ? query(colRef, ...constraints) : colRef;
+        const unsub = onSnapshot(targetRef, (snapshot) => {
           let docs = snapshot.docs.map(d => ({ ...d.data(), id: d.id }));
           if (typeof transformFn === 'function') {
             docs = transformFn(docs);
           }
           if (docs.length === 0 && isEmulatorMode && fallbackDefault && fallbackDefault.length > 0) {
+            markSettled();
             return;
           }
           setter(prev => {
@@ -404,12 +407,15 @@ export const AppProvider = ({ children }) => {
             }
             return docs;
           });
+          markSettled();
         }, (err) => {
           console.warn(`[Firestore Sync] Listener notice (${colName}):`, err?.message || err);
+          markSettled();
         });
         unsubs.push(unsub);
       } catch (e) {
         console.warn(`[Firestore Sync] Setup notice (${colName}):`, e);
+        if (typeof onFirstSnapshot === 'function') onFirstSnapshot();
       }
     };
 
@@ -451,17 +457,18 @@ export const AppProvider = ({ children }) => {
       console.warn('[Firestore Sync] Wings setup notice:', e);
     }
 
-    // 2. Bind shared collections (production receives genuine empty arrays if Firestore is empty)
-    bindCollection(COLLECTIONS.STUDENTS, setStudents, INITIAL_STUDENTS);
+    // 2. Bind critical Home/Auth collections immediately
+    bindCollection(COLLECTIONS.STUDENTS, setStudents, INITIAL_STUDENTS, null, [], () => setStudentsLoaded(true));
     bindCollection(COLLECTIONS.UNION_OFFICIALS, setUnionOfficials, INITIAL_UNION_OFFICIALS);
     bindCollection(COLLECTIONS.SUMMITS, setSummits, INITIAL_SUMMITS);
     bindCollection(COLLECTIONS.PROGRAMS, setPrograms, INITIAL_PROGRAMS);
-    bindCollection(COLLECTIONS.PROGRAM_LIBRARY, setProgramLibrary, INITIAL_PROGRAM_LIBRARY);
     bindCollection(COLLECTIONS.CLASSES, setClasses, INITIAL_CLASSES);
     bindCollection(COLLECTIONS.TEAMS, setTeams, INITIAL_TEAMS);
     bindCollection(COLLECTIONS.SECTIONS, setSections, INITIAL_SECTIONS);
     bindCollection(COLLECTIONS.FIELDS, setFields, INITIAL_FIELDS);
-    bindCollection(COLLECTIONS.JUDGES, setJudges, INITIAL_JUDGES);
+    bindCollection(COLLECTIONS.WING_PROGRAMS, setWingPrograms);
+    bindCollection(COLLECTIONS.BANNERS, setBanners);
+    bindCollection(COLLECTIONS.ENTRIES, setEntries);
     bindCollection(COLLECTIONS.NOTICES, setNotices, [], (docs) => {
       return (docs || []).filter(n =>
         n &&
@@ -471,16 +478,7 @@ export const AppProvider = ({ children }) => {
         !n.title?.includes('Inter-Squad Football Championship') &&
         !n.title?.includes('College Literary Journal')
       );
-    });
-    bindCollection(COLLECTIONS.WING_PROGRAMS, setWingPrograms);
-    bindCollection(COLLECTIONS.FEES, setFees);
-    bindCollection(COLLECTIONS.SPORTS_GROUPS, setSportsGroups);
-    bindCollection(COLLECTIONS.SPORTS_FIXTURES, setSportsFixtures);
-    bindCollection(COLLECTIONS.BANNERS, setBanners);
-    bindCollection(COLLECTIONS.ENTRIES, setEntries);
-    bindCollection(COLLECTIONS.MARKS, setMarks);
-    bindCollection(COLLECTIONS.ATTENDANCE, setAttendance);
-    bindCollection(COLLECTIONS.CERTIFICATES, setCertificates);
+    }, [orderBy('timestamp', 'desc'), limit(40)]);
     bindCollection(COLLECTIONS.NOTIFICATIONS, setNotifications, null, (docs) => {
       return (docs || []).filter(n =>
         n &&
@@ -489,10 +487,36 @@ export const AppProvider = ({ children }) => {
         n.id !== 'notif-2' &&
         !n.title?.includes('October Summit 1 Calligraphy')
       );
+    }, [orderBy('timestamp', 'desc'), limit(40)]);
+
+    // 3. Defer non-critical background Firestore listeners (1.5s) so Home UI renders immediately
+    let deferredCancelled = false;
+    const deferredTimer = setTimeout(() => {
+      if (deferredCancelled) return;
+      const attachDeferred = () => {
+        if (deferredCancelled) return;
+        bindCollection(COLLECTIONS.PROGRAM_LIBRARY, setProgramLibrary, INITIAL_PROGRAM_LIBRARY);
+        bindCollection(COLLECTIONS.JUDGES, setJudges, INITIAL_JUDGES);
+        bindCollection(COLLECTIONS.FEES, setFees);
+        bindCollection(COLLECTIONS.SPORTS_GROUPS, setSportsGroups);
+        bindCollection(COLLECTIONS.SPORTS_FIXTURES, setSportsFixtures);
+        bindCollection(COLLECTIONS.MARKS, setMarks);
+        bindCollection(COLLECTIONS.ATTENDANCE, setAttendance);
+        bindCollection(COLLECTIONS.CERTIFICATES, setCertificates);
+        bindCollection(COLLECTIONS.CATEGORIES, setCategories, INITIAL_CATEGORIES, (docs) =>
+          Array.isArray(docs) ? docs.map(c => (typeof c === 'string' ? c : c.name || c.id || c)) : []
+        );
+      };
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(attachDeferred, { timeout: 1000 });
+      } else {
+        attachDeferred();
+      }
+    }, 1500);
+    unsubs.push(() => {
+      deferredCancelled = true;
+      clearTimeout(deferredTimer);
     });
-    bindCollection(COLLECTIONS.CATEGORIES, setCategories, INITIAL_CATEGORIES, (docs) =>
-      Array.isArray(docs) ? docs.map(c => (typeof c === 'string' ? c : c.name || c.id || c)) : []
-    );
 
     // 4. Settings Document ('settings/general')
     try {
@@ -1007,7 +1031,7 @@ export const AppProvider = ({ children }) => {
       ].filter(Boolean))
     );
 
-    const unseenForUid = cleanIds.filter((id) => !seenNotificationIds.includes(id));
+    const unseenForUid = cleanIds.filter((id) => !seenNotificationIdsRef.current.includes(id));
 
     if (unseenForUid.length > 0) {
       setSeenNotificationIds((prev) => Array.from(new Set([...prev, ...unseenForUid])));
@@ -1044,7 +1068,7 @@ export const AppProvider = ({ children }) => {
         })
       );
     }
-  }, [authUid, activeUser, seenNotificationIds]);
+  }, [authUid, activeUser]);
 
   const markNotificationRead = (notifId, userId) => {
     markNotificationsSeen([notifId], userId ? [userId] : []);
@@ -2007,87 +2031,13 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
-    // Shared helper: ensure /users/{uid} has active role before role-restricted Firestore writes (cached per role signature)
-    const ensureAuthRoleDocSynced = async () => {
-      if (!db || !auth || !activeUser) return;
-      let fbUser = auth.currentUser;
-      if (!fbUser) {
-        try {
-          const cred = await signInAnonymously(auth);
-          fbUser = cred?.user || null;
-        } catch (_) {}
-      }
-      if (!fbUser?.uid) return;
-      const isTreasurerDesig = String(
-        activeUser.designation || activeUser.unionOfficial?.designation || ''
-      ).toLowerCase().includes('treasur');
-      const effectivePositionId =
-        activeUser.positionId ||
-        activeUser.unionOfficial?.positionId ||
-        (isTreasurerDesig ? 'treasurer' : null);
-      const wingIdsArr = Array.isArray(activeUser.assignedWingIds)
-        ? [...activeUser.assignedWingIds]
-        : (activeUser.assignedWingId && activeUser.assignedWingId !== 'all' ? [activeUser.assignedWingId] : []);
-      const isFineArtsWingObj = (w) =>
-        w && (w.id === 'fine_arts' || w.id === 'fine-arts' || w.isSummitModule || String(w.name || '').toLowerCase().includes('fine art'));
-      const activeIds = [activeUser.id, activeUser.studentId].filter(Boolean);
-      const isFineArtsMember = (wings || []).some((w) => {
-        if (!isFineArtsWingObj(w)) return false;
-        const members = [
-          w.leaderId,
-          w.assistantLeaderId,
-          ...(Array.isArray(w.memberIds) ? w.memberIds : []),
-          ...(Array.isArray(w.officialIds) ? w.officialIds : [])
-        ].filter(Boolean);
-        return activeIds.some((aid) => members.includes(aid));
-      });
-      const hasFineArtsRef =
-        isFineArtsMember ||
-        String(activeUser.assignedWingId || '').toLowerCase().includes('fine') ||
-        wingIdsArr.some(w => String(w || '').toLowerCase().includes('fine')) ||
-        (wings || []).some(w => (w.id === activeUser.assignedWingId || wingIdsArr.includes(w.id)) && isFineArtsWingObj(w));
-      if (hasFineArtsRef && !wingIdsArr.includes('fine_arts')) {
-        wingIdsArr.push('fine_arts');
-      }
-
-      const sig = `${fbUser.uid}|${activeUser.role || 'student'}|${effectivePositionId || ''}|${activeUser.studentId || ''}|${activeUser.assignedWingId || ''}|${wingIdsArr.join(',')}`;
-      if (lastSyncedRoleSigRef.current === sig) return;
-      if (syncRolePromiseRef.current) {
-        await syncRolePromiseRef.current;
-        if (lastSyncedRoleSigRef.current === sig) return;
-      }
-
-      const promise = setDoc(
-        doc(db, COLLECTIONS.USERS, fbUser.uid),
-        {
-          uid: fbUser.uid,
-          id: activeUser.id || fbUser.uid,
-          role: activeUser.role || 'student',
-          positionId: effectivePositionId,
-          studentId: activeUser.studentId || null,
-          assignedWingId: activeUser.assignedWingId || null,
-          assignedWingIds: wingIdsArr,
-          username: activeUser.username || '',
-          name: activeUser.name || '',
-          updatedAt: new Date().toISOString()
-        },
-        { merge: true }
-      )
-        .then(() => {
-          lastSyncedRoleSigRef.current = sig;
-        })
-        .catch(() => {})
-        .finally(() => {
-          syncRolePromiseRef.current = null;
-        });
-      syncRolePromiseRef.current = promise;
-      await promise;
-    };
+    // Role & wing metadata in /users/{uid} is provisioned server-side via auth-migrate / Admin SDK.
+    // Client code never writes role or wing fields to /users/{uid}.
+    const ensureAuthRoleDocSynced = async () => {};
 
     useEffect(() => {
-      setBeforeCloudWriteHook(() => ensureAuthRoleDocSynced());
-      return () => setBeforeCloudWriteHook(null);
-    }, [activeUser?.id, activeUser?.role, activeUser?.positionId, activeUser?.studentId, activeUser?.assignedWingId, authUid, wings?.length]);
+      setBeforeCloudWriteHook(null);
+    }, []);
 
     // SUMMIT-WISE PROGRAM ASSIGNMENT & MATRIX
     const assignProgramToSummit = (summitId, programData, actor, options = {}) => {
@@ -3260,7 +3210,7 @@ export const AppProvider = ({ children }) => {
     // JUDGES CRUD
     const addJudge = async (judgeData, actor) => {
       const passwordHash = await hashPassword(judgeData.password || 'judge123');
-      const newId = 'j' + (judges.length + 1);
+      const newId = `j_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
       const newJudge = {
         id: newId,
         name: judgeData.name,
@@ -3269,6 +3219,8 @@ export const AppProvider = ({ children }) => {
         passwordHash,
         role: 'judge',
         unrestricted: Boolean(judgeData.unrestricted),
+        allowMarkEditing: judgeData.allowMarkEditing !== false,
+        photoUrl: judgeData.photoUrl || '',
         assignedSummits: judgeData.assignedSummits || [],
         assignedPrograms: judgeData.assignedPrograms || []
       };
@@ -3991,7 +3943,7 @@ export const AppProvider = ({ children }) => {
     // ATTENDANCE
     const recordAttendance = (summitId, session, studentId, status, actor) => {
       const sm = (summits || []).find(s => s.id === summitId);
-      const isLeaderActor = currentUser?.role === 'leader';
+      const isLeaderActor = activeUser?.role === 'leader';
       if (isLeaderActor) {
         const isLockedByAdmin = Boolean(sm?.attendanceLocked || sm?.attendanceLocks?.[session]);
         const existingRec = (attendance || []).find(a => a.summitId === summitId && a.session === session && a.studentId === studentId);
@@ -4033,13 +3985,13 @@ export const AppProvider = ({ children }) => {
       return true;
     };
 
-    const bulkRecordAttendance = (summitId, session, studentStatuses, actor, options = {}) => {
+    const bulkRecordAttendance = async (summitId, session, studentStatuses, actor, options = {}) => {
       const lockOnSave = Boolean(options?.lockOnSave);
       const submitByLeader = Boolean(options?.submitByLeader || lockOnSave);
-      const teamId = options?.teamId || currentUser?.teamId || null;
+      const teamId = options?.teamId || activeUser?.teamId || null;
       const sm = (summits || []).find(s => s.id === summitId);
-      const isLeaderActor = currentUser?.role === 'leader' || submitByLeader;
-      if (currentUser?.role === 'leader') {
+      const isLeaderActor = activeUser?.role === 'leader' || submitByLeader;
+      if (activeUser?.role === 'leader') {
         const isLockedByAdmin = Boolean(sm?.attendanceLocked || sm?.attendanceLocks?.[session]);
         const subKey = `${session}_${teamId || 'all'}`;
         const alreadySubmitted = Boolean(sm?.attendanceSubmissions?.[subKey]?.submitted);
@@ -4049,47 +4001,58 @@ export const AppProvider = ({ children }) => {
       }
       const nowIso = new Date().toISOString();
       const itemsToSave = [];
+      const currentAtt = Array.isArray(attendance) ? attendance : [];
+      const nextAtt = [...currentAtt];
+      Object.entries(studentStatuses).forEach(([sId, stat]) => {
+        const stu = (students || []).find(s => s.id === sId);
+        const existingIdx = nextAtt.findIndex(a => a.summitId === summitId && a.session === session && a.studentId === sId);
+        if (existingIdx >= 0) {
+          const upd = {
+            ...nextAtt[existingIdx],
+            status: stat,
+            teamId: nextAtt[existingIdx].teamId || stu?.teamId || teamId || '',
+            markedBy: actor,
+            locked: submitByLeader ? true : Boolean(nextAtt[existingIdx].locked),
+            ...(submitByLeader
+              ? { leaderSubmitted: true, leaderSubmittedAt: nowIso, leaderSubmittedBy: actor }
+              : {}),
+            timestamp: nowIso
+          };
+          nextAtt[existingIdx] = upd;
+          itemsToSave.push(upd);
+        } else {
+          const newItem = {
+            id: `att_${summitId}_${session}_${sId}`,
+            summitId,
+            session,
+            studentId: sId,
+            teamId: stu?.teamId || teamId || '',
+            status: stat,
+            markedBy: actor,
+            locked: submitByLeader,
+            leaderSubmitted: submitByLeader,
+            ...(submitByLeader ? { leaderSubmittedAt: nowIso, leaderSubmittedBy: actor } : {}),
+            timestamp: nowIso
+          };
+          nextAtt.push(newItem);
+          itemsToSave.push(newItem);
+        }
+      });
+
       setAttendance(prev => {
-        const next = [...prev];
-        Object.entries(studentStatuses).forEach(([sId, stat]) => {
-          const stu = (students || []).find(s => s.id === sId);
-          const existingIdx = next.findIndex(a => a.summitId === summitId && a.session === session && a.studentId === sId);
-          if (existingIdx >= 0) {
-            const upd = {
-              ...next[existingIdx],
-              status: stat,
-              teamId: next[existingIdx].teamId || stu?.teamId || teamId || '',
-              markedBy: actor,
-              locked: submitByLeader ? true : Boolean(next[existingIdx].locked),
-              ...(submitByLeader
-                ? { leaderSubmitted: true, leaderSubmittedAt: nowIso, leaderSubmittedBy: actor }
-                : {}),
-              timestamp: nowIso
-            };
-            next[existingIdx] = upd;
-            itemsToSave.push(upd);
-          } else {
-            const newItem = {
-              id: `att_${summitId}_${session}_${sId}`,
-              summitId,
-              session,
-              studentId: sId,
-              teamId: stu?.teamId || teamId || '',
-              status: stat,
-              markedBy: actor,
-              locked: submitByLeader,
-              leaderSubmitted: submitByLeader,
-              ...(submitByLeader ? { leaderSubmittedAt: nowIso, leaderSubmittedBy: actor } : {}),
-              timestamp: nowIso
-            };
-            next.push(newItem);
-            itemsToSave.push(newItem);
-          }
+        const base = Array.isArray(prev) ? [...prev] : [];
+        itemsToSave.forEach(item => {
+          const idx = base.findIndex(a => a.id === item.id || (a.summitId === item.summitId && a.session === item.session && a.studentId === item.studentId));
+          if (idx >= 0) base[idx] = item;
+          else base.push(item);
         });
-        return next;
+        return base;
       });
       if (itemsToSave.length > 0) {
-        batchSaveDocs(COLLECTIONS.ATTENDANCE, itemsToSave);
+        const writtenCount = await batchSaveDocs(COLLECTIONS.ATTENDANCE, itemsToSave);
+        if (writtenCount === 0) {
+          return { ok: false, reason: 'write_failed' };
+        }
       }
       if (submitByLeader && summitId && isLeaderActor) {
         const subKey = `${session}_${teamId || 'all'}`;
@@ -4100,20 +4063,17 @@ export const AppProvider = ({ children }) => {
           teamId: teamId || 'all',
           session
         };
-        let updatedSummit = null;
-        setSummits(prev => prev.map(s => {
-          if (s.id === summitId) {
-            updatedSummit = {
-              ...s,
+        const targetSm = (summits || []).find(s => s.id === summitId);
+        const updatedSummit = targetSm
+          ? {
+              ...targetSm,
               attendanceSubmissions: {
-                ...(s.attendanceSubmissions || {}),
+                ...(targetSm.attendanceSubmissions || {}),
                 [subKey]: subInfo
               }
-            };
-            return updatedSummit;
-          }
-          return s;
-        }));
+            }
+          : null;
+        setSummits(prev => prev.map(s => (s.id === summitId && updatedSummit ? updatedSummit : s)));
         if (updatedSummit) {
           saveDoc(COLLECTIONS.SUMMITS, summitId, updatedSummit);
         }
@@ -6479,6 +6439,8 @@ export const AppProvider = ({ children }) => {
         categories,
         judges,
         students,
+        studentsLoaded,
+        profileLoading: !authReady || !studentsLoaded,
         archivedStudents,
         programs,
         entries,
