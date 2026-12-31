@@ -5,7 +5,7 @@
  */
 
 const MAX_INPUT_LENGTH = 4000;
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 
 function getCorsHeaders(origin) {
   const allowedExact = new Set([
@@ -160,12 +160,19 @@ export async function handler(event) {
 
     const geminiJson = await geminiRes.json().catch(() => ({}));
     if (!geminiRes.ok) {
+      const apiErrMsg = geminiJson?.error?.message || `Gemini API error (${geminiRes.status}).`;
+      const isModelRejected =
+        geminiRes.status === 404 ||
+        /model|not found|not supported/i.test(apiErrMsg);
       return {
         statusCode: geminiRes.status || 502,
         headers,
         body: JSON.stringify({
           ok: false,
-          error: geminiJson?.error?.message || `Gemini API error (${geminiRes.status}).`
+          model: GEMINI_MODEL,
+          error: isModelRejected
+            ? `Gemini model "${GEMINI_MODEL}" was rejected by the API (${geminiRes.status}): ${apiErrMsg}`
+            : apiErrMsg
         })
       };
     }
