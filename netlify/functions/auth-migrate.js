@@ -51,8 +51,9 @@ function getCorsHeaders(origin) {
 
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Headers': 'Content-Type',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
     'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Max-Age': '86400',
     'Vary': 'Origin',
     'Content-Type': 'application/json; charset=utf-8'
   };
@@ -561,11 +562,12 @@ export async function handler(event) {
   const origin = event?.headers?.origin || event?.headers?.Origin || '';
   const headers = getCorsHeaders(origin);
 
-  if (event.httpMethod === 'OPTIONS') {
+  const method = String(event?.httpMethod || '').toUpperCase();
+  if (method === 'OPTIONS') {
     return { statusCode: 204, headers, body: '' };
   }
 
-  if (event.httpMethod !== 'POST') {
+  if (method !== 'POST') {
     return {
       statusCode: 405,
       headers,
