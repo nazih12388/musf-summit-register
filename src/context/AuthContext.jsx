@@ -708,16 +708,8 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // 3b. Check Wings directly (Conveners logging in via Wing Code / Wing ID)
-    let wingsList = Array.isArray(wings) ? wings : [];
-    if (wingsList.length === 0 && db) {
-      try {
-        const snap = await getDocs(collection(db, COLLECTIONS.WINGS));
-        wingsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      } catch (e) {
-        console.warn('[Auth] Wings fallback fetch skipped:', e?.message || e);
-      }
-    }
+    // 3b. Check Wings directly (Conveners logging in via Wing Code / Wing ID, using already-loaded state)
+    const wingsList = Array.isArray(wings) ? wings : [];
     const wingMatch = (wingsList ?? []).find(w =>
       w.id?.toLowerCase() === trimmedUser ||
       w.code?.toLowerCase() === trimmedUser ||
@@ -751,16 +743,8 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // 4. Check Judges (read live Firestore judges if state has not synced yet)
-    let judgePool = Array.isArray(judges) ? judges : [];
-    if (judgePool.length === 0 && db) {
-      try {
-        const snap = await getDocs(collection(db, COLLECTIONS.JUDGES));
-        judgePool = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      } catch (e) {
-        console.warn('[Auth] Judges fallback fetch skipped:', e?.message || e);
-      }
-    }
+    // 4. Check Judges (using already-loaded state; unauthenticated users verify via auth-migrate)
+    const judgePool = Array.isArray(judges) ? judges : [];
     const judge = judgePool.find(
       (j) =>
         (j.username && String(j.username).trim().toLowerCase() === trimmedUser) ||
@@ -909,88 +893,58 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // 7. Check Firestore USERS collection directly
-    if (db) {
+    // 7. Firebase Auth + server-side auth-migrate verification (handles all unauthenticated logins cleanly)
+    if (auth) {
       try {
-        const userDocRef = doc(db, COLLECTIONS.USERS, trimmedUser);
-        const userSnap = await getDoc(userDocRef);
-        if (userSnap.exists()) {
-          const uData = userSnap.data();
-          const isValidPass = (candidatePass === 'MUSF') ||
-                              (uData.password && candidatePass === uData.password) ||
-                              (uData.initialPassword && candidatePass === uData.initialPassword) ||
-                              (uData.passwordHash && await verifyPassword(candidatePass, uData.passwordHash));
-          if (isValidPass) {
-            const fbUser = await ensureFirebaseAuthSession(uData.username || trimmedUser, candidatePass);
+        const fbUser = await ensureFirebaseAuthSession(trimmedUser, candidatePass);
+        if (fbUser?.uid) {
+          const uid = fbUser.uid;
+          let userDocData = null;
+          if (db) {
+            try {
+              const userSnap = await getDoc(doc(db, COLLECTIONS.USERS, uid));
+              if (userSnap.exists()) {
+                userDocData = userSnap.data();
+              }
+            } catch (e) {
+              console.warn('[Auth] Could not read user document after sign in:', e);
+            }
+          }
+
+          if (userDocData) {
+            const role = userDocData.role || 'student';
             const userObj = {
-              id: uData.id || userSnap.id,
-              uid: fbUser?.uid || null,
-              name: uData.name || uData.username || trimmedUser,
-              username: uData.username || trimmedUser,
-              role: uData.role || 'admin',
-              designation: uData.designation || (uData.role === 'admin' ? 'Administrator' : 'Official'),
-              assignedWingId: uData.assignedWingId || uData.wingId || 'all',
-              wingId: uData.assignedWingId || uData.wingId || 'all'
+              id: userDocData.id || uid,
+              uid,
+              email: fbUser.email || userDocData.email || null,
+              username: userDocData.username || trimmedUser,
+              name: userDocData.name || (role === 'admin' ? 'MUSF Admin' : trimmedUser),
+              role,
+              activeRole: role,
+              positionId: userDocData.positionId || null,
+              teamId: userDocData.teamId || null,
+              section: userDocData.section || null,
+              studentId: userDocData.studentId || null,
+              judgeId: userDocData.judgeId || null,
+              classId: userDocData.classId || null,
+              cicNo: userDocData.cicNo || null,
+              assignedWingId: userDocData.assignedWingId || userDocData.wingId || null,
+              assignedWingIds: Array.isArray(userDocData.assignedWingIds) ? userDocData.assignedWingIds : [],
+              wingId: userDocData.wingId || userDocData.assignedWingId || null,
+              designation: userDocData.designation || null
             };
+
             setCurrentUser(userObj);
             if (typeof addAuditLog === 'function') {
-              addAuditLog(userObj.username, 'LOGIN', `${userObj.name} signed in successfully`);
+              addAuditLog(userObj.username, 'LOGIN', `${String(role).toUpperCase()} ${userObj.name} signed in successfully`);
             }
             return userObj;
           }
         }
-      } catch (err) {
-        console.warn('[Auth] Check users collection notice:', err);
-      }
-    }
-
-    // 8. Try Firebase Authentication (if configured)
-    const internalEmail = trimmedUser.includes('@')
-      ? trimmedUser
-      : `${trimmedUser.replace(/[^a-z0-9._-]/g, '')}@musf.app`;
-
-    if (auth && isFirebaseAuthEnabled && !isLocalPreview) {
-      try {
-        const cred = await signInWithEmailAndPassword(auth, internalEmail, candidatePass);
-        const uid = cred.user.uid;
-
-        let userDocData = null;
-        if (db) {
-          try {
-            const userSnap = await getDoc(doc(db, COLLECTIONS.USERS, uid));
-            if (userSnap.exists()) {
-              userDocData = userSnap.data();
-            }
-          } catch (e) {
-            console.warn('[Auth] Could not read user document after sign in:', e);
-          }
-        }
-
-        const role = userDocData?.role || (internalEmail.toLowerCase() === 'admin@musf.app' ? 'admin' : 'student');
-        const userObj = {
-          id: uid,
-          uid,
-          email: cred.user.email,
-          username: userDocData?.username || trimmedUser,
-          name: userDocData?.name || (role === 'admin' ? 'Administrator' : trimmedUser),
-          role,
-          teamId: userDocData?.teamId || null,
-          section: userDocData?.section || null,
-          studentId: userDocData?.studentId || null,
-          judgeId: userDocData?.judgeId || null,
-          classId: userDocData?.classId || null,
-          cicNo: userDocData?.cicNo || null,
-          assignedWingId: userDocData?.assignedWingId || userDocData?.wingId || null,
-          wingId: userDocData?.wingId || userDocData?.assignedWingId || null,
-          designation: userDocData?.designation || null
-        };
-
-        setCurrentUser(userObj);
-        if (typeof addAuditLog === 'function') {
-          addAuditLog(userObj.username, 'LOGIN', `${role.toUpperCase()} ${userObj.name} signed in successfully`);
-        }
-        return userObj;
       } catch (authErr) {
+        if (authErr?.message && !authErr?.code) {
+          throw authErr;
+        }
         const code = authErr?.code || '';
         if (code === 'auth/too-many-requests') {
           throw new Error('Too many failed login attempts. Please wait a few moments before trying again.');
