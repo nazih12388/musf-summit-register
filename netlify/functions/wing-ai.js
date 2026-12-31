@@ -43,18 +43,36 @@ function getCorsHeaders(origin) {
   };
 }
 
+function normalizePrivateKey(key) {
+  let k = String(key || '').trim();
+  if ((k.startsWith('"') && k.endsWith('"')) || (k.startsWith("'") && k.endsWith("'"))) {
+    k = k.slice(1, -1);
+  }
+  return k.replace(/\\n/g, '\n');
+}
+
 function initFirebaseAdmin() {
   if (getApps().length > 0) return { ok: true };
 
-  const rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
+  let rawJson = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
   if (rawJson) {
     try {
+      rawJson = String(rawJson).trim();
+      if ((rawJson.startsWith("'") && rawJson.endsWith("'")) || (rawJson.startsWith('"') && rawJson.endsWith('"'))) {
+        rawJson = rawJson.slice(1, -1);
+      }
       const parsed = JSON.parse(rawJson);
-      if (parsed.private_key) {
-        parsed.private_key = String(parsed.private_key).replace(/\\n/g, '\n');
+      const serviceAccount = {
+        ...parsed,
+        project_id: parsed.project_id || parsed.projectId,
+        client_email: parsed.client_email || parsed.clientEmail,
+        private_key: normalizePrivateKey(parsed.private_key || parsed.privateKey)
+      };
+      if (!serviceAccount.project_id || !serviceAccount.client_email || !serviceAccount.private_key) {
+        return { ok: false, error: 'FIREBASE_SERVICE_ACCOUNT_KEY is missing project_id, client_email, or private_key.' };
       }
       initializeApp({
-        credential: cert(parsed)
+        credential: cert(serviceAccount)
       });
       return { ok: true };
     } catch {
@@ -70,9 +88,9 @@ function initFirebaseAdmin() {
     try {
       initializeApp({
         credential: cert({
-          projectId,
-          clientEmail,
-          privateKey: String(privateKey).replace(/\\n/g, '\n')
+          projectId: String(projectId).trim(),
+          clientEmail: String(clientEmail).trim(),
+          privateKey: normalizePrivateKey(privateKey)
         })
       });
       return { ok: true };
