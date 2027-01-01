@@ -271,8 +271,89 @@ export function exportTeamRegistrationStatusExcel(rows, meta = {}) {
  */
 export function exportComprehensiveReportExcel(reportData, periodTitle, reportType = 'monthly') {
   const wb = XLSX.utils.book_new();
+  const activeSummits = reportData.activePeriodSummits || [];
+  const summitRunningMap = reportData.summitRunningMap || {};
 
-  // Sheet 1: Executive Summary
+  // Sheet 1: Class-wise Matrix (matches the on-screen Class-wise Matrix modal)
+  const matrixAoA = [
+    [`MUSF Academic Report — ${periodTitle}`],
+    []
+  ];
+
+  (reportData.classReports || []).forEach(cr => {
+    matrixAoA.push([
+      `#${cr.classRank} ${cr.className}`,
+      `${cr.sectionName} • ${cr.studentCount} Enrolled Students`,
+      `Total: ${cr.totalMarks.toFixed(1)} pts`,
+      `Avg/Student: ${cr.averagePerStudent.toFixed(1)}`,
+      `Marks %: ${cr.marksPercentage.toFixed(1)}%`,
+      `Att: ${cr.attendancePercentage.toFixed(0)}%`
+    ]);
+
+    const headerRow = [
+      "Rank",
+      "Student Name",
+      "CIC No.",
+      "House Team",
+      ...activeSummits.map(sm => {
+        const label = summitRunningMap[sm.id]?.label || sm.name;
+        return sm.date ? `${label} (${sm.date})` : label;
+      }),
+      "Total Marks",
+      "Marks %",
+      "Grade"
+    ];
+    matrixAoA.push(headerRow);
+
+    (cr.students || []).forEach(st => {
+      const summitCells = activeSummits.map(sm => {
+        const sp = (st.summitPerformances || []).find(p => p.summitId === sm.id);
+        const hasPrograms = Boolean(sp && sp.programs && sp.programs.length > 0);
+        const hasAtt = Boolean(sp?.attendance?.hasMarkedAttendance);
+        if (!sp || (!hasPrograms && !hasAtt)) return "—";
+
+        const lines = [];
+        if (hasAtt) {
+          lines.push(`Att: ${Math.round(sp.attendance.percentage)}% (${sp.attendance.sessionsPresent}/${sp.attendance.sessionsMarkedCount})`);
+        }
+        if (hasPrograms) {
+          sp.programs.forEach(p => {
+            lines.push(`${p.programName}: ${p.marksObtained.toFixed(1)}/10 (${p.grade})`);
+          });
+          lines.push(`Subtotal: ${sp.obtainedMarks.toFixed(1)} / ${sp.maxMarks} (${sp.marksPercentage.toFixed(0)}%)`);
+        }
+        return lines.join("\n");
+      });
+
+      matrixAoA.push([
+        `#${st.classRank}`,
+        st.name,
+        st.cicNo,
+        st.teamName,
+        ...summitCells,
+        `${st.totalMarksObtained.toFixed(1)} / ${st.totalMaxMarks}`,
+        `${st.overallMarksPercentage.toFixed(1)}%`,
+        st.overallGrade
+      ]);
+    });
+
+    matrixAoA.push([]);
+  });
+
+  const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoA);
+  wsMatrix['!cols'] = [
+    { wch: 8 },
+    { wch: 26 },
+    { wch: 12 },
+    { wch: 14 },
+    ...activeSummits.map(() => ({ wch: 34 })),
+    { wch: 14 },
+    { wch: 10 },
+    { wch: 8 }
+  ];
+  XLSX.utils.book_append_sheet(wb, wsMatrix, "Class-wise Matrix");
+
+  // Sheet 2: Executive Summary
   const summaryRows = [
     { "Metric": "Academic Period", "Value": periodTitle },
     { "Metric": "Total Summits Held", "Value": reportData.summary.totalSummits },
@@ -283,6 +364,7 @@ export function exportComprehensiveReportExcel(reportData, periodTitle, reportTy
     { "Metric": "Average Attendance Percentage", "Value": `${reportData.summary.averageAttendancePercentage.toFixed(1)}%` }
   ];
   const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
+  wsSummary['!cols'] = [{ wch: 30 }, { wch: 28 }];
   XLSX.utils.book_append_sheet(wb, wsSummary, "Executive Summary");
 
   // Sheet 2: Summits Breakdown
