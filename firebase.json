@@ -1,5 +1,6 @@
 {
   "hosting": {
+    "site": "musf-wafy-union",
     "public": "dist",
     "ignore": [
       "firebase.json",
