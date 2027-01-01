@@ -28,7 +28,9 @@ async function getPyodideWithOpenpyxl() {
     const pyodide = await window.loadPyodide({
       indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/',
     });
-    await pyodide.loadPackage('openpyxl');
+    await pyodide.loadPackage('micropip');
+    const micropip = pyodide.pyimport('micropip');
+    await micropip.install('openpyxl');
     await pyodide.runPythonAsync(academicExcelBuilderPy);
     return pyodide;
   })();

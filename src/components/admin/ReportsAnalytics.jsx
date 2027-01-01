@@ -79,6 +79,7 @@ export const ReportsAnalytics = () => {
   const { t } = useLanguage();
 
   const [deadlineAlertToast, setDeadlineAlertToast] = useState('');
+  const [isExportingExcel, setIsExportingExcel] = useState(false);
 
   // Primary Tab: 'monthly', 'selected_months', 'summit_progs', 'participation', 'field_perf', 'assignment_matrix', 'registration_status', 'report_history'
   const [reportType, setReportType] = useState('monthly');
@@ -480,6 +481,8 @@ export const ReportsAnalytics = () => {
 
   // Export Excel
   const handleDownloadExcel = async () => {
+    if (isExportingExcel) return;
+    setIsExportingExcel(true);
     setDeadlineAlertToast('Generating Excel report with native charts...');
     try {
       await exportComprehensiveReportExcel(comprehensiveData, periodTitle, reportType);
@@ -497,6 +500,8 @@ export const ReportsAnalytics = () => {
       console.error('Excel export failed:', err);
       setDeadlineAlertToast('Excel export failed. Please check your internet connection and try again.');
       setTimeout(() => setDeadlineAlertToast(''), 5000);
+    } finally {
+      setIsExportingExcel(false);
     }
   };
 
@@ -739,6 +744,7 @@ export const ReportsAnalytics = () => {
 
           <button
             type="button"
+            disabled={isExportingExcel}
             onClick={() => {
               if (reportType === 'monthly' || reportType === 'selected_months') handleDownloadExcel();
               else if (reportType === 'summit_progs') exportSummitProgramListExcel(summitProgramListRows, exportMeta);
@@ -748,10 +754,10 @@ export const ReportsAnalytics = () => {
               else if (reportType === 'registration_status') exportTeamRegistrationStatusExcel(teamRegistrationStatusRows, exportMeta);
               else if (reportType === 'summit_attendance') handleExportSummitAttendanceExcel();
             }}
-            className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-xs active:scale-98"
+            className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-xs active:scale-98"
           >
             <FileSpreadsheet className="w-4 h-4" />
-            <span>Download Excel</span>
+            <span>{isExportingExcel ? 'Generating Excel...' : 'Download Excel'}</span>
           </button>
 
           <button
