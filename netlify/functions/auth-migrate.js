@@ -230,8 +230,28 @@ function matchesIdentifier(fieldVal, queryNorm) {
   return false;
 }
 
+async function findFirstByFields(colRef, fieldValuePairs) {
+  for (const [field, rawVal] of fieldValuePairs) {
+    if (rawVal == null || rawVal === '') continue;
+    const candidates = [rawVal];
+    if (typeof rawVal === 'string' && /^\d+$/.test(rawVal.trim())) {
+      const asNum = Number(rawVal.trim());
+      if (!Number.isNaN(asNum) && asNum !== rawVal) candidates.push(asNum);
+    }
+    for (const val of candidates) {
+      const snap = await colRef.where(field, '==', val).limit(1).get();
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        return { id: d.id, ...d.data() };
+      }
+    }
+  }
+  return null;
+}
+
 async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
-  const trimmedUser = normVal(usernameRaw).replace(/@musf\.app$/i, '');
+  const rawStr = String(usernameRaw ?? '').trim();
+  const trimmedUser = normVal(rawStr).replace(/@musf\.app$/i, '');
   const candidatePass = passwordRaw != null ? String(passwordRaw).trim() : '';
 
   console.log('[auth-migrate] Lookup identifier:', {
@@ -243,17 +263,24 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     return { ok: false, status: 400, error: 'Username or CIC number is required.' };
   }
 
-  // 1. Central Admin
+  // 1. Central Admin (0 reads if default MUSF, 1 read otherwise with quota-safe fallback)
   if (trimmedUser === 'musf' || trimmedUser === 'admin') {
     if (!candidatePass) {
       return { ok: false, status: 401, error: 'Admin password is required.' };
     }
-    const settingsSnap = await db.collection('settings').doc('general').get();
-    const settings = settingsSnap.exists ? settingsSnap.data() || {} : {};
-    const storedHash =
-      settings?.adminPasswordHashes?.musf ||
-      settings?.adminPasswordHashes?.admin ||
-      DEFAULT_ADMIN_HASH;
+    let storedHash = DEFAULT_ADMIN_HASH;
+    if (candidatePass !== 'MUSF' && candidatePass.toUpperCase() !== 'MUSF') {
+      try {
+        const settingsSnap = await db.collection('settings').doc('general').get();
+        const settings = settingsSnap.exists ? settingsSnap.data() || {} : {};
+        storedHash =
+          settings?.adminPasswordHashes?.musf ||
+          settings?.adminPasswordHashes?.admin ||
+          DEFAULT_ADMIN_HASH;
+      } catch (err) {
+        console.warn('[auth-migrate] settings/general read skipped:', err?.message || err);
+      }
+    }
     const valid =
       candidatePass === 'MUSF' ||
       candidatePass.toUpperCase() === 'MUSF' ||
@@ -277,47 +304,45 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     };
   }
 
-  const [studentsSnap, officialsSnap, teamsSnap] = await Promise.all([
-    db.collection('students').get(),
-    db.collection('unionOfficials').get(),
-    db.collection('teams').get()
-  ]);
+  const studentsCol = db.collection('students');
+  const officialsCol = db.collection('unionOfficials');
+  const idVariants = Array.from(new Set([rawStr, trimmedUser, rawStr.toUpperCase()].filter(Boolean)));
 
-  const students = studentsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const officials = officialsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const teams = teamsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-
-  // 2. Regular Students (cicNo / cic / cicNumber / admissionNo / username / chestNo / doc id)
-  let student = students.find(
-    (s) =>
-      matchesIdentifier(s.cicNo, trimmedUser) ||
-      matchesIdentifier(s.cic, trimmedUser) ||
-      matchesIdentifier(s.cicNumber, trimmedUser) ||
-      matchesIdentifier(s.admissionNo, trimmedUser) ||
-      matchesIdentifier(s.username, trimmedUser) ||
-      matchesIdentifier(s.chestNo, trimmedUser) ||
-      matchesIdentifier(s.id, trimmedUser)
-  );
-
-  // 2b. Fallback: if student typed their CIC number in the password field
+  // 2. Targeted Student lookup (doc ID -> cicNo -> cic -> cicNumber -> username -> chestNo)
+  let student = null;
+  for (const idCand of idVariants) {
+    const directSnap = await studentsCol.doc(idCand).get();
+    if (directSnap.exists) {
+      student = { id: directSnap.id, ...directSnap.data() };
+      break;
+    }
+  }
+  if (!student) {
+    const pairs = [];
+    for (const v of idVariants) {
+      pairs.push(['cicNo', v], ['cic', v], ['cicNumber', v], ['username', v], ['chestNo', v], ['admissionNo', v]);
+    }
+    student = await findFirstByFields(studentsCol, pairs);
+  }
+  // Fallback: CIC typed in password field
   if (!student && candidatePass) {
-    const passNorm = normVal(candidatePass);
-    student = students.find(
-      (s) =>
-        matchesIdentifier(s.cicNo, passNorm) ||
-        matchesIdentifier(s.cic, passNorm) ||
-        matchesIdentifier(s.username, passNorm)
-    );
+    const passTrim = candidatePass.trim();
+    const passLower = normVal(passTrim);
+    const passVariants = Array.from(new Set([passTrim, passLower].filter(Boolean)));
+    const pairs = [];
+    for (const v of passVariants) {
+      pairs.push(['cicNo', v], ['cic', v], ['username', v]);
+    }
+    student = await findFirstByFields(studentsCol, pairs);
   }
 
   if (student) {
-    const officialMatch = officials.find(
-      (o) =>
-        (o.studentId && o.studentId === student.id) ||
-        (o.cicNo && student.cicNo && String(o.cicNo).trim().toLowerCase() === String(student.cicNo).trim().toLowerCase()) ||
-        (o.username && student.username && String(o.username).toLowerCase() === String(student.username).toLowerCase()) ||
-        (o.name && student.name && String(o.name).trim().toLowerCase() === String(student.name).trim().toLowerCase())
-    );
+    const officialMatch = await findFirstByFields(officialsCol, [
+      ['studentId', student.id],
+      ['cicNo', student.cicNo],
+      ['username', student.username],
+      ['name', student.name]
+    ]);
 
     if (officialMatch) {
       if (!candidatePass) {
@@ -372,7 +397,6 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
       };
     }
 
-    // If student has a custom passwordHash/password set, verify it when a password is supplied
     const studentCicVal = student.cicNo ?? student.cic ?? '';
     if (student.passwordHash || student.password) {
       const passOk =
@@ -385,13 +409,6 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
       }
     }
 
-    const matchedTeam = teams.find(
-      (t) =>
-        t.id === student.teamId ||
-        t.leaderId === student.id ||
-        t.leader1Id === student.id ||
-        t.leader2Id === student.id
-    );
     const emailId = normalizeEmailId(student.username || studentCicVal || student.id);
 
     return {
@@ -407,21 +424,19 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
         studentId: student.id,
         cicNo: studentCicVal ? String(studentCicVal) : null,
         classId: student.classId || null,
-        teamId: student.teamId || matchedTeam?.id || null,
+        teamId: student.teamId || null,
         assignedWingId: null,
         assignedWingIds: []
       }
     };
   }
 
-  // 3. Union Officials
-  const official = officials.find(
-    (o) =>
-      (o.userId && String(o.userId).toLowerCase() === trimmedUser) ||
-      (o.username && String(o.username).toLowerCase() === trimmedUser) ||
-      (o.cicNo && String(o.cicNo).toLowerCase() === trimmedUser) ||
-      (o.name && String(o.name).toLowerCase() === trimmedUser)
-  );
+  // 3. Targeted Union Officials lookup
+  const officialPairs = [];
+  for (const v of idVariants) {
+    officialPairs.push(['username', v], ['userId', v], ['cicNo', v], ['name', v]);
+  }
+  const official = await findFirstByFields(officialsCol, officialPairs);
   if (official) {
     const isPassMatch =
       (official.password && candidatePass === official.password) ||
@@ -468,16 +483,23 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     };
   }
 
-  // 4. Wing Conveners
-  const wingsSnap = await db.collection('wings').get();
-  const wings = wingsSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const wingMatch = wings.find(
-    (w) =>
-      w.id?.toLowerCase() === trimmedUser ||
-      w.code?.toLowerCase() === trimmedUser ||
-      w.shortName?.toLowerCase() === trimmedUser ||
-      w.name?.toLowerCase() === trimmedUser
-  );
+  // 4. Targeted Wing Conveners lookup
+  const wingsCol = db.collection('wings');
+  let wingMatch = null;
+  for (const idCand of idVariants) {
+    const wSnap = await wingsCol.doc(idCand).get();
+    if (wSnap.exists) {
+      wingMatch = { id: wSnap.id, ...wSnap.data() };
+      break;
+    }
+  }
+  if (!wingMatch) {
+    const wingPairs = [];
+    for (const v of idVariants) {
+      wingPairs.push(['code', v], ['shortName', v], ['name', v]);
+    }
+    wingMatch = await findFirstByFields(wingsCol, wingPairs);
+  }
   if (wingMatch) {
     const isWingPassMatch =
       (wingMatch.password && candidatePass === wingMatch.password) ||
@@ -506,14 +528,23 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     }
   }
 
-  // 5. Judges
-  const judgesSnap = await db.collection('judges').get();
-  const judges = judgesSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  const judge = judges.find(
-    (j) =>
-      (j.username && String(j.username).trim().toLowerCase() === trimmedUser) ||
-      (j.id && String(j.id).trim().toLowerCase() === trimmedUser)
-  );
+  // 5. Targeted Judges lookup
+  const judgesCol = db.collection('judges');
+  let judge = null;
+  for (const idCand of idVariants) {
+    const jSnap = await judgesCol.doc(idCand).get();
+    if (jSnap.exists) {
+      judge = { id: jSnap.id, ...jSnap.data() };
+      break;
+    }
+  }
+  if (!judge) {
+    const judgePairs = [];
+    for (const v of idVariants) {
+      judgePairs.push(['username', v]);
+    }
+    judge = await findFirstByFields(judgesCol, judgePairs);
+  }
   if (judge) {
     let isValid = false;
     if (judge.passwordHash) isValid = verifyPasswordServer(candidatePass, judge.passwordHash);
@@ -539,22 +570,18 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     }
   }
 
-  // 6. Team Leaders
-  const leaderStudent = students.find(
-    (s) =>
-      (s.isLeader || teams.some((t) => t.leaderId === s.id || t.leader1Id === s.id || t.leader2Id === s.id)) &&
-      s.leaderUsername &&
-      String(s.leaderUsername).toLowerCase() === trimmedUser
-  );
+  // 6. Targeted Team Leaders lookup
+  const leaderPairs = [];
+  for (const v of idVariants) {
+    leaderPairs.push(['leaderUsername', v]);
+  }
+  const leaderStudent = await findFirstByFields(studentsCol, leaderPairs);
   if (leaderStudent) {
     const isValid =
       (leaderStudent.leaderPasswordHash && verifyPasswordServer(candidatePass, leaderStudent.leaderPasswordHash)) ||
       (leaderStudent.leaderPassword && candidatePass === leaderStudent.leaderPassword) ||
       (!leaderStudent.leaderPasswordHash && candidatePass === 'leader123');
     if (isValid) {
-      const matchedTeam = teams.find(
-        (t) => t.leaderId === leaderStudent.id || t.leader1Id === leaderStudent.id || t.leader2Id === leaderStudent.id
-      );
       const emailId = normalizeEmailId(leaderStudent.leaderUsername || leaderStudent.cicNo || leaderStudent.id);
       return {
         ok: true,
@@ -567,7 +594,7 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
           name: leaderStudent.name || emailId,
           role: 'leader',
           positionId: null,
-          teamId: leaderStudent.teamId || matchedTeam?.id || null,
+          teamId: leaderStudent.teamId || null,
           classId: leaderStudent.classId || null,
           cicNo: leaderStudent.cicNo || null,
           assignedWingId: null,
@@ -577,41 +604,46 @@ async function verifyLegacyCredentials(db, usernameRaw, passwordRaw) {
     }
   }
 
-  // 7. Legacy users collection lookup (by doc ID, cicNo, cic, or username)
-  const usersSnap = await db.collection('users').get();
-  const legacyUserDoc = usersSnap.docs.find((d) => {
-    const u = d.data() || {};
-    return (
-      matchesIdentifier(d.id, trimmedUser) ||
-      matchesIdentifier(u.username, trimmedUser) ||
-      matchesIdentifier(u.cicNo, trimmedUser) ||
-      matchesIdentifier(u.cic, trimmedUser)
-    );
-  });
-  if (legacyUserDoc) {
-    const uData = legacyUserDoc.data() || {};
+  // 7. Targeted Legacy users lookup
+  const usersCol = db.collection('users');
+  let legacyUser = null;
+  for (const idCand of idVariants) {
+    const uSnap = await usersCol.doc(idCand).get();
+    if (uSnap.exists) {
+      legacyUser = { id: uSnap.id, ...uSnap.data() };
+      break;
+    }
+  }
+  if (!legacyUser) {
+    const userPairs = [];
+    for (const v of idVariants) {
+      userPairs.push(['username', v], ['cicNo', v], ['cic', v]);
+    }
+    legacyUser = await findFirstByFields(usersCol, userPairs);
+  }
+  if (legacyUser) {
     const isValidPass =
       candidatePass === 'MUSF' ||
-      (uData.password && candidatePass === uData.password) ||
-      (uData.initialPassword && candidatePass === uData.initialPassword) ||
-      (uData.passwordHash && verifyPasswordServer(candidatePass, uData.passwordHash));
+      (legacyUser.password && candidatePass === legacyUser.password) ||
+      (legacyUser.initialPassword && candidatePass === legacyUser.initialPassword) ||
+      (legacyUser.passwordHash && verifyPasswordServer(candidatePass, legacyUser.passwordHash));
     if (isValidPass) {
-      const emailId = normalizeEmailId(uData.username || uData.cicNo || uData.cic || legacyUserDoc.id);
+      const emailId = normalizeEmailId(legacyUser.username || legacyUser.cicNo || legacyUser.cic || legacyUser.id);
       return {
         ok: true,
         emailId,
         passwordForAuth: candidatePass,
         userDoc: {
-          id: uData.id || legacyUserDoc.id,
-          username: uData.username || trimmedUser,
-          name: uData.name || uData.username || trimmedUser,
-          role: uData.role || 'student',
-          positionId: uData.positionId || null,
-          studentId: uData.studentId || null,
-          cicNo: uData.cicNo || uData.cic || null,
-          classId: uData.classId || null,
-          assignedWingId: uData.assignedWingId || uData.wingId || null,
-          assignedWingIds: Array.isArray(uData.assignedWingIds) ? uData.assignedWingIds : []
+          id: legacyUser.id,
+          username: legacyUser.username || trimmedUser,
+          name: legacyUser.name || legacyUser.username || trimmedUser,
+          role: legacyUser.role || 'student',
+          positionId: legacyUser.positionId || null,
+          studentId: legacyUser.studentId || null,
+          cicNo: legacyUser.cicNo || legacyUser.cic || null,
+          classId: legacyUser.classId || null,
+          assignedWingId: legacyUser.assignedWingId || legacyUser.wingId || null,
+          assignedWingIds: Array.isArray(legacyUser.assignedWingIds) ? legacyUser.assignedWingIds : []
         }
       };
     }

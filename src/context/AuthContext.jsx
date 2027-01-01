@@ -143,17 +143,6 @@ export const AuthProvider = ({ children }) => {
     }
   });
 
-  // Clear stale localStorage session if Firebase Auth has no real (non-anonymous) user after hydration
-  useEffect(() => {
-    if (!auth) return undefined;
-    const unsub = onAuthStateChanged(auth, (fbUser) => {
-      if (!fbUser || fbUser.isAnonymous) {
-        setCurrentUser((prev) => (prev ? null : prev));
-      }
-    });
-    return () => unsub();
-  }, []);
-
   // Listen to Firebase Auth state safely
   useEffect(() => {
     if (!auth || isLocalPreview || !isFirebaseAuthEnabled) {
@@ -385,15 +374,17 @@ export const AuthProvider = ({ children }) => {
     const passStr = passwordForAuth != null ? String(passwordForAuth).trim() : '';
 
     // 1. Try direct Firebase Auth Email/Password sign-in when password meets Firebase >=6 char rule
+    let existingSignedInUser = null;
     if (passStr.length >= 6) {
       try {
         const cred = await signInWithEmailAndPassword(auth, internalEmail, passStr);
         if (cred?.user?.uid) {
+          existingSignedInUser = cred.user;
           const tokenResult = await cred.user.getIdTokenResult().catch(() => null);
           if (tokenResult?.claims?.role) {
             return cred.user;
           }
-          // Token lacks canonical role custom claim; fall through to auth-migrate to sync claims & users/{uid}
+          // Token lacks canonical role custom claim; try auth-migrate non-blockingly to sync claims
         }
       } catch (err) {
         const code = err?.code || '';
@@ -407,7 +398,7 @@ export const AuthProvider = ({ children }) => {
     // 2. Legacy account fallback: verify & provision Auth user + users/{uid} via auth-migrate
     const migrateUrl = getAuthMigrateEndpoint();
     if (!migrateUrl) {
-      return auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser : null;
+      return existingSignedInUser || (auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser : null);
     }
 
     try {
@@ -419,10 +410,18 @@ export const AuthProvider = ({ children }) => {
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) {
         console.warn('[Auth] Legacy migration notice:', data?.error || res.status);
+        if (existingSignedInUser) {
+          return existingSignedInUser;
+        }
         if (res.status === 401 && data?.error) {
           throw new Error(data.error);
         }
         return null;
+      }
+
+      if (existingSignedInUser) {
+        await existingSignedInUser.getIdToken(true).catch(() => {});
+        return existingSignedInUser;
       }
 
       if (data.canUsePasswordSignIn && passStr.length >= 6) {
@@ -441,13 +440,16 @@ export const AuthProvider = ({ children }) => {
         return cred?.user || auth.currentUser || null;
       }
     } catch (migrateErr) {
+      if (existingSignedInUser) {
+        return existingSignedInUser;
+      }
       if (migrateErr?.message && !String(migrateErr.message).includes('fetch')) {
         throw migrateErr;
       }
       console.warn('[Auth] Legacy migration request failed:', migrateErr?.message || migrateErr);
     }
 
-    return auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser : null;
+    return existingSignedInUser || (auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser : null);
   };
 
   /**
