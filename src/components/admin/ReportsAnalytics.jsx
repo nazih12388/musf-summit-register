@@ -212,6 +212,7 @@ export const ReportsAnalytics = () => {
       if (attStatusFilter === 'present_any' && r.presentCount === 0) return false;
       if (attStatusFilter === 'full_3' && r.presentCount < 3) return false;
       if (attStatusFilter === 'absent' && r.absentCount === 0) return false;
+      if (attStatusFilter === 'full_absent' && r.absentCount < 3) return false;
       if (attStatusFilter === 'not_marked' && r.markedCount > 0) return false;
       return true;
     });
@@ -1251,10 +1252,12 @@ export const ReportsAnalytics = () => {
                                 </span>
                               </td>
 
-                              {/* Summit-by-summit event participation & score */}
+                              {/* Summit-by-summit event participation, marks & attendance */}
                               {comprehensiveData.activePeriodSummits.map(sm => {
                                 const sp = st.summitPerformances.find(p => p.summitId === sm.id);
-                                if (!sp || sp.programs.length === 0) {
+                                const hasPrograms = Boolean(sp && sp.programs.length > 0);
+                                const hasAtt = Boolean(sp?.attendance?.hasMarkedAttendance);
+                                if (!sp || (!hasPrograms && !hasAtt)) {
                                   return (
                                     <td key={sm.id} className="py-2.5 px-3 text-slate-400 text-[11px] italic">
                                       —
@@ -1265,6 +1268,15 @@ export const ReportsAnalytics = () => {
                                 return (
                                   <td key={sm.id} className="py-2.5 px-3">
                                     <div className="space-y-1">
+                                      {hasAtt && (
+                                        <div className="flex items-center justify-between text-[10px] font-mono px-1.5 py-0.5 rounded bg-teal-50/70 dark:bg-teal-900/20 text-[#0E7C86] dark:text-teal-300 font-semibold">
+                                          <span>Att:</span>
+                                          <span>
+                                            {Math.round(sp.attendance.percentage)}% ({sp.attendance.sessionsPresent}/{sp.attendance.sessionsMarkedCount})
+                                          </span>
+                                        </div>
+                                      )}
+
                                       {sp.programs.map((prog, pIdx) => (
                                         <div key={pIdx} className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-1">
                                           <div className="truncate max-w-[130px]">
@@ -1286,12 +1298,14 @@ export const ReportsAnalytics = () => {
                                         </div>
                                       ))}
 
-                                      <div className="flex items-center justify-between text-[10px] font-mono px-1 font-semibold text-slate-500">
-                                        <span>Summit Subtotal:</span>
-                                        <span className="font-bold text-slate-700 dark:text-slate-300">
-                                          {sp.obtainedMarks.toFixed(1)} / {sp.maxMarks} ({sp.marksPercentage.toFixed(0)}%)
-                                        </span>
-                                      </div>
+                                      {hasPrograms && (
+                                        <div className="flex items-center justify-between text-[10px] font-mono px-1 font-semibold text-slate-500">
+                                          <span>Summit Subtotal:</span>
+                                          <span className="font-bold text-slate-700 dark:text-slate-300">
+                                            {sp.obtainedMarks.toFixed(1)} / {sp.maxMarks} ({sp.marksPercentage.toFixed(0)}%)
+                                          </span>
+                                        </div>
+                                      )}
                                     </div>
                                   </td>
                                 );
@@ -2127,6 +2141,7 @@ export const ReportsAnalytics = () => {
                 <option value="present_any">Present (Any Session)</option>
                 <option value="full_3">Full Present (3/3)</option>
                 <option value="absent">Absent (Any Session)</option>
+                <option value="full_absent">Full Absent (3/3)</option>
                 <option value="not_marked">Not Marked</option>
               </select>
             </div>
@@ -2743,7 +2758,7 @@ export const ReportsAnalytics = () => {
                 if (searchStudent.trim() && classStudents.length === 0) return null;
 
                 return (
-                  <div key={cr.classId} className="printable-card border border-slate-300 rounded overflow-hidden">
+                  <div key={cr.classId} className="printable-card border border-slate-300 rounded overflow-hidden print:overflow-visible">
                     <div className="bg-slate-100 p-2 flex items-center justify-between border-b border-slate-300 text-xs">
                       <strong className="text-sm font-serif text-[#0F2A4A]">{cr.className} (Rank #{cr.classRank})</strong>
                       <div className="font-mono text-xs font-bold">
@@ -2751,21 +2766,21 @@ export const ReportsAnalytics = () => {
                       </div>
                     </div>
 
-                    <table className="w-full text-left text-[10px] border-collapse">
+                    <table className="w-full text-left text-[9px] border-collapse">
                       <thead className="bg-slate-50 font-bold border-b border-slate-300 uppercase">
                         <tr>
-                          <th className="p-1.5 border-r border-slate-200 text-center w-10">Rank</th>
-                          <th className="p-1.5 border-r border-slate-200">Student Name</th>
-                          <th className="p-1.5 border-r border-slate-200">CIC No.</th>
-                          <th className="p-1.5 border-r border-slate-200">House</th>
+                          <th className="p-1 border-r border-slate-200 text-center w-9">Rank</th>
+                          <th className="p-1 border-r border-slate-200">Student Name</th>
+                          <th className="p-1 border-r border-slate-200">CIC No.</th>
+                          <th className="p-1 border-r border-slate-200">House</th>
                           {comprehensiveData.activePeriodSummits.map(sm => (
-                            <th key={sm.id} className="p-1.5 border-r border-slate-200 min-w-[100px]">
+                            <th key={sm.id} className="p-1 border-r border-slate-200 min-w-[85px] print:min-w-0">
                               {comprehensiveData.summitRunningMap[sm.id]?.label || sm.name}
                             </th>
                           ))}
-                          <th className="p-1.5 border-r border-slate-200 text-center">Marks</th>
-                          <th className="p-1.5 border-r border-slate-200 text-center">%</th>
-                          <th className="p-1.5 text-center">Grade</th>
+                          <th className="p-1 border-r border-slate-200 text-center">Marks</th>
+                          <th className="p-1 border-r border-slate-200 text-center">%</th>
+                          <th className="p-1 text-center">Grade</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200">
@@ -2777,19 +2792,28 @@ export const ReportsAnalytics = () => {
                             <td className="p-1.5 border-r border-slate-200">{st.teamName}</td>
                             {comprehensiveData.activePeriodSummits.map(sm => {
                               const sp = st.summitPerformances.find(p => p.summitId === sm.id);
-                              if (!sp || sp.programs.length === 0) {
-                                return <td key={sm.id} className="p-1.5 border-r border-slate-200 text-center text-slate-400">-</td>;
+                              const hasPrograms = Boolean(sp && sp.programs.length > 0);
+                              const hasAtt = Boolean(sp?.attendance?.hasMarkedAttendance);
+                              if (!sp || (!hasPrograms && !hasAtt)) {
+                                return <td key={sm.id} className="p-1 border-r border-slate-200 text-center text-slate-400">—</td>;
                               }
                               return (
-                                <td key={sm.id} className="p-1.5 border-r border-slate-200">
+                                <td key={sm.id} className="p-1 border-r border-slate-200 align-top">
+                                  {hasAtt && (
+                                    <div className="font-mono text-[8px] font-semibold text-[#0E7C86] leading-tight mb-0.5">
+                                      Att: {Math.round(sp.attendance.percentage)}% ({sp.attendance.sessionsPresent}/{sp.attendance.sessionsMarkedCount})
+                                    </div>
+                                  )}
                                   {sp.programs.map((prog, pIdx) => (
                                     <div key={pIdx} className="leading-tight">
-                                      {prog.programName}: <strong className="font-mono">{prog.marksObtained.toFixed(1)}</strong>
+                                      {prog.programName}: <strong className="font-mono">{prog.marksObtained.toFixed(1)}/10</strong>
                                     </div>
                                   ))}
-                                  <div className="font-mono font-bold text-[9px] text-slate-500 border-t pt-0.5">
-                                    Sub: {sp.obtainedMarks.toFixed(1)}
-                                  </div>
+                                  {hasPrograms && (
+                                    <div className="font-mono font-bold text-[8px] text-slate-500 border-t pt-0.5 mt-0.5">
+                                      Sub: {sp.obtainedMarks.toFixed(1)}
+                                    </div>
+                                  )}
                                 </td>
                               );
                             })}

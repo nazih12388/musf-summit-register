@@ -14,6 +14,7 @@ export const AttendanceAndSpotReport = ({
   students = []
 }) => {
   const [reportTab, setReportTab] = useState('programs'); // 'programs' | 'wings' | 'students'
+  const [studentAttFilter, setStudentAttFilter] = useState('all'); // 'all' | 'full_present' | 'has_absent' | 'not_marked'
   const wingsMap = useMemo(() => Object.fromEntries((wings || []).map((w) => [w.id, w])), [wings]);
 
   const nonMeeting = useMemo(
@@ -105,13 +106,27 @@ export const AttendanceAndSpotReport = ({
         spot,
         present,
         absent,
+        marked,
         attendancePct: marked > 0 ? `${Math.round((present / marked) * 100)}%` : '—'
       };
     });
   }, [students, nonMeeting]);
 
+  const filteredStudentRows = useMemo(() => {
+    if (studentAttFilter === 'full_present') {
+      return studentRows.filter((r) => r.marked > 0 && r.present === r.marked && r.absent === 0);
+    }
+    if (studentAttFilter === 'has_absent') {
+      return studentRows.filter((r) => r.absent > 0);
+    }
+    if (studentAttFilter === 'not_marked') {
+      return studentRows.filter((r) => r.marked === 0);
+    }
+    return studentRows;
+  }, [studentRows, studentAttFilter]);
+
   const activeData =
-    reportTab === 'programs' ? programRows : reportTab === 'wings' ? wingRows : studentRows;
+    reportTab === 'programs' ? programRows : reportTab === 'wings' ? wingRows : filteredStudentRows;
 
   const activeColumns =
     reportTab === 'programs'
@@ -187,6 +202,30 @@ export const AttendanceAndSpotReport = ({
           </button>
         </div>
       </div>
+
+      {reportTab === 'students' && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {[
+            { id: 'all', label: 'All Students' },
+            { id: 'full_present', label: 'Full Present' },
+            { id: 'has_absent', label: 'Absent' },
+            { id: 'not_marked', label: 'Not Marked' }
+          ].map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              onClick={() => setStudentAttFilter(opt.id)}
+              className={`px-3 py-1.5 rounded-full text-xs font-semibold cursor-pointer transition ${
+                studentAttFilter === opt.id
+                  ? 'bg-[#0E7C86] text-white'
+                  : 'bg-white dark:bg-[#0B1320] text-slate-600 dark:text-slate-300 border border-[#E2E8F0] dark:border-white/[0.1]'
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       <DataTable
         rows={activeData}

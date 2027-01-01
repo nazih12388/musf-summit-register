@@ -199,7 +199,11 @@ export function computeComprehensiveReport({
               p.summitId === sm.id &&
               (p.id === e.programId || (e.libraryProgramId && p.libraryProgramId === e.libraryProgramId))
           );
-        if (prog?.summitId !== sm.id && e.summitId !== sm.id) return false;
+        if (!prog || prog.summitId !== sm.id) return false;
+        const allowedSecs = Array.isArray(prog.allowedSections) && prog.allowedSections.length > 0
+          ? prog.allowedSections
+          : (prog.sectionId ? [prog.sectionId] : null);
+        if (allowedSecs && st.sectionId && !allowedSecs.includes(st.sectionId)) return false;
         if (e.studentId === st.id) return true;
         if (stCic && String(e.cicNo || e.cic || '').trim() === stCic) return true;
         if (e.memberIds && Array.isArray(e.memberIds) && e.memberIds.includes(st.id)) return true;

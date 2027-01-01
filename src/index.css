@@ -990,20 +990,20 @@
    ========================================================================= */
 @media print {
   @page {
-    size: A4 portrait;
-    margin: 12mm 10mm 12mm 10mm;
+    size: A4 landscape;
+    margin: 8mm;
   }
 
   html,
   body {
     background: #ffffff !important;
-    color: #cd1414 !important;
+    color: #0F172A !important;
     overflow: visible !important;
     height: auto !important;
     min-height: auto !important;
     max-width: 100% !important;
     width: 100% !important;
-    font-size: 11pt !important;
+    font-size: 9.5pt !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -1029,17 +1029,26 @@
     max-width: 100% !important;
   }
 
-  #official-union-report-sheet {
+  #official-union-report-sheet,
+  #printable-report,
+  .printable-card {
     overflow: visible !important;
     padding: 0 !important;
     margin: 0 !important;
     width: 100% !important;
+    max-width: 100% !important;
   }
 
   /* Prevent page breaks inside individual rows/cards, allow tables to flow across pages */
   table {
+    width: 100% !important;
+    table-layout: auto !important;
     break-inside: auto !important;
     page-break-inside: auto !important;
+  }
+
+  thead {
+    display: table-header-group !important;
   }
 
   tr,

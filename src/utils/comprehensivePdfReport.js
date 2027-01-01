@@ -99,8 +99,8 @@ export function generateComprehensiveAcademicReportPDF({
   settings = {}
 }) {
   const isMultiMonth = reportType === 'selected_months';
-  // Use landscape if multi-month or detailed mode with wide matrices
-  const isLandscape = isMultiMonth || detailMode === 'detailed';
+  // Use landscape if multi-month, multi-summit, or detailed mode with wide matrices
+  const isLandscape = isMultiMonth || detailMode === 'detailed' || (reportData.activePeriodSummits?.length || 0) >= 2;
   const doc = new jsPDF(isLandscape ? 'landscape' : 'portrait');
   const width = doc.internal.pageSize.getWidth();
   const height = doc.internal.pageSize.getHeight();
@@ -396,12 +396,22 @@ export function generateComprehensiveAcademicReportPDF({
         doc.text(`#${st.overallSectionRank}`, 265, y + 4);
         y += 5.5;
 
-        // Summit-by-summit program performance line
+        // Summit-by-summit program performance & attendance line
         const summitSummaryParts = [];
         (st.summitPerformances || []).forEach(sp => {
-          if (sp.programs && sp.programs.length > 0) {
+          const hasPrograms = Boolean(sp.programs && sp.programs.length > 0);
+          const hasAtt = Boolean(sp.attendance?.hasMarkedAttendance);
+          if (!hasPrograms && !hasAtt) return;
+          const label = sp.runningLabel || ('Summit ' + sp.runningNumber);
+          const attPart = hasAtt
+            ? `Att: ${Math.round(sp.attendance.percentage)}% (${sp.attendance.sessionsPresent}/${sp.attendance.sessionsMarkedCount})`
+            : '';
+          if (hasPrograms) {
             const progStr = sp.programs.map(p => `${p.programName}: ${p.marksObtained.toFixed(1)}/10`).join(', ');
-            summitSummaryParts.push(`${sp.runningLabel || ('Summit ' + sp.runningNumber)}: ${progStr} (Tot: ${sp.obtainedMarks.toFixed(1)}/${sp.maxMarks})`);
+            const subPart = `${progStr} (Tot: ${sp.obtainedMarks.toFixed(1)}/${sp.maxMarks})`;
+            summitSummaryParts.push(`${label}: ${attPart ? `${attPart} | ${subPart}` : subPart}`);
+          } else if (attPart) {
+            summitSummaryParts.push(`${label}: ${attPart}`);
           }
         });
 
@@ -507,12 +517,22 @@ export function generateComprehensiveAcademicReportPDF({
         doc.text(`#${st.overallSectionRank}`, 265, y + 4);
         y += 5.5;
 
-        // Summit-by-summit program performance line
+        // Summit-by-summit program performance & attendance line
         const summitSummaryParts = [];
         (st.summitPerformances || []).forEach(sp => {
-          if (sp.programs && sp.programs.length > 0) {
+          const hasPrograms = Boolean(sp.programs && sp.programs.length > 0);
+          const hasAtt = Boolean(sp.attendance?.hasMarkedAttendance);
+          if (!hasPrograms && !hasAtt) return;
+          const label = sp.runningLabel || ('Summit ' + sp.runningNumber);
+          const attPart = hasAtt
+            ? `Att: ${Math.round(sp.attendance.percentage)}% (${sp.attendance.sessionsPresent}/${sp.attendance.sessionsMarkedCount})`
+            : '';
+          if (hasPrograms) {
             const progStr = sp.programs.map(p => `${p.programName}: ${p.marksObtained.toFixed(1)}/10`).join(', ');
-            summitSummaryParts.push(`${sp.runningLabel || ('Summit ' + sp.runningNumber)}: ${progStr} (Tot: ${sp.obtainedMarks.toFixed(1)}/${sp.maxMarks})`);
+            const subPart = `${progStr} (Tot: ${sp.obtainedMarks.toFixed(1)}/${sp.maxMarks})`;
+            summitSummaryParts.push(`${label}: ${attPart ? `${attPart} | ${subPart}` : subPart}`);
+          } else if (attPart) {
+            summitSummaryParts.push(`${label}: ${attPart}`);
           }
         });
 
