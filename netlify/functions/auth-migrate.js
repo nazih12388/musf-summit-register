@@ -124,6 +124,51 @@ function initFirebaseAdmin() {
   };
 }
 
+function normalizeCanonicalRole(rawRole, extra = {}) {
+  const raw = String(rawRole || '').trim().toLowerCase();
+  const pos = String(extra?.positionId || '').trim().toLowerCase();
+  const desig = String(extra?.designation || '').trim().toLowerCase();
+
+  if (['admin', 'administrator', 'central administrator', 'superadmin'].includes(raw) || pos === 'admin') {
+    return 'admin';
+  }
+  if (['executive', 'union executive', 'chairman', 'general secretary', 'general_secretary', 'secretary'].includes(raw)) {
+    return 'executive';
+  }
+  if (raw === 'treasurer' || pos === 'treasurer' || desig.includes('treasur')) {
+    return 'treasurer';
+  }
+  if (['director', 'union director', 'union_director'].includes(raw)) {
+    return 'director';
+  }
+  if (
+    [
+      'convener',
+      'convenor',
+      'wing convener',
+      'wing convenor',
+      'wing member',
+      'wing',
+      'union official',
+      'official',
+      'assistant leader',
+      'assistant_leader'
+    ].includes(raw)
+  ) {
+    return 'convener';
+  }
+  if (['leader', 'team leader'].includes(raw)) {
+    return 'leader';
+  }
+  if (['judge', 'summit judge'].includes(raw)) {
+    return 'judge';
+  }
+  if (raw === 'student') {
+    return 'student';
+  }
+  return 'student';
+}
+
 function hashPasswordServer(text, salt = DEFAULT_SALT) {
   if (!text) return '';
   const trimmed = String(text).trim();
@@ -659,14 +704,20 @@ export async function handler(event) {
 
     const uid = userRecord.uid;
     const nowIso = new Date().toISOString();
+    const canonicalRole = normalizeCanonicalRole(verified.userDoc.role, verified.userDoc);
     const userDocPayload = {
       ...verified.userDoc,
+      role: canonicalRole,
       uid,
       email,
       updatedAt: nowIso
     };
 
     await db.collection('users').doc(uid).set(userDocPayload, { merge: true });
+    await authAdmin.setCustomUserClaims(uid, {
+      role: canonicalRole,
+      positionId: userDocPayload.positionId || null
+    });
 
     const responsePayload = {
       ok: true,
