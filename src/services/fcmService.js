@@ -9,6 +9,7 @@
  * - Zero localStorage usage for shared state
  */
 import { doc, setDoc, arrayUnion, serverTimestamp } from 'firebase/firestore';
+import { signInAnonymously } from 'firebase/auth';
 import { getMessaging, getToken, onMessage, isSupported } from 'firebase/messaging';
 import { app, db, auth } from './firebase';
 
@@ -82,7 +83,7 @@ export async function registerMessagingServiceWorker() {
   }
 }
 
-async function saveFcmTokenToFirestore(uid, token) {
+async function saveFcmTokenToFirestore(uid, token, role) {
   if (!db || !uid || !token) return false;
   const syncKey = `${uid}::${token}`;
   if (lastSyncedKey === syncKey) return true;
@@ -94,6 +95,9 @@ async function saveFcmTokenToFirestore(uid, token) {
     pushUpdatedAt: serverTimestamp(),
     updatedAt: serverTimestamp()
   };
+  if (role) {
+    payload.role = role;
+  }
 
   await setDoc(doc(db, 'users', uid), payload, { merge: true });
   lastSyncedKey = syncKey;
@@ -139,9 +143,17 @@ export async function enablePushNotifications({ uid, role } = {}) {
       return { ok: false, reason: 'no_token', permission };
     }
 
-    const targetUid = uid || (auth?.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser.uid : null);
+    let targetUid = uid || auth?.currentUser?.uid || null;
+    if (!targetUid && auth) {
+      try {
+        const cred = await signInAnonymously(auth);
+        targetUid = cred?.user?.uid || null;
+      } catch {
+        // Ignore anonymous sign-in fallback errors
+      }
+    }
     if (targetUid) {
-      await saveFcmTokenToFirestore(targetUid, token);
+      await saveFcmTokenToFirestore(targetUid, token, role);
     }
 
     return { ok: true, token, permission };

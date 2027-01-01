@@ -73,6 +73,7 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
   const [selectedTeam, setSelectedTeam] = useState('all');
   const [toastMsg, setToastMsg] = useState('');
   const [savedJustNow, setSavedJustNow] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
 
   // Available summits list
   const availableSummits = useMemo(() => {
@@ -291,9 +292,13 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
     setTimeout(() => setToastMsg(''), 2500);
   };
 
-  const handleSaveAttendance = () => {
-    if (!selectedSummitId) return;
-    if (isLeaderLocked) return;
+  const handleSaveAttendance = async () => {
+    if (!selectedSummitId || isSaving) return;
+    if (isLeaderLocked) {
+      setToastMsg('Attendance is locked for this session.');
+      setTimeout(() => setToastMsg(''), 3000);
+      return;
+    }
 
     // Filter out null entries
     const toSave = {};
@@ -308,30 +313,46 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
       return;
     }
 
-    const isLeaderSubmitting = Boolean(isLeaderView && !canManageFineArtsAttendance);
-    const res = bulkRecordAttendance(
-      selectedSummitId,
-      selectedSession,
-      toSave,
-      currentUser?.username || `${currentUser?.role}:${currentUser?.name}`,
-      {
-        lockOnSave: isLeaderSubmitting,
-        submitByLeader: isLeaderSubmitting,
-        teamId: leaderTeamId || currentUser?.teamId || 'all'
+    setIsSaving(true);
+    try {
+      const isLeaderSubmitting = Boolean(isLeaderView && !canManageFineArtsAttendance);
+      const res = await Promise.resolve(
+        bulkRecordAttendance(
+          selectedSummitId,
+          selectedSession,
+          toSave,
+          currentUser?.username || `${currentUser?.role}:${currentUser?.name}`,
+          {
+            lockOnSave: isLeaderSubmitting,
+            submitByLeader: isLeaderSubmitting,
+            teamId: leaderTeamId || currentUser?.teamId || 'all'
+          }
+        )
+      );
+      if (res && res.ok === false) {
+        setToastMsg(
+          res.reason === 'locked_by_admin'
+            ? 'Attendance is locked by admin.'
+            : res.reason === 'write_failed'
+              ? 'Could not save attendance to cloud. Please check connection/permissions and retry.'
+              : 'Attendance has already been submitted.'
+        );
+        setTimeout(() => setToastMsg(''), 4000);
+        return;
       }
-    );
-    if (res && res.ok === false) {
-      setToastMsg(res.reason === 'locked_by_admin' ? 'Attendance is locked by admin.' : 'Attendance has already been submitted.');
+      setSavedJustNow(true);
+      setToastMsg(
+        isLeaderSubmitting
+          ? `Submitted ${selectedSession} session attendance!`
+          : `Saved ${selectedSession} session attendance ✓`
+      );
       setTimeout(() => setToastMsg(''), 3000);
-      return;
+    } catch (err) {
+      setToastMsg(`Save failed: ${err?.message || 'Permission or network error'}`);
+      setTimeout(() => setToastMsg(''), 5000);
+    } finally {
+      setIsSaving(false);
     }
-    setSavedJustNow(true);
-    setToastMsg(
-      isLeaderSubmitting
-        ? `Submitted ${selectedSession} session attendance!`
-        : `Saved ${selectedSession} session attendance ✓`
-    );
-    setTimeout(() => setToastMsg(''), 3000);
   };
 
   const handleToggleLock = () => {
@@ -486,12 +507,12 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
                 <button
                   type="button"
-                  disabled={isSaveDisabled}
+                  disabled={isSaveDisabled || isSaving}
                   onClick={handleSaveAttendance}
                   className="min-h-[44px] px-5 py-2 rounded-xl bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm active:scale-98 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <Save className="w-4 h-4" />
-                  <span>{isLeaderActor ? 'Submit attendance' : 'Save Changes'}</span>
+                  <span>{isSaving ? 'Saving...' : isLeaderActor ? 'Submit attendance' : 'Save Changes'}</span>
                 </button>
               </div>
             )}
@@ -1075,6 +1096,11 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                   Saved ✓
                 </span>
               ) : null}
+              {toastMsg && (
+                <span className="px-2 py-0.5 rounded-full bg-teal-50 text-[#0E7C86] dark:bg-teal-950/70 dark:text-teal-300 font-bold text-[10px]">
+                  {toastMsg}
+                </span>
+              )}
             </div>
 
             {/* Secondary + Primary Buttons (All >= 44px touch targets) */}
@@ -1099,12 +1125,12 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
 
               <button
                 type="button"
-                disabled={isSaveDisabled}
+                disabled={isSaveDisabled || isSaving}
                 onClick={handleSaveAttendance}
                 className="flex-1 sm:flex-initial min-h-[44px] px-5 py-2 rounded-xl bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] text-white text-xs font-bold transition flex items-center justify-center gap-2 shadow-sm cursor-pointer active:scale-98 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <Save className="w-4 h-4" />
-                <span>{isLeaderActor ? 'Submit attendance' : 'Save Changes'}</span>
+                <span>{isSaving ? 'Saving...' : isLeaderActor ? 'Submit attendance' : 'Save Changes'}</span>
               </button>
             </div>
           </div>

@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="ml">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MUSF Union App — Complete User &amp; Configuration Handover Manual</title>
+  <style>
+    :root {
+      --navy: #0F2A4A;
+      --teal: #0E7C86;
+      --gold: #C9A227;
+      --cream: #FAF7F2;
+      --ink: #1B2733;
+      --muted: #5A6B7C;
+      --border: #D5DDE8;
+      --row: #F4F7FB;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: "Segoe UI", "Noto Sans Malayalam", Arial, sans-serif;
+      color: var(--ink);
+      background: #EEF2F6;
+      line-height: 1.55;
+      font-size: 13px;
+    }
+
+    .toolbar {
+      max-width: 210mm;
+      margin: 0 auto 16px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 16px;
+    }
+
+    .btn-print {
+      background: var(--teal);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .page {
+      max-width: 210mm;
+      margin: 0 auto 20px auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(15, 42, 74, 0.08);
+      padding: 14mm;
+    }
+
+    .header-band {
+      background: var(--navy);
+      color: #fff;
+      padding: 18px 20px;
+      border-bottom: 4px solid var(--gold);
+      border-radius: 8px 8px 0 0;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .header-band small {
+      color: #C9D6E8;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      font-size: 10px;
+      text-transform: uppercase;
+      display: block;
+    }
+
+    .header-band h1 {
+      margin: 4px 0 2px 0;
+      font-size: 20px;
+      line-height: 1.25;
+    }
+
+    .header-band p {
+      margin: 0;
+      color: #D7E3F2;
+      font-size: 12px;
+    }
+
+    .header-meta {
+      text-align: right;
+      font-size: 11px;
+      color: #E2EAF4;
+      white-space: nowrap;
+    }
+
+    .header-meta .badge {
+      display: inline-block;
+      background: var(--gold);
+      color: var(--navy);
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 4px;
+      font-size: 10px;
+      margin-bottom: 4px;
+    }
+
+    h2 {
+      margin: 20px 0 8px 0;
+      font-size: 15px;
+      color: var(--navy);
+      border-left: 4px solid var(--teal);
+      padding-left: 10px;
+      page-break-after: avoid;
+    }
+
+    h3 {
+      margin: 14px 0 6px 0;
+      font-size: 13px;
+      color: var(--teal);
+      page-break-after: avoid;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 8px 0 14px 0;
+      font-size: 12px;
+      page-break-inside: avoid;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 7px 9px;
+      text-align: left;
+      vertical-align: top;
+      word-break: break-word;
+    }
+
+    th {
+      background: #E6ECF5;
+      color: var(--navy);
+      font-weight: 700;
+    }
+
+    tr:nth-child(even) td {
+      background: var(--row);
+    }
+
+    code {
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 11px;
+      background: #F1F5F9;
+      padding: 1px 4px;
+      border-radius: 4px;
+      color: #0F2A4A;
+    }
+
+    .box {
+      background: var(--cream);
+      border: 1px solid #E6DEC8;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+      page-break-inside: avoid;
+    }
+
+    .warn-box {
+      background: #FFF7ED;
+      border: 1px solid #FDBA74;
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0;
+      page-break-inside: avoid;
+    }
+
+    .write-line {
+      display: inline-block;
+      border-bottom: 1px dashed #64748B;
+      min-width: 180px;
+      height: 18px;
+    }
+
+    ul, ol {
+      margin: 6px 0 10px 0;
+      padding-left: 20px;
+    }
+
+    li { margin-bottom: 4px; }
+
+    .footer {
+      margin-top: 18px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    @media print {
+      @page { size: A4 portrait; margin: 10mm; }
+      body { background: #fff; padding: 0; font-size: 11.5px; }
+      .toolbar { display: none !important; }
+      .page {
+        border: none;
+        box-shadow: none;
+        margin: 0;
+        padding: 0;
+        max-width: 100%;
+      }
+      .page-break { page-break-before: always; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div>
+      <strong>MUSF Union App — Hard-Copy Handover Manual</strong><br />
+      <span style="font-size:12px;color:#5A6B7C;">പ്രിന്റ് എടുക്കാനോ PDF ആയി സേവ് ചെയ്യാനോ വലതുവശത്തുള്ള ബട്ടൺ അമർത്തുക (Ctrl+P).</span>
+    </div>
+    <button type="button" class="btn-print" onclick="window.print()">Print / Save PDF (Hard Copy)</button>
+  </div>
+
+  <div class="page">
+    <div class="header-band">
+      <div>
+        <small>Majlis Umariyya Wafy College • MUSF Students' Union</small>
+        <h1>MUSF Union &amp; Fine Arts Summit Register</h1>
+        <p>Complete System Configuration, Accounts, Backup &amp; User Manual (Hard Copy Record)</p>
+      </div>
+      <div class="header-meta">
+        <div class="badge">OFFICIAL HANDOVER</div><br />
+        Project ID: <strong>musf-wafy-union</strong><br />
+        Plan: <strong>Firebase Spark (Free)</strong><br />
+        Updated: <strong>16 Dec 2026</strong>
+      </div>
+    </div>
+
+    <h2>1. Live App, Code &amp; Hosting Details (പ്രധാന ലിങ്കുകൾ)</h2>
+    <table>
+      <tbody>
+        <tr>
+          <th style="width:28%;">Live Web App / PWA URL</th>
+          <td><code>https://musf-wafy-union.web.app</code></td>
+        </tr>
+        <tr>
+          <th>Firebase Console</th>
+          <td><code>https://console.firebase.google.com/project/musf-wafy-union/overview</code></td>
+        </tr>
+        <tr>
+          <th>Owner / Primary Admin Email</th>
+          <td><code>muhammednazih128@gmail.com</code></td>
+        </tr>
+        <tr>
+          <th>GitHub Repository</th>
+          <td><code>https://github.com/nazih12388/musf-summit-register.git</code> (Branch: <code>main</code>)</td>
+        </tr>
+        <tr>
+          <th>Local Project Folder</th>
+          <td><code>d:\app\nazih app\summitt app</code></td>
+        </tr>
+        <tr>
+          <th>Tech Stack</th>
+          <td>React 19 + Vite 8 + Tailwind CSS 4 + Firebase Firestore + Firebase Auth + FCM Web Push</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Firebase &amp; Environment Configuration (.env / .env.production)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:32%;">Environment Key</th>
+          <th>Configured Value</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>VITE_FIREBASE_PROJECT_ID</code></td>
+          <td><code>musf-wafy-union</code></td>
+        </tr>
+        <tr>
+          <td><code>VITE_FIREBASE_AUTH_DOMAIN</code></td>
+          <td><code>musf-wafy-union.firebaseapp.com</code></td>
+        </tr>
+        <tr>
+          <td><code>VITE_FIREBASE_STORAGE_BUCKET</code></td>
+          <td><code>musf-wafy-union.firebasestorage.app</code></td>
+        </tr>
+        <tr>
+          <td><code>VITE_FIREBASE_MESSAGING_SENDER_ID</code></td>
+          <td><code>445889651347</code></td>
+        </tr>
+        <tr>
+          <td><code>VITE_FIREBASE_APP_ID</code></td>
+          <td><code>1:445889651347:web:60695ca24786faf790e366</code></td>
+        </tr>
+        <tr>
+          <td><code>VITE_FIREBASE_MEASUREMENT_ID</code></td>
+          <td><code>G-6N1SMDDJSK</code></td>
+        </tr>
+        <tr>
+          <td><code>VITE_FIREBASE_API_KEY</code></td>
+          <td><code>AIzaSyBmnBkjqOHO65RdMP3RmARuoTlySqZsDO0</code></td>
+        </tr>
+        <tr>
+          <td><code>VITE_FIREBASE_VAPID_KEY</code></td>
+          <td><code>BNdUZw6_AE43Qa_IrNGiZ__flKgkvp3K6GOuoV3SwC_--DQTdGwN-sSC9F7ADEIBdbAEhOOBaHMCu5vDknroErg</code></td>
+        </tr>
+        <tr>
+          <td><code>VITE_FREE_PUSH_WEBHOOK_URL</code></td>
+          <td><code>https://script.google.com/macros/s/AKfycbw8VvbKhv2mczUoTLR-dLwDwqWs8aA2OQ5faWmRKZqOfNr_mPswy84joJ2UsWP4b2bg/exec</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Google Apps Script &amp; Google Drive Integration (സൗജന്യ ക്ലൗഡ് സേവനങ്ങൾ)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Service</th>
+          <th>Purpose</th>
+          <th>Endpoint / Folder ID</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Push + Backup Script</strong><br /><code>scripts/google_apps_script_fcm_push.gs</code><br /><span style="font-size:10.5px;color:#5A6B7C;">Script ID: <code>1By38nYLx7hiq0oBSbJrnRImg5DfyN6mh35lDAEaJ20_oLBMameewgRDs</code></span></td>
+          <td>1) Firestore <code>users</code>-ൽ നിന്ന് FCM ടോക്കൺ വായിച്ച് Push അയക്കുന്നു.<br />2) <code>action: "backup"</code> വരുമ്പോൾ Drive-ൽ JSON സേവ് ചെയ്യുന്നു.</td>
+          <td><code>https://script.google.com/macros/s/AKfycbw8VvbKhv2mczUoTLR-dLwDwqWs8aA2OQ5faWmRKZqOfNr_mPswy84joJ2UsWP4b2bg/exec</code><br />Drive Folder: <strong>MUSF_App_Backups</strong><br /><code>https://drive.google.com/drive/folders/1E7Dz-zTw3RmDdSHJHq_QSecsP7klmx2-</code></td>
+        </tr>
+        <tr>
+          <td><strong>Media Direct Upload Script</strong><br /><code>src/services/driveUploadService.js</code></td>
+          <td>വിദ്യാർത്ഥികളുടെ ഫയലുകളും (Video/PDF/Photo) വിംഗ് ഫയലുകളും Google Drive-ലേക്ക് അപ്‌ലോഡ് ചെയ്യുന്നു.</td>
+          <td><code>https://script.google.com/macros/s/AKfycbzJFOzY3K2_HB-j6nJl-7NIHxJAY5X7vKv49HinCz78JXY5qDTpFcpWL-ktCUSe-IFm/exec</code></td>
+        </tr>
+        <tr>
+          <td><strong>Default Drive Folder</strong></td>
+          <td>Summit / Media Uploads</td>
+          <td><code>1LXspFOwSn8sVQ8JTAgLvhBSpEENtsQt4</code></td>
+        </tr>
+        <tr>
+          <td><strong>Official Photos Folder</strong></td>
+          <td>Student &amp; Official Photos</td>
+          <td><code>1S52WO7tAAvCm_fpp37H30w1Ud6RwjYSP</code></td>
+        </tr>
+        <tr>
+          <td><strong>Sub-Committee Files Folder</strong></td>
+          <td>Minutes, Reports &amp; Wing Docs</td>
+          <td><code>1yKaavnhzzkCSY-rTLEff7VRw3zvAnQs_</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="box">
+      <strong>Apps Script Script Properties (script.google.com &rarr; Project Settings):</strong><br />
+      <code>FCM_PROJECT_ID</code> = <code>musf-wafy-union</code> &nbsp;|&nbsp;
+      <code>FCM_CLIENT_EMAIL</code> = Service Account Email &nbsp;|&nbsp;
+      <code>FCM_PRIVATE_KEY</code> = Service Account Private Key (Firebase Console &rarr; Project Settings &rarr; Service Accounts JSON-ൽ നിന്ന്).
+    </div>
+
+    <div class="page-break"></div>
+
+    <h2>4. User Roles &amp; Account Management (റോളുകളും ലോഗിൻ വിവരങ്ങളും)</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:22%;">Role</th>
+          <th style="width:26%;">How to Login / Create Account</th>
+          <th>Main Responsibilities (പ്രധാന ചുമതലകൾ)</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Central Administrator</strong><br />(<code>admin</code>)</td>
+          <td>Username: <code>admin</code> (അല്ലെങ്കിൽ <code>admin@musf.app</code>)<br /><em>(Password താഴെയുള്ള രഹസ്യ കോളത്തിൽ എഴുതി സൂക്ഷിക്കുക)</em></td>
+          <td>മുഴുവൻ നിയന്ത്രണം: Students, Classes, Office Bearers, Staff, Permissions, Settings, Notices, Backup Data.</td>
+        </tr>
+        <tr>
+          <td><strong>Union Director</strong><br />(<code>director</code>)</td>
+          <td>Admin &rarr; <strong>People &rarr; Add staff</strong> വഴി Staff ആയി നിർമ്മിക്കുക (വിദ്യാർത്ഥി ലിസ്റ്റിൽ നിന്നല്ല).</td>
+          <td>Union Overview (KPIs, Finance summary, Calendar), Sub-committee പ്രോഗ്രാമുകൾ ഷെഡ്യൂൾ ചെയ്യൽ, Activity requests approval.</td>
+        </tr>
+        <tr>
+          <td><strong>Union Executive / Treasurer</strong><br />(<code>executive</code> / <code>treasurer</code>)</td>
+          <td>Admin &rarr; <strong>People &rarr; Office bearers</strong> വഴി വിദ്യാർത്ഥിയെ തിരഞ്ഞെടുത്ത് പദവി നൽകുക.</td>
+          <td>Union Account Book, Subscriptions, Receipts (R-0001), Dues, Notices, Sub-committee മേൽനോട്ടം.</td>
+        </tr>
+        <tr>
+          <td><strong>Sub-committee Convener</strong><br />(<code>convener</code>)</td>
+          <td>Admin &rarr; <strong>People &rarr; Office bearers</strong> (ഉദാ: Fine Arts Official).</td>
+          <td>സ്വന്തം Sub-committee പ്രോഗ്രാമുകൾ, രജിസ്ട്രേഷൻ, ഹാജർ, ഫയലുകൾ. Fine Arts ആണെങ്കിൽ <strong>Summit Register</strong> മുഴുവൻ നിയന്ത്രണം.</td>
+        </tr>
+        <tr>
+          <td><strong>Team Leader</strong><br />(<code>leader</code>)</td>
+          <td>Admin / Fine Arts വഴി House Team-ന് Leader ആയി നിയമിക്കുന്നു.</td>
+          <td>Fine Arts-ൽ ടീമിന് അനുവദിച്ച Summit പ്രോഗ്രാമുകളിലേക്ക് വിദ്യാർത്ഥികളെ നോമിനേറ്റ് ചെയ്യൽ, Topic നൽകൽ, ഹാജർ.</td>
+        </tr>
+        <tr>
+          <td><strong>Judge</strong><br />(<code>judge</code>)</td>
+          <td>Admin &rarr; <strong>People &rarr; Add staff</strong> (അല്ലെങ്കിൽ Summit Judges).</td>
+          <td>അനുവദിച്ച പ്രോഗ്രാമുകൾക്ക് മാർക്ക് നൽകൽ (Blind Mode ഓൺ ആണെങ്കിൽ ടീം പേര് മറച്ചുവെക്കും), അപ്‌ലോഡ് ചെയ്ത ഫയലുകൾ കാണൽ.</td>
+        </tr>
+        <tr>
+          <td><strong>Student</strong><br />(<code>student</code>)</td>
+          <td>CIC നമ്പർ / Username + Password (Admin-ന് <strong>People &rarr; Students</strong>-ൽ നിന്ന് Password മാറ്റാം).</td>
+          <td>Home, Sub-committees, Summit പ്രോഗ്രാമുകൾ, Drive അപ്‌ലോഡ്, ഹാജർ &amp; Activity Report, Push Notifications.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>5. Confidential Account &amp; Password Record (കൈകൊണ്ട് എഴുതി സൂക്ഷിക്കാൻ)</h2>
+    <div class="warn-box">
+      <strong>സുരക്ഷാ നിർദ്ദേശം:</strong> പാസ്‌വേഡുകളും Service Account Private Key-യും സുരക്ഷയ്ക്കായി കോഡിൽ എഴുതിയിട്ടില്ല. പ്രിന്റ് എടുത്ത ശേഷം താഴെ പേന കൊണ്ട് എഴുതി സുരക്ഷിതമായി ഫയൽ ചെയ്യുക.
+      <table style="margin-top:8px;margin-bottom:2px;background:#fff;">
+        <tbody>
+          <tr><th style="width:34%;">Google Account (Firebase &amp; Drive Owner)</th><td>Email: <span class="write-line"></span> &nbsp; Password: <span class="write-line"></span></td></tr>
+          <tr><th>GitHub Account (<code>nazih12388</code>)</th><td>Email / User: <span class="write-line"></span> &nbsp; Password: <span class="write-line"></span></td></tr>
+          <tr><th>App Central Admin Login (<code>admin</code>)</th><td>Username: <code>admin</code> &nbsp;&nbsp; Password: <span class="write-line"></span></td></tr>
+          <tr><th>Firebase Service Account JSON File</th><td>Saved Location: <code>musf-wafy-union-firebase-adminsdk-*.json</code> (Keep offline safely)</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>6. Daily Operations &amp; Backup Guide (പ്രധാന പ്രവർത്തനങ്ങൾ)</h2>
+    <ul>
+      <li><strong>One-Click Full Backup (ഡാറ്റാ ബാക്കപ്പ്):</strong>
+        Admin Login &rarr; താഴെ ബാറിൽ <strong>More</strong> &rarr; <strong>System &rarr; Settings</strong> &rarr; ഏറ്റവും മുകളിലുള്ള <strong>Backup Data</strong> ബട്ടൺ അമർത്തുക.
+        <em>(19 Firestore കളക്ഷനുകളും <code>musf-backup-YYYY-MM-DD-HHmm.json</code> ആയി ഫോണിൽ ഡൗൺലോഡ് ആവുകയും Google Drive-ലെ <code>MUSF_App_Backups</code> ഫോൾഡറിൽ സേവ് ആവുകയും ചെയ്യും.)</em></li>
+      <li><strong>Push Notifications (ഫോണിൽ അറിയിപ്പ് ലഭിക്കാൻ):</strong>
+        യൂസർമാർ ആപ്പ് തുറന്ന് താഴെ വലതുവശത്ത് വരുന്ന <strong>Enable push notifications &rarr; Allow</strong> (അല്ലെങ്കിൽ Student Profile &rarr; Preferences &rarr; Push notifications) ഓൺ ആക്കണം. iPhone-ൽ Safari വഴി <strong>Add to Home Screen</strong> ചെയ്താലേ പുഷ് ലഭിക്കൂ.</li>
+      <li><strong>Summit Program Print / PDF:</strong>
+        Fine Arts &rarr; Summit Register &rarr; <strong>Reports / Print</strong> വഴി ഓൺ ആക്കിയ പ്രോഗ്രാമുകളുടെ മാത്രം Program List, Location, Topic എന്നിവയോടെ A4 PDF/Print എടുക്കാം.</li>
+      <li><strong>Official Photos (Google Drive Link):</strong>
+        ഡ്രൈവ് ഷെയർ ലിങ്ക് (<code>Anyone with the link</code>) പേസ്റ്റ് ചെയ്താൽ ആപ്പ് തനിയെ Thumbnail URL ആക്കി ഫോട്ടോ കാണിക്കും.</li>
+    </ul>
+
+    <h2>7. Developer Commands (അപ്‌ഡേറ്റ് &amp; ഡിപ്ലോയ് കമാൻഡുകൾ)</h2>
+    <table>
+      <tbody>
+        <tr>
+          <th style="width:30%;">Run Locally (ലോക്കൽ ടെസ്റ്റിംഗ്)</th>
+          <td><code>cd "d:\app\nazih app\summitt app"; npm.cmd run dev -- --host</code> &rarr; <code>http://localhost:5173</code></td>
+        </tr>
+        <tr>
+          <th>Lint &amp; Unit Tests</th>
+          <td><code>.\node_modules\.bin\oxlint.cmd src/ --quiet</code> &nbsp;|&nbsp; <code>node scripts/unit_logic_tests.mjs</code></td>
+        </tr>
+        <tr>
+          <th>Build &amp; Deploy Hosting</th>
+          <td><code>npm.cmd run build; npx.cmd firebase-tools deploy --only hosting --project musf-wafy-union</code></td>
+        </tr>
+        <tr>
+          <th>Deploy Firestore Rules</th>
+          <td><code>npx.cmd firebase-tools deploy --only firestore:rules --project musf-wafy-union</code></td>
+        </tr>
+        <tr>
+          <th>GitHub Push</th>
+          <td><code>git add -A; git commit -m "Update"; git push</code></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="footer">
+      <span>MUSF Students' Union • Majlis Umariyya Wafy College</span>
+      <span>Project: musf-wafy-union • Generated 16 Dec 2026</span>
+    </div>
+  </div>
+</body>
+</html>

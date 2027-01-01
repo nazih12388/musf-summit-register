@@ -18,6 +18,7 @@ import { WriteErrorToast } from './components/common/WriteErrorToast';
 import { UpdatePrompt } from './components/common/UpdatePrompt';
 import { ProgramListPdfPreviewModal } from './components/common/ProgramListPdfPreviewModal';
 import { BroadcastNotificationPopup } from './components/common/BroadcastNotificationPopup';
+import { PushPermissionPill } from './components/common/PushPermissionPill';
 import { FloatingNotificationTicker } from './components/common/FloatingNotificationTicker';
 import { DesignSystemPage } from '@/components/dev/DesignSystemPage';
 import { isFineArtsWingConvener } from './utils/wingHelper';
@@ -204,6 +205,7 @@ export function AppContent() {
           </ErrorBoundary>
           <WriteErrorToast />
           <BroadcastNotificationPopup setActiveTab={setActiveTab} />
+          <PushPermissionPill />
           <UpdatePrompt />
         </>
       ) : (
@@ -290,6 +292,7 @@ export function AppContent() {
 
           {/* Animated Broadcast Notification Pop-up Window */}
           <BroadcastNotificationPopup setActiveTab={setActiveTab} />
+          <PushPermissionPill />
 
           {/* Service Worker Update Prompt */}
           <UpdatePrompt />

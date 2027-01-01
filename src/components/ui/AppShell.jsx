@@ -4,7 +4,6 @@ import { BottomBar } from '@/components/ui/BottomBar';
 import { Sidebar } from '@/components/ui/Sidebar';
 import { ROLE_LABELS, getTabsForRole } from '@/config/navigation';
 import { routeVariants, useReducedMotionPreference } from '@/utils/motion';
-import { AIAssistant } from '@/components/wing/AIWingAssistant';
 
 /**
  * AppShell
@@ -84,8 +83,6 @@ export const AppShell = ({
         className={hideSidebar ? '!block' : ''}
       />
 
-      {/* Global Role-Aware AI Assistant (available on every dashboard & tab) */}
-      <AIAssistant role={role} contextLabel={roleLabel} />
     </div>
   );
 };

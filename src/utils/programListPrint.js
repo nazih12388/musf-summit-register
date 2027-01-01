@@ -1352,76 +1352,269 @@ export function printLeaderCredentials({ teams = [], students = [] }) {
   });
 }
 
-export function printJudgeCredentials({ judges = [], programs = [] }) {
+export function printJudgeCredentials({
+  judges = [],
+  programs = [],
+  summits = [],
+  selectedSummitId = 'all',
+  unionOfficials = []
+}) {
   const printedDate = new Date().toLocaleDateString('en-GB', {
     day: '2-digit',
     month: 'short',
     year: 'numeric'
   });
 
-  const rowsHtml = (judges || [])
-    .map((j, idx) => {
-      const assignedIds = Array.from(
-        new Set([
-          ...(Array.isArray(j.assignedPrograms) ? j.assignedPrograms : []),
-          ...(programs || [])
-            .filter(
-              (p) =>
-                p.assignedJudges?.includes(j.id) ||
-                p.assignedJudgeIds?.includes(j.id) ||
-                p.judgeId === j.id
-            )
-            .map((p) => p.id)
-        ])
+  const defaultSummitId = summits?.[0]?.id || '';
+  const activeSummit =
+    selectedSummitId && selectedSummitId !== 'all'
+      ? (summits || []).find((s) => s.id === selectedSummitId) || null
+      : null;
+  const summitLabel = activeSummit ? activeSummit.name : 'All Summits';
+
+  const scopedPrograms =
+    selectedSummitId && selectedSummitId !== 'all'
+      ? (programs || []).filter((p) => (p.summitId || defaultSummitId) === selectedSummitId)
+      : programs || [];
+
+  const sortedJudges = [...(judges || [])].sort((a, b) =>
+    String(a?.name || '').localeCompare(String(b?.name || ''), undefined, { sensitivity: 'base' })
+  );
+
+  const enriched = sortedJudges.map((j) => {
+    const matchedOfficial = (unionOfficials || []).find(
+      (o) =>
+        (j.officialId && o.id === j.officialId) ||
+        (o.judgeId && o.judgeId === j.id) ||
+        (j.username && o.username && o.username.toLowerCase() === j.username.toLowerCase())
+    );
+    const resolvedUsername = j.username || j.userId || matchedOfficial?.username || matchedOfficial?.userId || '—';
+    const resolvedPassword =
+      j.password ||
+      j.initialPassword ||
+      matchedOfficial?.password ||
+      matchedOfficial?.initialPassword ||
+      'judge123';
+
+    const assignedIds = Array.from(
+      new Set([
+        ...(Array.isArray(j.assignedPrograms) ? j.assignedPrograms : []),
+        ...scopedPrograms
+          .filter(
+            (p) =>
+              p.assignedJudges?.includes(j.id) ||
+              p.assignedJudgeIds?.includes(j.id) ||
+              p.judgeId === j.id
+          )
+          .map((p) => p.id)
+      ])
+    );
+
+    const assignedProgs = scopedPrograms
+      .filter((p) => assignedIds.includes(p.id))
+      .sort((a, b) =>
+        String(a?.name || '').localeCompare(String(b?.name || ''), undefined, { sensitivity: 'base' })
       );
-      const assignedNames = (programs || [])
-        .filter((p) => assignedIds.includes(p.id))
-        .map((p) => p.name);
+
+    const hasSummitAccess =
+      selectedSummitId === 'all' ||
+      j.unrestricted ||
+      (Array.isArray(j.assignedSummits) && j.assignedSummits.includes(selectedSummitId)) ||
+      assignedProgs.length > 0;
+
+    return {
+      judge: j,
+      username: resolvedUsername,
+      password: resolvedPassword,
+      assignedProgs,
+      hasSummitAccess
+    };
+  });
+
+  const filteredList =
+    selectedSummitId && selectedSummitId !== 'all'
+      ? enriched.filter((item) => item.hasSummitAccess)
+      : enriched;
+
+  const finalList = filteredList.length > 0 ? filteredList : enriched;
+
+  const rowsHtml = finalList
+    .map((item, idx) => {
+      const { judge: j, username, password, assignedProgs } = item;
+      const programsHtml =
+        assignedProgs.length > 0
+          ? `<div class="jc-prog-list">${assignedProgs
+              .map(
+                (p, pIdx) =>
+                  `<span class="jc-prog-pill"><span class="jc-prog-num">${pIdx + 1}.</span> ${esc(p.name)}${
+                    p.field ? ` <span class="jc-prog-field">(${esc(p.field)})</span>` : ''
+                  }</span>`
+              )
+              .join('')}</div>`
+          : j.unrestricted
+            ? '<span class="jc-badge-open">All events (Unrestricted)</span>'
+            : '<span class="jc-muted">No events assigned</span>';
 
       return `
         <tr>
-          <td style="text-align:center;">${idx + 1}</td>
-          <td><strong>${esc(j.name || 'Judge')}</strong></td>
-          <td style="font-family:monospace;font-weight:700;">${esc(j.username || '—')}</td>
-          <td style="font-family:monospace;font-weight:700;">${esc(j.password || 'judge123')}</td>
-          <td>${assignedNames.length > 0 ? assignedNames.map(esc).join(', ') : '<span style="color:#64748b;">No events assigned</span>'}</td>
+          <td class="jc-num">${idx + 1}</td>
+          <td>
+            <div class="jc-name">${esc(j.name || 'Judge')}</div>
+          </td>
+          <td><span class="jc-cred-pill">${esc(username)}</span></td>
+          <td><span class="jc-pass-pill">${esc(password)}</span></td>
+          <td>${programsHtml}</td>
         </tr>
       `;
     })
     .join('');
 
   const contentHtml = `
-    <div class="pl-header">
-      <div>
-        <h1 class="pl-title">MUSF Union &bull; Fine Arts Register</h1>
-        <p class="pl-sub">Jury / Judges — Login Credentials &amp; Assigned Events</p>
+    <div class="jc-sheet">
+      <div class="jc-header">
+        <div>
+          <div class="jc-eyebrow">MUSF UNION | FINE ARTS REGISTER</div>
+          <h1 class="jc-title">Jury Credentials &amp; Event Allocation</h1>
+          <div class="jc-sub">Official login credentials and assigned competition list</div>
+        </div>
+        <div class="jc-header-right">
+          <div class="jc-date">${esc(printedDate.toUpperCase())}</div>
+          <div class="jc-count">Total Judges: <strong>${finalList.length}</strong></div>
+        </div>
       </div>
-      <div class="pl-meta">
-        <div><strong>Date:</strong> ${esc(printedDate)}</div>
-        <div><strong>Total Judges:</strong> ${(judges || []).length}</div>
+      <div class="jc-gold-bar"></div>
+
+      <div class="jc-summit-box">
+        <div class="jc-summit-label">SUMMIT</div>
+        <div class="jc-summit-name">${esc(summitLabel)}</div>
+      </div>
+
+      <table class="jc-table">
+        <thead>
+          <tr>
+            <th style="width:36px;text-align:center;">NO.</th>
+            <th style="width:20%;">JUDGE NAME</th>
+            <th style="width:16%;">USERNAME</th>
+            <th style="width:15%;">PASSWORD</th>
+            <th>ASSIGNED PROGRAMS</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#8A97A6;padding:18px;">No judges found for this summit.</td></tr>'}
+        </tbody>
+      </table>
+
+      <div class="jc-footer">
+        <span>musf-wafy-union.web.app</span>
+        <span>MUSF Students' Union • Jury Credentials</span>
       </div>
     </div>
+  `;
 
-    <table>
-      <thead>
-        <tr>
-          <th style="width:36px;text-align:center;">#</th>
-          <th>Judge Name</th>
-          <th>Username</th>
-          <th>Password</th>
-          <th>Assigned Events</th>
-        </tr>
-      </thead>
-      <tbody>
-        ${rowsHtml || '<tr><td colspan="5" style="text-align:center;color:#64748b;padding:16px;">No judges found.</td></tr>'}
-      </tbody>
-    </table>
+  const styles = `
+    ${LEGACY_CREDENTIAL_STYLES}
+    @page { size: A4 portrait; margin: 12mm; }
+    .jc-sheet { font-family: Helvetica, Arial, sans-serif; color: #1B2733; }
+    .jc-header {
+      background: #0F2A4A;
+      color: #fff;
+      padding: 16px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .jc-eyebrow { font-size: 9pt; font-weight: 700; letter-spacing: 0.06em; color: #E2EAF4; }
+    .jc-title { margin: 4px 0 2px 0; font-size: 18pt; font-weight: 700; line-height: 1.15; color: #fff; }
+    .jc-sub { font-size: 9pt; color: #C9D6E8; }
+    .jc-header-right { text-align: right; white-space: nowrap; }
+    .jc-date { font-size: 10pt; font-weight: 700; color: #C9A227; }
+    .jc-count { font-size: 9pt; color: #E2EAF4; margin-top: 3px; }
+    .jc-gold-bar { height: 4px; background: #C9A227; margin-bottom: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    .jc-summit-box {
+      border: 1.2px solid #C9A227;
+      background: #FFFBEF;
+      padding: 8px 12px;
+      margin-bottom: 12px;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .jc-summit-label { font-size: 7.5pt; font-weight: 700; color: #C9A227; letter-spacing: 0.08em; }
+    .jc-summit-name { font-size: 13pt; font-weight: 700; color: #0F2A4A; text-transform: uppercase; margin-top: 1px; }
+    .jc-table { width: 100%; border-collapse: collapse; font-size: 9pt; }
+    .jc-table th {
+      background: #E6ECF5;
+      color: #0F2A4A;
+      font-weight: 700;
+      font-size: 8pt;
+      letter-spacing: 0.04em;
+      padding: 7px 8px;
+      border: 1px solid #D5DDE8;
+      text-align: left;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .jc-table td {
+      padding: 8px;
+      border: 1px solid #D5DDE8;
+      vertical-align: top;
+    }
+    .jc-table tbody tr:nth-child(even) td {
+      background: #F4F7FB;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .jc-table tr { page-break-inside: avoid; }
+    .jc-num { text-align: center; font-weight: 700; color: #0F2A4A; }
+    .jc-name { font-weight: 700; color: #0F2A4A; font-size: 9.5pt; }
+    .jc-cred-pill, .jc-pass-pill {
+      display: inline-block;
+      font-family: Consolas, "Courier New", monospace;
+      font-size: 8.5pt;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #F1F5F9;
+      border: 1px solid #CBD5E1;
+      color: #0F2A4A;
+    }
+    .jc-pass-pill {
+      background: #ECFDF5;
+      border-color: #A7F3D0;
+      color: #065F46;
+    }
+    .jc-prog-list { display: flex; flex-wrap: wrap; gap: 4px; }
+    .jc-prog-pill {
+      display: inline-block;
+      font-size: 8pt;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: #E6F4F5;
+      border: 1px solid #B2E0E4;
+      color: #0F2A4A;
+      line-height: 1.3;
+    }
+    .jc-prog-num { font-weight: 700; color: #0E7C86; }
+    .jc-prog-field { color: #5A6B7C; font-size: 7.5pt; }
+    .jc-badge-open { font-size: 8pt; font-weight: 700; color: #0E7C86; }
+    .jc-muted { font-size: 8pt; color: #8A97A6; font-style: italic; }
+    .jc-footer {
+      margin-top: 14px;
+      padding-top: 6px;
+      border-top: 1px solid #D5DDE8;
+      display: flex;
+      justify-content: space-between;
+      font-size: 8pt;
+      color: #8A97A6;
+    }
   `;
 
   return printHtmlDocument({
-    title: 'MUSF Jury Credentials',
+    title: `MUSF Jury Credentials - ${summitLabel}`,
     contentHtml,
-    styles: LEGACY_CREDENTIAL_STYLES,
+    styles,
     orientation: 'portrait'
   });
 }

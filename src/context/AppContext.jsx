@@ -57,7 +57,7 @@ import {
   orderBy,
   limit
 } from 'firebase/firestore';
-import { onAuthStateChanged } from 'firebase/auth';
+import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import { db, auth, STORAGE_KEYS, COLLECTIONS, isEmulatorMode } from '../services/firebase';
 import { DEFAULT_PERMISSIONS_MATRIX, DEFAULT_POSITIONS } from '../config/permissions';
 import { formatReceiptNumber, getNextReceiptSequence } from '../services/paymentsService';
@@ -127,21 +127,30 @@ export const AppProvider = ({ children }) => {
     receiptCounter: 0
   });
 
-  const [authUid, setAuthUid] = useState(() => (auth?.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser.uid : ''));
+  const [authUid, setAuthUid] = useState(() => auth?.currentUser?.uid || '');
   const [authReady, setAuthReady] = useState(() => !auth || Boolean(auth?.currentUser));
+  const lastSyncedRoleSigRef = useRef('');
+  const syncRolePromiseRef = useRef(null);
 
   useEffect(() => {
     if (!auth) {
       setAuthReady(true);
       return undefined;
     }
-    const unsubAuth = onAuthStateChanged(auth, (fbUser) => {
-      if (fbUser && !fbUser.isAnonymous) {
+    const unsubAuth = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
         setAuthUid(fbUser.uid);
+        setAuthReady(true);
       } else {
-        setAuthUid('');
+        try {
+          const cred = await signInAnonymously(auth);
+          setAuthUid(cred?.user?.uid || '');
+        } catch (err) {
+          console.warn('[Auth] Anonymous sign-in notice:', err?.message || err);
+        } finally {
+          setAuthReady(true);
+        }
       }
-      setAuthReady(true);
     });
     return () => unsubAuth();
   }, []);
@@ -2031,13 +2040,87 @@ export const AppProvider = ({ children }) => {
       }));
     };
 
-    // Role & wing metadata in /users/{uid} is provisioned server-side via auth-migrate / Admin SDK.
-    // Client code never writes role or wing fields to /users/{uid}.
-    const ensureAuthRoleDocSynced = async () => {};
+    // Shared helper: ensure /users/{uid} has active role before role-restricted Firestore writes (cached per role signature)
+    const ensureAuthRoleDocSynced = async () => {
+      if (!db || !auth || !activeUser) return;
+      let fbUser = auth.currentUser;
+      if (!fbUser) {
+        try {
+          const cred = await signInAnonymously(auth);
+          fbUser = cred?.user || null;
+        } catch (_) {}
+      }
+      if (!fbUser?.uid) return;
+      const isTreasurerDesig = String(
+        activeUser.designation || activeUser.unionOfficial?.designation || ''
+      ).toLowerCase().includes('treasur');
+      const effectivePositionId =
+        activeUser.positionId ||
+        activeUser.unionOfficial?.positionId ||
+        (isTreasurerDesig ? 'treasurer' : null);
+      const wingIdsArr = Array.isArray(activeUser.assignedWingIds)
+        ? [...activeUser.assignedWingIds]
+        : (activeUser.assignedWingId && activeUser.assignedWingId !== 'all' ? [activeUser.assignedWingId] : []);
+      const isFineArtsWingObj = (w) =>
+        w && (w.id === 'fine_arts' || w.id === 'fine-arts' || w.isSummitModule || String(w.name || '').toLowerCase().includes('fine art'));
+      const activeIds = [activeUser.id, activeUser.studentId].filter(Boolean);
+      const isFineArtsMember = (wings || []).some((w) => {
+        if (!isFineArtsWingObj(w)) return false;
+        const members = [
+          w.leaderId,
+          w.assistantLeaderId,
+          ...(Array.isArray(w.memberIds) ? w.memberIds : []),
+          ...(Array.isArray(w.officialIds) ? w.officialIds : [])
+        ].filter(Boolean);
+        return activeIds.some((aid) => members.includes(aid));
+      });
+      const hasFineArtsRef =
+        isFineArtsMember ||
+        String(activeUser.assignedWingId || '').toLowerCase().includes('fine') ||
+        wingIdsArr.some(w => String(w || '').toLowerCase().includes('fine')) ||
+        (wings || []).some(w => (w.id === activeUser.assignedWingId || wingIdsArr.includes(w.id)) && isFineArtsWingObj(w));
+      if (hasFineArtsRef && !wingIdsArr.includes('fine_arts')) {
+        wingIdsArr.push('fine_arts');
+      }
+
+      const sig = `${fbUser.uid}|${activeUser.role || 'student'}|${effectivePositionId || ''}|${activeUser.studentId || ''}|${activeUser.assignedWingId || ''}|${wingIdsArr.join(',')}`;
+      if (lastSyncedRoleSigRef.current === sig) return;
+      if (syncRolePromiseRef.current) {
+        await syncRolePromiseRef.current;
+        if (lastSyncedRoleSigRef.current === sig) return;
+      }
+
+      const promise = setDoc(
+        doc(db, COLLECTIONS.USERS, fbUser.uid),
+        {
+          uid: fbUser.uid,
+          id: activeUser.id || fbUser.uid,
+          role: activeUser.role || 'student',
+          positionId: effectivePositionId,
+          studentId: activeUser.studentId || null,
+          assignedWingId: activeUser.assignedWingId || null,
+          assignedWingIds: wingIdsArr,
+          username: activeUser.username || '',
+          name: activeUser.name || '',
+          updatedAt: new Date().toISOString()
+        },
+        { merge: true }
+      )
+        .then(() => {
+          lastSyncedRoleSigRef.current = sig;
+        })
+        .catch(() => {})
+        .finally(() => {
+          syncRolePromiseRef.current = null;
+        });
+      syncRolePromiseRef.current = promise;
+      await promise;
+    };
 
     useEffect(() => {
-      setBeforeCloudWriteHook(null);
-    }, []);
+      setBeforeCloudWriteHook(() => ensureAuthRoleDocSynced());
+      return () => setBeforeCloudWriteHook(null);
+    }, [activeUser?.id, activeUser?.role, activeUser?.positionId, activeUser?.studentId, activeUser?.assignedWingId, authUid, wings?.length]);
 
     // SUMMIT-WISE PROGRAM ASSIGNMENT & MATRIX
     const assignProgramToSummit = (summitId, programData, actor, options = {}) => {

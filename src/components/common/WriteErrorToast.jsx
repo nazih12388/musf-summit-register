@@ -23,7 +23,7 @@ export const WriteErrorToast = () => {
     String(errorItem.error?.message || '').includes('Missing or insufficient permissions');
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 max-w-md bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-800 rounded-2xl shadow-2xl p-4 animate-in slide-in-from-bottom duration-300">
+    <div className="fixed bottom-5 right-5 z-[110] max-w-md bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-800 rounded-2xl shadow-2xl p-4 animate-in slide-in-from-bottom duration-300">
       <div className="flex items-start gap-3">
         <div className="w-8 h-8 rounded-xl bg-rose-100 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0">
           <AlertCircle className="w-5 h-5" />

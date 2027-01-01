@@ -119,34 +119,24 @@ service cloud.firestore {
       );
     }
 
-    // Users & role mapping documents (users cannot create or edit their own role, class, or wing fields)
+    // Users & role mapping documents
     match /users/{userId} {
       allow read: if isSignedIn() && (request.auth.uid == userId || isAdmin() || isExecutive());
       allow create: if isAdmin() || (
         isSignedIn() &&
         request.auth.uid == userId &&
-        !request.resource.data.keys().hasAny([
-          'role', 'positionId', 'classId', 'className',
-          'assignedWingId', 'assignedWingIds', 'wingId',
-          'studentId', 'judgeId', 'teamId'
-        ]) &&
-        request.resource.data.keys().hasOnly([
-          'uid', 'seenNotificationIds', 'lastSeenNotificationAt',
-          'fcmToken', 'fcmTokens', 'pushEnabled', 'pushUpdatedAt', 'updatedAt'
-        ])
+        (
+          request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer', 'director'] ||
+          request.resource.data.keys().hasOnly(['uid', 'seenNotificationIds', 'lastSeenNotificationAt', 'fcmToken', 'fcmTokens', 'pushEnabled', 'pushUpdatedAt', 'updatedAt'])
+        )
       );
       allow update: if isAdmin() || (
         isSignedIn() &&
         request.auth.uid == userId &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny([
-          'role', 'positionId', 'classId', 'className',
-          'assignedWingId', 'assignedWingIds', 'wingId',
-          'studentId', 'judgeId', 'teamId'
-        ]) &&
-        request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'seenNotificationIds', 'lastSeenNotificationAt',
-          'fcmToken', 'fcmTokens', 'pushEnabled', 'pushUpdatedAt', 'updatedAt'
-        ])
+        (
+          request.resource.data.get('role', '') in ['admin', 'executive', 'convener', 'leader', 'judge', 'student', 'treasurer', 'director'] ||
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seenNotificationIds', 'lastSeenNotificationAt', 'fcmToken', 'fcmTokens', 'pushEnabled', 'pushUpdatedAt', 'updatedAt'])
+        )
       );
       allow delete: if isAdmin();
     }

@@ -20,6 +20,8 @@ import {
   MONTH_NAMES
 } from '../../utils/reportCalculations';
 import { getEffectiveProgramTime, getEffectiveProgramLocation } from '../../utils/summitSchedule';
+import { printHtmlDocument } from '../../utils/printHelper';
+import * as XLSX from 'xlsx';
 import {
   BarChart3,
   TrendingUp,
@@ -103,7 +105,245 @@ export const ReportsAnalytics = () => {
   // Legacy/Summit progs filter
   const [selectedSummitId, setSelectedSummitId] = useState(summits[0]?.id || 'summit_oct_1');
   const [filterField, setFilterField] = useState('all');
+  const [attStatusFilter, setAttStatusFilter] = useState('all'); // 'all', 'present_any', 'full_3', 'absent_or_unmarked'
   const [isPrintModalOpen, setIsPrintModalOpen] = useState(false);
+
+  // Summit-wise Student Attendance Report
+  const activeAttSummit = useMemo(
+    () => (summits || []).find((s) => s.id === selectedSummitId) || summits[0] || null,
+    [summits, selectedSummitId]
+  );
+
+  const summitAttendanceData = useMemo(() => {
+    const summitId = activeAttSummit?.id || selectedSummitId;
+    const lateCounts = settings?.lateCountsAsPresent !== false;
+    const excusedCounts = settings?.excusedCountsAsPresent !== false;
+    const isPresentStat = (st) =>
+      st === 'Present' || (lateCounts && st === 'Late') || (excusedCounts && st === 'Excused');
+
+    const attByStudent = new Map();
+    (attendance || []).forEach((a) => {
+      if (!a || a.summitId !== summitId || !a.studentId) return;
+      if (!attByStudent.has(a.studentId)) {
+        attByStudent.set(a.studentId, { START: null, MID: null, END: null });
+      }
+      const sess = String(a.session || '').toUpperCase();
+      if (sess === 'START' || sess === 'MID' || sess === 'END') {
+        attByStudent.get(a.studentId)[sess] = a.status || null;
+      }
+    });
+
+    const classMap = new Map((classes || []).map((c) => [c.id, c.name]));
+    const teamMap = new Map((teams || []).map((t) => [t.id, t.name]));
+
+    const summitProgsMap = new Map();
+    (programs || []).forEach((p) => {
+      if ((p.summitId || summits[0]?.id) === summitId) {
+        summitProgsMap.set(p.id, p.name || 'Program');
+      }
+    });
+
+    const progsByStudent = new Map();
+    (entries || []).forEach((e) => {
+      if (!e || !summitProgsMap.has(e.programId)) return;
+      const pName = summitProgsMap.get(e.programId);
+      const sIds = new Set();
+      if (e.studentId) sIds.add(e.studentId);
+      if (Array.isArray(e.studentIds)) {
+        e.studentIds.forEach((id) => id && sIds.add(id));
+      }
+      sIds.forEach((sid) => {
+        if (!progsByStudent.has(sid)) progsByStudent.set(sid, new Set());
+        progsByStudent.get(sid).add(pName);
+      });
+    });
+
+    const allRows = (students || [])
+      .map((st) => {
+        const rec = attByStudent.get(st.id) || { START: null, MID: null, END: null };
+        const statuses = [rec.START, rec.MID, rec.END].filter(Boolean);
+        const markedCount = statuses.length;
+        const presentCount = statuses.filter(isPresentStat).length;
+        const absentCount = statuses.filter((x) => x === 'Absent').length;
+        const pctDisplay =
+          markedCount === 0
+            ? '-'
+            : presentCount === 0
+              ? '-'
+              : `${Math.round((presentCount / markedCount) * 100)}%`;
+        const assignedProgNames = progsByStudent.has(st.id)
+          ? Array.from(progsByStudent.get(st.id))
+          : [];
+        const programsDisplay = assignedProgNames.length > 0 ? assignedProgNames.join(', ') : 'Not assigned';
+
+        return {
+          id: st.id,
+          name: st.name || 'Student',
+          cicNo: st.cicNo || '-',
+          programsDisplay,
+          hasProgram: assignedProgNames.length > 0,
+          classId: st.classId || '',
+          className: classMap.get(st.classId) || st.className || '-',
+          teamId: st.teamId || '',
+          teamName: teamMap.get(st.teamId) || '-',
+          START: rec.START,
+          MID: rec.MID,
+          END: rec.END,
+          markedCount,
+          presentCount,
+          absentCount,
+          pctDisplay
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+
+    const filteredRows = allRows.filter((r) => {
+      if (filterClass !== 'all' && r.classId !== filterClass) return false;
+      if (filterTeam !== 'all' && r.teamId !== filterTeam) return false;
+      if (searchStudent.trim()) {
+        const q = searchStudent.trim().toLowerCase();
+        if (
+          !String(r.name).toLowerCase().includes(q) &&
+          !String(r.cicNo).toLowerCase().includes(q)
+        ) {
+          return false;
+        }
+      }
+      if (attStatusFilter === 'present_any' && r.presentCount === 0) return false;
+      if (attStatusFilter === 'full_3' && r.presentCount < 3) return false;
+      if (attStatusFilter === 'absent' && r.absentCount === 0) return false;
+      if (attStatusFilter === 'not_marked' && r.markedCount > 0) return false;
+      return true;
+    });
+
+    const summary = {
+      total: filteredRows.length,
+      full3: filteredRows.filter((r) => r.presentCount === 3).length,
+      anyPresent: filteredRows.filter((r) => r.presentCount > 0).length,
+      hasAbsent: filteredRows.filter((r) => r.absentCount > 0).length,
+      unmarked: filteredRows.filter((r) => r.markedCount === 0).length
+    };
+
+    return { rows: filteredRows, summary };
+  }, [
+    activeAttSummit,
+    selectedSummitId,
+    students,
+    attendance,
+    programs,
+    entries,
+    summits,
+    classes,
+    teams,
+    filterClass,
+    filterTeam,
+    searchStudent,
+    attStatusFilter,
+    settings
+  ]);
+
+  const handleExportSummitAttendanceExcel = () => {
+    const summitTitle = activeAttSummit?.name || 'Summit';
+    const wsRows = summitAttendanceData.rows.map((r, idx) => ({
+      '#': idx + 1,
+      'Student Name': r.name,
+      Program: r.programsDisplay,
+      Class: r.className,
+      'House Team': r.teamName,
+      'START Session': r.START || '-',
+      'MID Session': r.MID || '-',
+      'END Session': r.END || '-',
+      'Sessions Present': `${r.presentCount}/3`,
+      'Summit Att %': r.pctDisplay
+    }));
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(wsRows);
+    XLSX.utils.book_append_sheet(wb, ws, 'Summit Attendance');
+    const safeName = summitTitle.replace(/[^a-z0-9]+/gi, '_');
+    XLSX.writeFile(wb, `MUSF_${safeName}_Attendance_Report.xlsx`);
+  };
+
+  const handlePrintSummitAttendance = () => {
+    const summitTitle = activeAttSummit?.name || 'Summit';
+    const summitDate = activeAttSummit?.date || activeAttSummit?.startDate || '';
+    const escHtml = (v) =>
+      String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+
+    const pill = (status) => {
+      if (!status) return '<span style="color:#8A97A6;">-</span>';
+      const color =
+        status === 'Present'
+          ? '#065F46;background:#ECFDF5;border-color:#A7F3D0'
+          : status === 'Absent'
+            ? '#9F1239;background:#FFF1F2;border-color:#FECDD3'
+            : '#92400E;background:#FFFBEB;border-color:#FDE68A';
+      return `<span style="display:inline-block;padding:1px 6px;border-radius:4px;font-size:8pt;font-weight:700;border:1px solid;color:${color}">${escHtml(status)}</span>`;
+    };
+
+    const rowsHtml = summitAttendanceData.rows
+      .map(
+        (r, idx) => `
+      <tr>
+        <td style="text-align:center;">${idx + 1}</td>
+        <td><strong>${escHtml(r.name)}</strong></td>
+        <td style="${r.hasProgram ? 'color:#0F2A4A;' : 'color:#8A97A6;font-style:italic;'}">${escHtml(r.programsDisplay)}</td>
+        <td>${escHtml(r.className)}</td>
+        <td>${escHtml(r.teamName)}</td>
+        <td style="text-align:center;">${pill(r.START)}</td>
+        <td style="text-align:center;">${pill(r.MID)}</td>
+        <td style="text-align:center;">${pill(r.END)}</td>
+        <td style="text-align:center;font-weight:700;">${escHtml(r.pctDisplay)}</td>
+      </tr>
+    `
+      )
+      .join('');
+
+    const contentHtml = `
+      <div style="font-family:Helvetica,Arial,sans-serif;color:#1B2733;">
+        <div style="background:#0F2A4A;color:#fff;padding:14px 18px;border-bottom:4px solid #C9A227;display:flex;justify-content:space-between;align-items:flex-end;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+          <div>
+            <div style="font-size:8.5pt;font-weight:700;color:#C9D6E8;letter-spacing:0.06em;">MUSF UNION | FINE ARTS SUMMIT ATTENDANCE</div>
+            <h1 style="margin:4px 0 2px 0;font-size:17pt;color:#fff;">${escHtml(summitTitle)} — Attendance Report</h1>
+            <div style="font-size:9pt;color:#C9D6E8;">Student-wise 3-Tier Session Attendance (START / MID / END)</div>
+          </div>
+          <div style="text-align:right;font-size:9pt;">
+            ${summitDate ? `<div style="color:#C9A227;font-weight:700;">${escHtml(summitDate)}</div>` : ''}
+            <div>Total Students: <strong>${summitAttendanceData.summary.total}</strong></div>
+            <div>Full 3/3 Present: <strong>${summitAttendanceData.summary.full3}</strong></div>
+          </div>
+        </div>
+
+        <table style="width:100%;border-collapse:collapse;margin-top:12px;font-size:8.5pt;">
+          <thead>
+            <tr style="background:#E6ECF5;color:#0F2A4A;-webkit-print-color-adjust:exact;print-color-adjust:exact;">
+              <th style="padding:6px;border:1px solid #D5DDE8;width:30px;text-align:center;">#</th>
+              <th style="padding:6px;border:1px solid #D5DDE8;text-align:left;">Student Name</th>
+              <th style="padding:6px;border:1px solid #D5DDE8;text-align:left;">Program</th>
+              <th style="padding:6px;border:1px solid #D5DDE8;text-align:left;">Class</th>
+              <th style="padding:6px;border:1px solid #D5DDE8;text-align:left;">Team</th>
+              <th style="padding:6px;border:1px solid #D5DDE8;text-align:center;">START</th>
+              <th style="padding:6px;border:1px solid #D5DDE8;text-align:center;">MID</th>
+              <th style="padding:6px;border:1px solid #D5DDE8;text-align:center;">END</th>
+              <th style="padding:6px;border:1px solid #D5DDE8;text-align:center;">ATT %</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml || '<tr><td colspan="9" style="padding:16px;text-align:center;color:#8A97A6;">No matching students found.</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+    `;
+
+    printHtmlDocument({
+      title: `${summitTitle} - Attendance Report`,
+      contentHtml,
+      orientation: 'portrait'
+    });
+  };
 
   // All distinct available months from summits
   const availableMonths = useMemo(() => {
@@ -473,7 +713,13 @@ export const ReportsAnalytics = () => {
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
           <button
             type="button"
-            onClick={handlePrint}
+            onClick={() => {
+              if (reportType === 'summit_attendance') {
+                handlePrintSummitAttendance();
+              } else {
+                handlePrint();
+              }
+            }}
             className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition border border-slate-300 dark:border-slate-700 shadow-xs active:scale-98"
             title="Preview and print official academic audit matching active filters"
           >
@@ -490,6 +736,7 @@ export const ReportsAnalytics = () => {
               else if (reportType === 'field_perf') exportFieldPerformanceExcel(fieldPerformanceRows, exportMeta);
               else if (reportType === 'assignment_matrix') exportAssignmentMatrixExcel(assignmentMatrixRows, exportMeta);
               else if (reportType === 'registration_status') exportTeamRegistrationStatusExcel(teamRegistrationStatusRows, exportMeta);
+              else if (reportType === 'summit_attendance') handleExportSummitAttendanceExcel();
             }}
             className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-xs active:scale-98"
           >
@@ -521,6 +768,7 @@ export const ReportsAnalytics = () => {
           { id: 'field_perf', label: '3. Field-wise Performance', icon: Sliders },
           { id: 'assignment_matrix', label: '4. Aliya Assignment Matrix', icon: Table },
           { id: 'registration_status', label: '5. Team Registration Status', icon: CheckCircle2 },
+          { id: 'summit_attendance', label: '6. Summit Attendance Report', icon: Users },
           { id: 'report_history', label: 'Report History Log', icon: History }
         ].map(tab => {
           const Icon = tab.icon;
@@ -1778,6 +2026,208 @@ export const ReportsAnalytics = () => {
                     </td>
                   </tr>
                 ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* 6. SUMMIT-WISE ATTENDANCE REPORT (WITH STUDENT NAMES) */}
+      {/* ======================================================== */}
+      {reportType === 'summit_attendance' && (
+        <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+            <div>
+              <h4 className="font-bold text-sm text-[#0F2A4A] dark:text-white flex items-center gap-2">
+                <Users className="w-4 h-4 text-[#0E7C86]" />
+                <span>Summit-wise Attendance Report (with Student Names)</span>
+              </h4>
+              <p className="text-xs text-slate-500 mt-0.5">
+                View, print PDF, or export Excel of START, MID, and END session attendance for each summit.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handlePrintSummitAttendance}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-[#0F2A4A] hover:bg-[#1E3A5F] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                <span>Print / PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleExportSummitAttendanceExcel}
+                className="min-h-[38px] px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>Excel (.xlsx)</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Filters */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 text-xs">
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">Summit</label>
+              <select
+                value={selectedSummitId}
+                onChange={(e) => setSelectedSummitId(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-[#0E7C86]"
+              >
+                {(summits || []).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">Class</label>
+              <select
+                value={filterClass}
+                onChange={(e) => setFilterClass(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+              >
+                <option value="all">All Classes</option>
+                {(classes || []).map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">House Team</label>
+              <select
+                value={filterTeam}
+                onChange={(e) => setFilterTeam(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+              >
+                <option value="all">All Teams</option>
+                {(teams || []).map((tItem) => (
+                  <option key={tItem.id} value={tItem.id}>
+                    {tItem.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">Attendance Status</label>
+              <select
+                value={attStatusFilter}
+                onChange={(e) => setAttStatusFilter(e.target.value)}
+                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+              >
+                <option value="all">All Students</option>
+                <option value="present_any">Present (Any Session)</option>
+                <option value="full_3">Full Present (3/3)</option>
+                <option value="absent">Absent (Any Session)</option>
+                <option value="not_marked">Not Marked</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">Search Student</label>
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchStudent}
+                  onChange={(e) => setSearchStudent(e.target.value)}
+                  placeholder="Name or CIC..."
+                  className="w-full pl-8 pr-3 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Summary KPI Strip */}
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700">
+              <div className="text-[10px] font-bold text-slate-500 uppercase">Students</div>
+              <div className="text-base font-extrabold text-[#0F2A4A] dark:text-white tabular-nums">{summitAttendanceData.summary.total}</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800">
+              <div className="text-[10px] font-bold text-emerald-700 dark:text-emerald-300 uppercase">Full 3/3</div>
+              <div className="text-base font-extrabold text-emerald-700 dark:text-emerald-300 tabular-nums">{summitAttendanceData.summary.full3}</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-800">
+              <div className="text-[10px] font-bold text-[#0E7C86] dark:text-teal-300 uppercase">Any Present</div>
+              <div className="text-base font-extrabold text-[#0E7C86] dark:text-teal-300 tabular-nums">{summitAttendanceData.summary.anyPresent}</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800">
+              <div className="text-[10px] font-bold text-rose-700 dark:text-rose-300 uppercase">Has Absent</div>
+              <div className="text-base font-extrabold text-rose-700 dark:text-rose-300 tabular-nums">{summitAttendanceData.summary.hasAbsent}</div>
+            </div>
+            <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 col-span-2 sm:col-span-1">
+              <div className="text-[10px] font-bold text-slate-500 uppercase">Not Marked</div>
+              <div className="text-base font-extrabold text-slate-600 dark:text-slate-300 tabular-nums">{summitAttendanceData.summary.unmarked}</div>
+            </div>
+          </div>
+
+          {/* Student Attendance Table */}
+          <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-b border-slate-200 dark:border-slate-700">
+                  <th className="p-2.5 w-10 text-center">#</th>
+                  <th className="p-2.5">Student Name</th>
+                  <th className="p-2.5">Program</th>
+                  <th className="p-2.5">Class</th>
+                  <th className="p-2.5">Team</th>
+                  <th className="p-2.5 text-center">START</th>
+                  <th className="p-2.5 text-center">MID</th>
+                  <th className="p-2.5 text-center">END</th>
+                  <th className="p-2.5 text-center">Att %</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {summitAttendanceData.rows.length === 0 ? (
+                  <tr>
+                    <td colSpan={9} className="p-6 text-center text-slate-400">
+                      No students match the selected filters.
+                    </td>
+                  </tr>
+                ) : (
+                  summitAttendanceData.rows.map((r, idx) => {
+                    const renderBadge = (val) => {
+                      if (!val) return <span className="text-slate-400">-</span>;
+                      const cls =
+                        val === 'Present'
+                          ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                          : val === 'Absent'
+                            ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/60 dark:text-rose-300'
+                            : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300';
+                      return (
+                        <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-bold ${cls}`}>
+                          {val}
+                        </span>
+                      );
+                    };
+                    return (
+                      <tr key={r.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                        <td className="p-2.5 text-center text-slate-500 tabular-nums">{idx + 1}</td>
+                        <td className="p-2.5 font-bold text-[#0F2A4A] dark:text-white">{r.name}</td>
+                        <td className={`p-2.5 ${r.hasProgram ? 'text-slate-700 dark:text-slate-200 font-medium' : 'text-slate-400 italic'}`}>
+                          {r.programsDisplay}
+                        </td>
+                        <td className="p-2.5 text-slate-600 dark:text-slate-300">{r.className}</td>
+                        <td className="p-2.5 text-slate-600 dark:text-slate-300">{r.teamName}</td>
+                        <td className="p-2.5 text-center">{renderBadge(r.START)}</td>
+                        <td className="p-2.5 text-center">{renderBadge(r.MID)}</td>
+                        <td className="p-2.5 text-center">{renderBadge(r.END)}</td>
+                        <td className="p-2.5 text-center font-bold tabular-nums text-[#0E7C86] dark:text-teal-300">
+                          {r.pctDisplay}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
               </tbody>
             </table>
           </div>

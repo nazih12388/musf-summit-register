@@ -89,6 +89,8 @@ export const JudgeManagement = () => {
           officialId: o.id,
           name: o.name,
           username: o.username || o.userId,
+          password: o.password || o.initialPassword || '',
+          initialPassword: o.initialPassword || o.password || '',
           photoUrl: o.photoUrl || o.photo || '',
           role: 'judge',
           roles: rolesArr,
@@ -98,7 +100,12 @@ export const JudgeManagement = () => {
           assignedSummits: []
         });
       } else if (linked) {
-        map.set(key, { ...linked, roles: rolesArr });
+        map.set(key, {
+          ...linked,
+          password: linked.password || linked.initialPassword || o.password || o.initialPassword || '',
+          initialPassword: linked.initialPassword || o.initialPassword || linked.password || '',
+          roles: rolesArr
+        });
       }
     });
     return Array.from(map.values());
@@ -283,7 +290,15 @@ export const JudgeManagement = () => {
         <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
           <button
             type="button"
-            onClick={() => printJudgeCredentials({ judges, programs })}
+            onClick={() =>
+              printJudgeCredentials({
+                judges: displayedJudges,
+                programs,
+                summits,
+                selectedSummitId,
+                unionOfficials
+              })
+            }
             className="min-h-[40px] py-2 px-3.5 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white font-semibold text-xs flex items-center gap-1.5 transition shadow-xs cursor-pointer"
           >
             <Printer className="w-4 h-4" />

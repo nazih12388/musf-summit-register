@@ -22,7 +22,7 @@ import {
   syncExistingFcmToken
 } from '../../services/fcmService';
 
-export const BroadcastNotificationPopup = ({ setActiveTab }) => {
+export const BroadcastNotificationPopup = React.memo(({ setActiveTab }) => {
   const { currentUser } = useAuth();
   const {
     notifications = [],
@@ -108,31 +108,53 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
     });
   }, [relevantNotifs, currentUser, userNotifsLoaded, seenNotificationIds, userIdentityKeys]);
 
-  // Silently sync FCM token once per user session if permission is already granted
+  // Defer FCM token sync & foreground listener setup until after initial Home render (1.5s)
+  const currentUserRole = currentUser?.role || null;
   useEffect(() => {
-    if (!currentUser) return;
-    setPushPerm(getNotificationPermissionState());
-    if (getNotificationPermissionState() === 'granted') {
-      syncExistingFcmToken({ role: currentUser.role });
-    }
+    if (!currentUserIdentityKey) return;
+    let cancelled = false;
     let unsubscribe = () => {};
-    listenForegroundFcmMessages((payload) => {
-      const title = payload?.notification?.title || payload?.data?.title;
-      const body = payload?.notification?.body || payload?.data?.body;
-      if (title) {
-        showNativeBrowserNotification({
-          title,
-          body,
-          tag: payload?.data?.notifId ? `musf-notif-${payload.data.notifId}` : 'musf-union-push'
-        });
+
+    const startPushSetup = () => {
+      if (cancelled) return;
+      const perm = getNotificationPermissionState();
+      setPushPerm(perm);
+      if (perm === 'granted') {
+        syncExistingFcmToken({ role: currentUserRole });
       }
-    }).then((unsub) => {
-      unsubscribe = typeof unsub === 'function' ? unsub : () => {};
-    });
+      listenForegroundFcmMessages((payload) => {
+        const title = payload?.notification?.title || payload?.data?.title;
+        const body = payload?.notification?.body || payload?.data?.body;
+        if (title) {
+          showNativeBrowserNotification({
+            title,
+            body,
+            tag: payload?.data?.notifId ? `musf-notif-${payload.data.notifId}` : 'musf-union-push'
+          });
+        }
+      }).then((unsub) => {
+        if (cancelled) {
+          if (typeof unsub === 'function') unsub();
+        } else {
+          unsubscribe = typeof unsub === 'function' ? unsub : () => {};
+        }
+      });
+    };
+
+    const timerId = setTimeout(() => {
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(startPushSetup, { timeout: 1000 });
+      } else {
+        startPushSetup();
+      }
+    }, 1500);
+
     return () => {
+      cancelled = true;
+      clearTimeout(timerId);
       unsubscribe();
     };
-  }, [currentUser]);
+  }, [currentUserIdentityKey, currentUserRole]);
 
   const handleEnablePushFromPopup = async () => {
     setPushBusy(true);
@@ -238,14 +260,11 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-5 bg-slate-950/75 backdrop-blur-md animate-in fade-in duration-300"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-5 bg-slate-950/65 animate-in fade-in duration-200"
     >
-      {/* Background Animated Gradient Orb */}
-      <div className="absolute w-72 h-72 sm:w-96 sm:h-96 rounded-full bg-gradient-to-tr from-[#0E7C86]/30 via-indigo-500/25 to-amber-400/20 blur-3xl pointer-events-none animate-pulse" />
-
-      <div className="relative w-full max-w-lg bg-white dark:bg-[#0F1B2B] rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden animate-scale-up-center">
-        {/* Animated Shimmering Top Accent Stripe */}
-        <div className="h-1.5 w-full bg-gradient-to-r from-[#0E7C86] via-amber-400 via-rose-500 to-[#0E7C86] bg-[length:200%_100%] animate-shimmer" />
+      <div className="relative w-full max-w-lg bg-white dark:bg-[#0F1B2B] rounded-3xl shadow-2xl border border-slate-200/90 dark:border-slate-800 overflow-hidden">
+        {/* Top Accent Stripe */}
+        <div className="h-1.5 w-full bg-gradient-to-r from-[#0E7C86] via-amber-400 to-[#0E7C86]" />
 
         <div className="p-5 sm:p-7 space-y-5">
           {/* Header Row: Badge & Dismiss Icon */}
@@ -397,4 +416,4 @@ export const BroadcastNotificationPopup = ({ setActiveTab }) => {
       </div>
     </div>
   );
-};
+});

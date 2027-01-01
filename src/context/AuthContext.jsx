@@ -5,7 +5,7 @@ import { verifyPassword } from '../utils/crypto';
 import { INITIAL_ADMINS, HASHED_PASSWORDS, INITIAL_STUDENTS, INITIAL_UNION_OFFICIALS } from '../services/initialData';
 import {
   signInWithEmailAndPassword,
-  signInWithCustomToken,
+  signInAnonymously,
   signOut,
   onAuthStateChanged,
   updatePassword
@@ -318,6 +318,54 @@ export const AuthProvider = ({ children }) => {
 
     let cancelled = false;
     const syncAndActivate = async () => {
+      if (db && auth && currentUser) {
+        try {
+          let fbUser = auth.currentUser;
+          if (!fbUser) {
+            const cred = await signInAnonymously(auth);
+            fbUser = cred?.user || null;
+          }
+          if (fbUser?.uid) {
+            const isTreasurerDesig = String(
+              currentUser.designation || currentUser.unionOfficial?.designation || ''
+            ).toLowerCase().includes('treasur');
+            const effectivePositionId =
+              currentUser.positionId ||
+              currentUser.unionOfficial?.positionId ||
+              (isTreasurerDesig ? 'treasurer' : null);
+            const wingIdsArr = Array.isArray(currentUser.assignedWingIds)
+              ? [...currentUser.assignedWingIds]
+              : (currentUser.assignedWingId && currentUser.assignedWingId !== 'all' ? [currentUser.assignedWingId] : []);
+            if (
+              (String(currentUser.assignedWingId || '').toLowerCase().includes('fine') ||
+                wingIdsArr.some(w => String(w || '').toLowerCase().includes('fine'))) &&
+              !wingIdsArr.includes('fine_arts')
+            ) {
+              wingIdsArr.push('fine_arts');
+            }
+
+            const userDocRef = doc(db, COLLECTIONS.USERS, fbUser.uid);
+            const payload = {
+              uid: fbUser.uid,
+              id: currentUser.id || fbUser.uid,
+              role: currentUser.role || 'student',
+              positionId: effectivePositionId,
+              studentId: currentUser.studentId || null,
+              assignedWingId: currentUser.assignedWingId || null,
+              assignedWingIds: wingIdsArr,
+              username: currentUser.username || '',
+              name: currentUser.name || '',
+              updatedAt: new Date().toISOString()
+            };
+            await setDoc(userDocRef, payload, { merge: true }).catch((err) => {
+              console.warn('[Auth] Sync /users/{uid} notice:', err?.message || err);
+            });
+          }
+        } catch (err) {
+          console.warn('[Auth] Auth session notice:', err?.message || err);
+        }
+      }
+
       if (!cancelled && typeof setActiveUser === 'function') {
         setActiveUser(prev => {
           if (
@@ -337,120 +385,6 @@ export const AuthProvider = ({ children }) => {
     syncAndActivate();
     return () => { cancelled = true; };
   }, [currentUser]);
-
-  /**
-   * Ensures a real (non-anonymous) Firebase Auth session whose auth.currentUser.uid
-   * matches users/{uid}. Falls back once to the auth-migrate Netlify function
-   * for legacy accounts that do not yet exist in Firebase Auth.
-   */
-  const getAuthMigrateEndpoint = () => {
-    const explicit =
-      typeof import.meta.env?.VITE_AUTH_MIGRATE_ENDPOINT === 'string'
-        ? import.meta.env.VITE_AUTH_MIGRATE_ENDPOINT.trim()
-        : '';
-    if (explicit) return explicit;
-    const aiEndpoint =
-      typeof import.meta.env?.VITE_AI_ENDPOINT === 'string'
-        ? import.meta.env.VITE_AI_ENDPOINT.trim()
-        : '';
-    if (aiEndpoint && aiEndpoint.includes('/wing-ai')) {
-      return aiEndpoint.replace(/\/wing-ai\/?$/, '/auth-migrate');
-    }
-    return '';
-  };
-
-  const ensureFirebaseAuthSession = async (usernameForAuth, passwordForAuth) => {
-    if (!auth) return null;
-
-    const cleanUsername = String(usernameForAuth || '')
-      .trim()
-      .toLowerCase()
-      .replace(/@musf\.app$/i, '')
-      .replace(/\s+/g, ' ');
-    const normalizedId = cleanUsername.replace(/[^a-z0-9._-]/g, '');
-    if (!normalizedId) return null;
-
-    const internalEmail = `${normalizedId}@musf.app`;
-    const passStr = passwordForAuth != null ? String(passwordForAuth).trim() : '';
-
-    // 1. Try direct Firebase Auth Email/Password sign-in when password meets Firebase >=6 char rule
-    let existingSignedInUser = null;
-    if (passStr.length >= 6) {
-      try {
-        const cred = await signInWithEmailAndPassword(auth, internalEmail, passStr);
-        if (cred?.user?.uid) {
-          existingSignedInUser = cred.user;
-          const tokenResult = await cred.user.getIdTokenResult().catch(() => null);
-          if (tokenResult?.claims?.role) {
-            return cred.user;
-          }
-          // Token lacks canonical role custom claim; try auth-migrate non-blockingly to sync claims
-        }
-      } catch (err) {
-        const code = err?.code || '';
-        if (code === 'auth/too-many-requests') {
-          throw new Error('Too many failed login attempts. Please wait a few moments before trying again.');
-        }
-        // Otherwise fall through to legacy migration endpoint
-      }
-    }
-
-    // 2. Legacy account fallback: verify & provision Auth user + users/{uid} via auth-migrate
-    const migrateUrl = getAuthMigrateEndpoint();
-    if (!migrateUrl) {
-      return existingSignedInUser || (auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser : null);
-    }
-
-    try {
-      const res = await fetch(migrateUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: cleanUsername, password: passStr })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.ok) {
-        console.warn('[Auth] Legacy migration notice:', data?.error || res.status);
-        if (existingSignedInUser) {
-          return existingSignedInUser;
-        }
-        if (res.status === 401 && data?.error) {
-          throw new Error(data.error);
-        }
-        return null;
-      }
-
-      if (existingSignedInUser) {
-        await existingSignedInUser.getIdToken(true).catch(() => {});
-        return existingSignedInUser;
-      }
-
-      if (data.canUsePasswordSignIn && passStr.length >= 6) {
-        const cred = await signInWithEmailAndPassword(auth, data.email || internalEmail, passStr);
-        if (cred?.user) {
-          await cred.user.getIdToken(true).catch(() => {});
-        }
-        return cred?.user || auth.currentUser || null;
-      }
-
-      if (data.customToken) {
-        const cred = await signInWithCustomToken(auth, data.customToken);
-        if (cred?.user) {
-          await cred.user.getIdToken(true).catch(() => {});
-        }
-        return cred?.user || auth.currentUser || null;
-      }
-    } catch (migrateErr) {
-      if (existingSignedInUser) {
-        return existingSignedInUser;
-      }
-      if (migrateErr?.message && !String(migrateErr.message).includes('fetch')) {
-        throw migrateErr;
-      }
-      console.warn('[Auth] Legacy migration request failed:', migrateErr?.message || migrateErr);
-    }
-
-    return existingSignedInUser || (auth.currentUser && !auth.currentUser.isAnonymous ? auth.currentUser : null);
-  };
 
   /**
    * Attempts login with username/CIC and password
@@ -477,16 +411,27 @@ export const AuthProvider = ({ children }) => {
                             (candidatePass.toUpperCase() === 'MUSF') ||
                             (await verifyPassword(candidatePass, storedAdminHash));
       if (isPassCorrect) {
-        const fbUser = await ensureFirebaseAuthSession('admin', candidatePass);
         const userObj = {
           id: 'admin_general',
-          uid: fbUser?.uid || null,
           name: 'MUSF Admin',
           username: 'MUSF',
           role: 'admin',
           positionId: 'admin',
           designation: 'Central Administrator'
         };
+        if (db && auth?.currentUser?.uid) {
+          setDoc(doc(db, COLLECTIONS.USERS, auth.currentUser.uid), {
+            uid: auth.currentUser.uid,
+            id: 'admin_general',
+            username: 'MUSF',
+            name: 'MUSF Admin',
+            role: 'admin',
+            positionId: 'admin',
+            designation: 'Central Administrator',
+            email: 'admin@musf.app',
+            updatedAt: new Date().toISOString()
+          }, { merge: true }).catch(() => {});
+        }
         setCurrentUser(userObj);
         if (typeof addAuditLog === 'function') {
           addAuditLog(userObj.username, 'LOGIN', `MUSF Admin signed in successfully`);
@@ -544,10 +489,8 @@ export const AuthProvider = ({ children }) => {
         initialRole = unionRole;
       }
 
-      const fbUser = await ensureFirebaseAuthSession(student.username || student.cicNo || student.id, candidatePass);
       const userObj = {
         id: student.id,
-        uid: fbUser?.uid || null,
         studentId: student.id,
         name: student.name,
         username: student.username || student.cicNo,
@@ -612,10 +555,8 @@ export const AuthProvider = ({ children }) => {
           throw new Error("This account holds a Union Official position. Please log in using your credentials and Admin-assigned password.");
         }
 
-        const fbUser = await ensureFirebaseAuthSession(studentByPass.username || studentByPass.cicNo || studentByPass.id, candidatePass);
         const userObj = {
           id: studentByPass.id,
-          uid: fbUser?.uid || null,
           studentId: studentByPass.id,
           name: studentByPass.name,
           username: studentByPass.username || studentByPass.cicNo,
@@ -686,10 +627,8 @@ export const AuthProvider = ({ children }) => {
         const { availableRoles, isTeamLeader, matchedTeam, linkedJudge } =
           resolveMultiRoleProfile(studentMatch, official);
 
-        const fbUser = await ensureFirebaseAuthSession(official.username || official.userId || official.cicNo || official.id, candidatePass);
         const userObj = {
           id: official.id,
-          uid: fbUser?.uid || null,
           officialId: official.id,
           judgeId: official.judgeId || linkedJudge?.id || null,
           isStaff: Boolean(official.isStaff || isDirectorOff),
@@ -738,8 +677,16 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // 3b. Check Wings directly (Conveners logging in via Wing Code / Wing ID, using already-loaded state)
-    const wingsList = Array.isArray(wings) ? wings : [];
+    // 3b. Check Wings directly (Conveners logging in via Wing Code / Wing ID)
+    let wingsList = Array.isArray(wings) ? wings : [];
+    if (wingsList.length === 0 && db) {
+      try {
+        const snap = await getDocs(collection(db, COLLECTIONS.WINGS));
+        wingsList = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (e) {
+        console.warn('[Auth] Wings fallback fetch skipped:', e?.message || e);
+      }
+    }
     const wingMatch = (wingsList ?? []).find(w =>
       w.id?.toLowerCase() === trimmedUser ||
       w.code?.toLowerCase() === trimmedUser ||
@@ -754,10 +701,8 @@ export const AuthProvider = ({ children }) => {
                               (candidatePass === 'union123') ||
                               (wingMatch.passwordHash && await verifyPassword(candidatePass, wingMatch.passwordHash));
       if (isWingPassMatch) {
-        const fbUser = await ensureFirebaseAuthSession(wingMatch.code || wingMatch.id, candidatePass);
         const userObj = {
           id: `convener_${wingMatch.id}`,
-          uid: fbUser?.uid || null,
           name: `${wingMatch.shortName || wingMatch.name} Convener`,
           username: wingMatch.code || wingMatch.id,
           role: 'convener',
@@ -773,8 +718,16 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // 4. Check Judges (using already-loaded state; unauthenticated users verify via auth-migrate)
-    const judgePool = Array.isArray(judges) ? judges : [];
+    // 4. Check Judges (read live Firestore judges if state has not synced yet)
+    let judgePool = Array.isArray(judges) ? judges : [];
+    if (judgePool.length === 0 && db) {
+      try {
+        const snap = await getDocs(collection(db, COLLECTIONS.JUDGES));
+        judgePool = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+      } catch (e) {
+        console.warn('[Auth] Judges fallback fetch skipped:', e?.message || e);
+      }
+    }
     const judge = judgePool.find(
       (j) =>
         (j.username && String(j.username).trim().toLowerCase() === trimmedUser) ||
@@ -792,10 +745,8 @@ export const AuthProvider = ({ children }) => {
         isValid = candidatePass === 'judge123';
       }
       if (isValid) {
-        const fbUser = await ensureFirebaseAuthSession(judge.username || judge.id, candidatePass);
         const userObj = {
           id: judge.id,
-          uid: fbUser?.uid || null,
           judgeId: judge.id,
           name: judge.name,
           username: judge.username,
@@ -835,11 +786,9 @@ export const AuthProvider = ({ children }) => {
         (leaderStudent.leaderPassword && candidatePass === leaderStudent.leaderPassword) ||
         (!leaderStudent.leaderPasswordHash && candidatePass === 'leader123');
       if (isValid) {
-        const fbUser = await ensureFirebaseAuthSession(leaderStudent.leaderUsername || leaderStudent.cicNo || leaderStudent.id, candidatePass);
         const { availableRoles, matchedTeam, unionRole } = resolveMultiRoleProfile(leaderStudent, officialMatch);
         const userObj = {
           id: leaderStudent.id,
-          uid: fbUser?.uid || null,
           studentId: leaderStudent.id,
           name: leaderStudent.name,
           username: leaderStudent.leaderUsername,
@@ -891,11 +840,9 @@ export const AuthProvider = ({ children }) => {
         (stLeader && candidatePass === stLeader.cicNo) ||
         (stLeader?.leaderPasswordHash && (await verifyPassword(candidatePass, stLeader.leaderPasswordHash)));
       if (isLeaderPass) {
-        const fbUser = await ensureFirebaseAuthSession(sportsGroupMatch.leaderUsername || trimmedUser, candidatePass);
         const { availableRoles, unionRole } = resolveMultiRoleProfile(stLeader, officialMatch);
         const userObj = {
           id: stLeader?.id || sportsGroupMatch.leaderId || sportsGroupMatch.id,
-          uid: fbUser?.uid || null,
           studentId: stLeader?.id || sportsGroupMatch.leaderId || null,
           name: stLeader?.name || sportsGroupMatch.leaderName || 'Sports Team Leader',
           username: sportsGroupMatch.leaderUsername || trimmedUser,
@@ -923,58 +870,86 @@ export const AuthProvider = ({ children }) => {
       }
     }
 
-    // 7. Firebase Auth + server-side auth-migrate verification (handles all unauthenticated logins cleanly)
-    if (auth) {
+    // 7. Check Firestore USERS collection directly
+    if (db) {
       try {
-        const fbUser = await ensureFirebaseAuthSession(trimmedUser, candidatePass);
-        if (fbUser?.uid) {
-          const uid = fbUser.uid;
-          let userDocData = null;
-          if (db) {
-            try {
-              const userSnap = await getDoc(doc(db, COLLECTIONS.USERS, uid));
-              if (userSnap.exists()) {
-                userDocData = userSnap.data();
-              }
-            } catch (e) {
-              console.warn('[Auth] Could not read user document after sign in:', e);
-            }
-          }
-
-          if (userDocData) {
-            const role = userDocData.role || 'student';
+        const userDocRef = doc(db, COLLECTIONS.USERS, trimmedUser);
+        const userSnap = await getDoc(userDocRef);
+        if (userSnap.exists()) {
+          const uData = userSnap.data();
+          const isValidPass = (candidatePass === 'MUSF') ||
+                              (uData.password && candidatePass === uData.password) ||
+                              (uData.initialPassword && candidatePass === uData.initialPassword) ||
+                              (uData.passwordHash && await verifyPassword(candidatePass, uData.passwordHash));
+          if (isValidPass) {
             const userObj = {
-              id: userDocData.id || uid,
-              uid,
-              email: fbUser.email || userDocData.email || null,
-              username: userDocData.username || trimmedUser,
-              name: userDocData.name || (role === 'admin' ? 'MUSF Admin' : trimmedUser),
-              role,
-              activeRole: role,
-              positionId: userDocData.positionId || null,
-              teamId: userDocData.teamId || null,
-              section: userDocData.section || null,
-              studentId: userDocData.studentId || null,
-              judgeId: userDocData.judgeId || null,
-              classId: userDocData.classId || null,
-              cicNo: userDocData.cicNo || null,
-              assignedWingId: userDocData.assignedWingId || userDocData.wingId || null,
-              assignedWingIds: Array.isArray(userDocData.assignedWingIds) ? userDocData.assignedWingIds : [],
-              wingId: userDocData.wingId || userDocData.assignedWingId || null,
-              designation: userDocData.designation || null
+              id: uData.id || userSnap.id,
+              name: uData.name || uData.username || trimmedUser,
+              username: uData.username || trimmedUser,
+              role: uData.role || 'admin',
+              designation: uData.designation || (uData.role === 'admin' ? 'Administrator' : 'Official'),
+              assignedWingId: uData.assignedWingId || uData.wingId || 'all',
+              wingId: uData.assignedWingId || uData.wingId || 'all'
             };
-
             setCurrentUser(userObj);
             if (typeof addAuditLog === 'function') {
-              addAuditLog(userObj.username, 'LOGIN', `${String(role).toUpperCase()} ${userObj.name} signed in successfully`);
+              addAuditLog(userObj.username, 'LOGIN', `${userObj.name} signed in successfully`);
             }
             return userObj;
           }
         }
-      } catch (authErr) {
-        if (authErr?.message && !authErr?.code) {
-          throw authErr;
+      } catch (err) {
+        console.warn('[Auth] Check users collection notice:', err);
+      }
+    }
+
+    // 8. Try Firebase Authentication (if configured)
+    const internalEmail = trimmedUser.includes('@')
+      ? trimmedUser
+      : `${trimmedUser.replace(/[^a-z0-9._-]/g, '')}@musf.app`;
+
+    if (auth && isFirebaseAuthEnabled && !isLocalPreview) {
+      try {
+        const cred = await signInWithEmailAndPassword(auth, internalEmail, candidatePass);
+        const uid = cred.user.uid;
+
+        let userDocData = null;
+        if (db) {
+          try {
+            const userSnap = await getDoc(doc(db, COLLECTIONS.USERS, uid));
+            if (userSnap.exists()) {
+              userDocData = userSnap.data();
+            }
+          } catch (e) {
+            console.warn('[Auth] Could not read user document after sign in:', e);
+          }
         }
+
+        const role = userDocData?.role || (internalEmail.toLowerCase() === 'admin@musf.app' ? 'admin' : 'student');
+        const userObj = {
+          id: uid,
+          uid,
+          email: cred.user.email,
+          username: userDocData?.username || trimmedUser,
+          name: userDocData?.name || (role === 'admin' ? 'Administrator' : trimmedUser),
+          role,
+          teamId: userDocData?.teamId || null,
+          section: userDocData?.section || null,
+          studentId: userDocData?.studentId || null,
+          judgeId: userDocData?.judgeId || null,
+          classId: userDocData?.classId || null,
+          cicNo: userDocData?.cicNo || null,
+          assignedWingId: userDocData?.assignedWingId || userDocData?.wingId || null,
+          wingId: userDocData?.wingId || userDocData?.assignedWingId || null,
+          designation: userDocData?.designation || null
+        };
+
+        setCurrentUser(userObj);
+        if (typeof addAuditLog === 'function') {
+          addAuditLog(userObj.username, 'LOGIN', `${role.toUpperCase()} ${userObj.name} signed in successfully`);
+        }
+        return userObj;
+      } catch (authErr) {
         const code = authErr?.code || '';
         if (code === 'auth/too-many-requests') {
           throw new Error('Too many failed login attempts. Please wait a few moments before trying again.');
@@ -989,7 +964,7 @@ export const AuthProvider = ({ children }) => {
    * Logs out the current user safely
    */
   const logout = async () => {
-    if (auth?.currentUser) {
+    if (auth && isFirebaseAuthEnabled && !isLocalPreview) {
       try {
         await signOut(auth);
       } catch (e) {

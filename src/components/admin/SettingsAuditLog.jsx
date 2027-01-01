@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
+import { BackupDataCard } from './BackupDataCard';
 import {
   Settings,
   ShieldCheck,
@@ -270,6 +271,12 @@ export const SettingsAuditLog = () => {
               </div>
             </div>
           </div>
+
+          <BackupDataCard
+            settings={settings}
+            onUpdateSettings={updateSettings}
+            actorName={currentUser?.username || 'admin'}
+          />
 
           {/* Relocation Notice: Fair Judging, Attendance Rules & OPS moved to Fine Arts Wing */}
           <div className="p-4 sm:p-5 rounded-2xl bg-teal-50/70 dark:bg-teal-950/20 border border-teal-200/80 dark:border-teal-800/40 flex items-start gap-3">

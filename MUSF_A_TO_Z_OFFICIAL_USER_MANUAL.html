@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MUSF Wafy Union — A-to-Z Official User &amp; Admin Manual</title>
+  <style>
+    :root {
+      --navy: #0F2A4A;
+      --teal: #0E7C86;
+      --gold: #C9A227;
+      --cream: #FAF7F2;
+      --ink: #1B2733;
+      --muted: #5A6B7C;
+      --border: #D5DDE8;
+      --row: #F4F7FB;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: "Segoe UI", system-ui, -apple-system, Arial, sans-serif;
+      color: var(--ink);
+      background: #EEF2F6;
+      line-height: 1.6;
+      font-size: 13.5px;
+    }
+
+    .toolbar {
+      max-width: 210mm;
+      margin: 0 auto 16px auto;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 18px;
+      box-shadow: 0 2px 8px rgba(15, 42, 74, 0.05);
+    }
+
+    .btn-print {
+      background: var(--teal);
+      color: #fff;
+      border: none;
+      border-radius: 8px;
+      padding: 10px 18px;
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+
+    .page {
+      max-width: 210mm;
+      margin: 0 auto 24px auto;
+      background: #fff;
+      border: 1px solid var(--border);
+      box-shadow: 0 8px 24px rgba(15, 42, 74, 0.08);
+      padding: 15mm;
+    }
+
+    .cover-header {
+      background: linear-gradient(135deg, var(--navy) 0%, #153D6B 65%, var(--teal) 100%);
+      color: #fff;
+      padding: 22px 24px;
+      border-bottom: 4px solid var(--gold);
+      border-radius: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .cover-header .eyebrow {
+      font-size: 10.5px;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #C9D6E8;
+      font-weight: 700;
+    }
+
+    .cover-header h1 {
+      margin: 5px 0 4px 0;
+      font-size: 22px;
+      line-height: 1.2;
+    }
+
+    .cover-header p {
+      margin: 0;
+      font-size: 12.5px;
+      color: #E2ECF7;
+    }
+
+    .cover-badge {
+      background: var(--gold);
+      color: var(--navy);
+      font-weight: 800;
+      font-size: 10px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      white-space: nowrap;
+    }
+
+    h2 {
+      margin: 22px 0 10px 0;
+      font-size: 15.5px;
+      color: var(--navy);
+      border-left: 4px solid var(--teal);
+      padding-left: 10px;
+      page-break-after: avoid;
+    }
+
+    h3 {
+      margin: 14px 0 6px 0;
+      font-size: 13.5px;
+      color: var(--teal);
+      page-break-after: avoid;
+    }
+
+    p { margin: 6px 0 10px 0; }
+
+    ul, ol {
+      margin: 6px 0 12px 0;
+      padding-left: 22px;
+    }
+
+    li { margin-bottom: 5px; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 16px 0;
+      font-size: 12.5px;
+      page-break-inside: avoid;
+    }
+
+    th, td {
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #E6ECF5;
+      color: var(--navy);
+      font-weight: 700;
+    }
+
+    tr:nth-child(even) td {
+      background: var(--row);
+    }
+
+    .callout {
+      background: var(--cream);
+      border: 1px solid #E6DEC8;
+      border-left: 4px solid var(--gold);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0 14px 0;
+      page-break-inside: avoid;
+    }
+
+    .tip {
+      background: #F0FDFA;
+      border: 1px solid #CCFBF1;
+      border-left: 4px solid var(--teal);
+      border-radius: 8px;
+      padding: 10px 14px;
+      margin: 10px 0 14px 0;
+      page-break-inside: avoid;
+    }
+
+    .pill {
+      display: inline-block;
+      background: #E6ECF5;
+      color: var(--navy);
+      font-weight: 600;
+      padding: 1px 7px;
+      border-radius: 5px;
+      font-size: 12px;
+    }
+
+    .footer {
+      margin-top: 22px;
+      padding-top: 10px;
+      border-top: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    @media print {
+      @page { size: A4 portrait; margin: 11mm; }
+      body { background: #fff; padding: 0; font-size: 11.5px; }
+      .toolbar { display: none !important; }
+      .page {
+        border: none;
+        box-shadow: none;
+        margin: 0;
+        padding: 0;
+        max-width: 100%;
+      }
+      .page-break { page-break-before: always; }
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar">
+    <div>
+      <strong>MUSF Wafy Union — A-to-Z Official User &amp; Admin Manual</strong><br />
+      <span style="font-size:12px;color:#5A6B7C;">Click the button to print or save as a clean A4 PDF booklet.</span>
+    </div>
+    <button type="button" class="btn-print" onclick="window.print()">Print / Save PDF Booklet</button>
+  </div>
+
+  <div class="page">
+    <div class="cover-header">
+      <div>
+        <div class="eyebrow">Majlis Umariyya Wafy College • Official Guidebook</div>
+        <h1>MUSF Wafy Union Web App</h1>
+        <p>A-to-Z Official User &amp; Administrator Manual for Students, Leaders, Judges &amp; Staff</p>
+      </div>
+      <div class="cover-badge">Official Manual</div>
+    </div>
+
+    <h2>1. App Overview &amp; Access Details</h2>
+    <p>
+      Welcome to the <strong>MUSF Wafy Union Web App</strong> — our college's all-in-one digital platform designed to keep student activities, college summits and fests, program registrations, attendance, competition judging, results, official notices, and union accounts organized in one easy place.
+    </p>
+    <table>
+      <tbody>
+        <tr>
+          <th style="width:32%;">App Name</th>
+          <td><strong>MUSF Wafy Union Web App</strong></td>
+        </tr>
+        <tr>
+          <th>Official Website Link</th>
+          <td><strong>https://musf-wafy-union.web.app</strong></td>
+        </tr>
+        <tr>
+          <th>Purpose</th>
+          <td>Managing student activities, college summits/fests, program registrations, daily &amp; event attendance, competition judging, published results, official notices, and union accounts.</td>
+        </tr>
+        <tr>
+          <th>Supported Devices</th>
+          <td>Works smoothly on <strong>Android &amp; iOS</strong> mobile browsers (Chrome / Safari) and <strong>Windows / Mac</strong> desktop browsers. Can also be installed directly to your phone's home screen just like a regular mobile app.</td>
+        </tr>
+        <tr>
+          <th>Primary System Administrator Contact</th>
+          <td><strong>muhammednazih128@gmail.com</strong></td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>2. Getting Started (For All Users)</h2>
+
+    <h3>2.1 How to Open &amp; Install on Your Phone</h3>
+    <ol>
+      <li>Open <strong>Chrome</strong> (on Android) or <strong>Safari</strong> (on iPhone/iPad) and visit <strong>https://musf-wafy-union.web.app</strong>.</li>
+      <li><strong>Android (Chrome):</strong> Tap the three-dot menu (<strong>&#8942;</strong>) at the top-right corner and choose <strong>Add to Home screen</strong> (or <strong>Install app</strong>).</li>
+      <li><strong>iPhone / iPad (Safari):</strong> Tap the <strong>Share</strong> icon at the bottom of the screen, scroll down, and tap <strong>Add to Home Screen</strong>.</li>
+      <li>Once added, the <strong>MUSF Union</strong> icon appears on your home screen for instant, one-tap access.</li>
+    </ol>
+
+    <h3>2.2 How to Log In</h3>
+    <ol>
+      <li>Open the app to see the sign-in screen.</li>
+      <li>Select your role if prompted, or enter your registered <strong>Username / CIC Number / Email</strong> and <strong>Password</strong>.</li>
+      <li>Tap <strong>Sign In</strong> to open your personalized dashboard.</li>
+    </ol>
+
+    <h3>2.3 Enabling Push Notifications (Recommended)</h3>
+    <div class="tip">
+      <strong>Why click "Allow"?</strong> Enabling notifications ensures you receive instant alerts on your phone or computer whenever a new program is announced, a registration deadline is approaching, or competition results are published.
+    </div>
+    <ul>
+      <li>When you see the <strong>"Enable push notifications"</strong> prompt (or inside your <strong>Profile &rarr; Preferences &rarr; Push notifications</strong>), tap <strong>Allow</strong>.</li>
+      <li><em>iPhone users:</em> Make sure you first add the app to your Home Screen and open it from that home screen icon before tapping <strong>Allow</strong>.</li>
+    </ul>
+
+    <div class="page-break"></div>
+
+    <h2>3. Student User Guide (How Students Use the App)</h2>
+    <p>As a student, your dashboard is built to help you stay updated and participate effortlessly:</p>
+
+    <h3>3.1 Home Dashboard</h3>
+    <ul>
+      <li>View upcoming union and sub-committee programs at a glance.</li>
+      <li>Check active <strong>Summit / Fest</strong> schedules and your nominated events.</li>
+      <li>See live announcements, union leaders, and campus posters right on the home screen.</li>
+    </ul>
+
+    <h3>3.2 How to Register for Programs &amp; Competitions</h3>
+    <ol>
+      <li>Tap the <span class="pill">Programs</span> tab in the bottom navigation bar.</li>
+      <li>Browse the list of available <strong>Upcoming</strong> union, sub-committee, or summit events.</li>
+      <li>Tap any program to read its rules, venue, date/time, and eligibility.</li>
+      <li>Tap <strong>Register</strong> (or confirm your participation) <strong>before the registration deadline lock closes</strong>.</li>
+      <li>If an event asks for a Google Drive file or media submission, open your registered event under <strong>My programs</strong> and paste/upload your link.</li>
+    </ol>
+
+    <h3>3.3 Checking Attendance</h3>
+    <ul>
+      <li>Open your <span class="pill">Me</span> (Profile) or <span class="pill">Activity</span> tab to view your attendance summary for daily sessions, meetings, and summit programs.</li>
+      <li>Sessions that have not been marked yet appear cleanly as a dash (<code>-</code>) so you always see accurate records.</li>
+    </ul>
+
+    <h3>3.4 Viewing Marks, Results &amp; Team Points</h3>
+    <ul>
+      <li>Open the <span class="pill">Activity</span> tab (or Summit Results section) to view your published competition scores, grades, and certificates (when issued by officials).</li>
+      <li>Check overall <strong>House / Team</strong> standings to see how your team is performing.</li>
+    </ul>
+
+    <h3>3.5 Reading Official Notices</h3>
+    <ul>
+      <li>Important circulars and announcements appear automatically when first published and remain available anytime under the notification bell or <strong>Notices</strong> section.</li>
+    </ul>
+
+    <h2>4. Executives, Leaders &amp; Conveners Guide (Organizing Events)</h2>
+    <p>Committee organizers (<code>executive</code>, <code>leader</code>, <code>convener</code>) use the app to run day-to-day union and fest operations:</p>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:28%;">Task</th>
+          <th>How to Do It Step-by-Step</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>Creating &amp; Scheduling Programs</strong></td>
+          <td>Open your <strong>Sub-committee</strong> or <strong>Summit</strong> console &rarr; pick an event from the <strong>Program Library</strong> (or add a new one) &rarr; set the date, time, and venue/location &rarr; switch it On and save.</td>
+        </tr>
+        <tr>
+          <td><strong>Managing Student Rosters &amp; Teams</strong></td>
+          <td>Under <strong>Students / Team Nominations</strong>, assign students to their House/Team and nominate eligible students for team competitions (adding each participant's Topic where required).</td>
+        </tr>
+        <tr>
+          <td><strong>Controlling Registration Deadlines</strong></td>
+          <td>When creating or editing a Summit/Event, set the exact <strong>Registration Deadline</strong> (date &amp; time). Once that deadline passes, the app automatically locks new registrations so no late entries slip in.</td>
+        </tr>
+        <tr>
+          <td><strong>Taking Attendance</strong></td>
+          <td>Open the <strong>Attendance</strong> screen for the session or event &rarr; mark each student Present, Absent, or Late &rarr; tap the <strong>Save Changes</strong> bar at the bottom of the screen.</td>
+        </tr>
+        <tr>
+          <td><strong>Sending Notices &amp; Push Alerts</strong></td>
+          <td>Open <strong>Notices</strong> &rarr; click <strong>New Notice</strong> or <strong>Send Push</strong> &rarr; choose your target audience (<em>All Users, Students only, Leaders, Judges, Conveners, or Executives</em>) &rarr; write the title and message &rarr; publish.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="page-break"></div>
+
+    <h2>5. Judges Guide (Event Evaluation)</h2>
+    <p>Competition judges (<code>judge</code>) have a focused, distraction-free screen for fair scoring:</p>
+    <ol>
+      <li><strong>Viewing Assigned Programs:</strong> Log in with your Judge account. Your <strong>Judge Home</strong> screen automatically lists only the specific competitions assigned to you, along with venue, time, and scoring status (<em>Scoring open</em> / <em>Scoring closed</em>).</li>
+      <li><strong>Reviewing Submissions (If Applicable):</strong> For media or document events, tap the participant's uploaded link to preview their work directly inside the app.</li>
+      <li><strong>Entering &amp; Submitting Marks:</strong> Tap an assigned program, enter marks carefully for each participant or code number (if <strong>Blind Mode</strong> is active, team names stay hidden for fairness), and tap <strong>Submit / Save Marks</strong>.</li>
+    </ol>
+
+    <h2>6. Central Administrator Guide (Full System &amp; Backup Control)</h2>
+    <p>The Head Administrator (<code>admin</code> / <code>director</code> — <strong>muhammednazih128@gmail.com</strong>) has complete control over academic setup, roles, finances, and data safety.</p>
+
+    <h3>6.1 Academic &amp; Financial Setup (<span class="pill">More &rarr; Settings</span>)</h3>
+    <ul>
+      <li><strong>Active Academic Year:</strong> Open <strong>More &rarr; System &rarr; Settings</strong>, type the active academic session (e.g., <code>2026–2027</code>), and click <strong>Save</strong>.</li>
+      <li><strong>Union Fund Opening Balance (&#8377;):</strong> In the same Settings screen, update the opening balance for the Union Account Book and review the full income/expense ledger under <strong>Union Account Statement &amp; Ledger</strong>.</li>
+      <li><strong>Activity Point Scales &amp; Audit Logs:</strong> Configure co-curricular activity point values and inspect every system change anytime under <strong>More &rarr; System &rarr; Audit log</strong>.</li>
+    </ul>
+
+    <h3>6.2 User Roles &amp; Committee Management</h3>
+    <ul>
+      <li>Open the <strong>People</strong> tab from the bottom bar to add or edit <strong>Students</strong>, <strong>Classes</strong>, <strong>Office Bearers</strong>, and <strong>Staff</strong>.</li>
+      <li>Assign roles (<code>Student</code>, <code>Leader</code>, <code>Convener</code>, <code>Executive</code>, <code>Judge</code>, <code>Union Director</code>, <code>Admin</code>) and set or reset user passwords whenever needed.</li>
+    </ul>
+
+    <h3>6.3 One-Click Safety Backup (<span class="pill">More &rarr; Settings &rarr; Backup Data</span>)</h3>
+    <div class="callout">
+      <strong>Keep Your College Data 100% Safe:</strong><br />
+      Go to <strong>More &rarr; System &rarr; Settings</strong> and click the <strong>Backup Data</strong> button at the top.<br /><br />
+      With one click, the app gathers all <strong>19 data modules</strong> (Students, Attendance, Marks, Entries, Programs, Summit Settings, Notices, Teams, Users, and more) into a single dated file (<code>musf-backup-YYYY-MM-DD-HHmm.json</code>):
+      <ul style="margin-bottom:0;">
+        <li>It <strong>downloads a copy directly to your device</strong>, AND</li>
+        <li>It <strong>automatically saves a cloud copy</strong> inside the secure <strong>MUSF_App_Backups</strong> folder in Google Drive.</li>
+      </ul>
+    </div>
+
+    <h2>7. Quick Troubleshooting &amp; FAQ for Users</h2>
+    <table>
+      <thead>
+        <tr>
+          <th style="width:32%;">Common Question</th>
+          <th>Simple Solution</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>"Why can't I register for a program?"</strong></td>
+          <td>Check if the <strong>registration deadline</strong> has already passed (registrations lock automatically after the cutoff time), or if the maximum number of participants for your team/class is already full.</td>
+        </tr>
+        <tr>
+          <td><strong>"Why am I not getting notifications?"</strong></td>
+          <td>Notifications may be blocked in your browser settings. Open your browser's site settings for <code>musf-wafy-union.web.app</code>, set <strong>Notifications</strong> to <strong>Allow</strong>, and refresh the app. On iPhone, ensure you opened the app from your Home Screen icon.</td>
+        </tr>
+        <tr>
+          <td><strong>"What if I forget my login details?"</strong></td>
+          <td>Contact your <strong>Union Admin</strong> (<code>muhammednazih128@gmail.com</code>) or Team Leader. They can look up your username/CIC number and reset your password in seconds from the <strong>People</strong> directory.</td>
+        </tr>
+        <tr>
+          <td><strong>"A profile photo from Google Drive isn't showing."</strong></td>
+          <td>Make sure the photo's sharing permission in Google Drive is set to <strong>"Anyone with the link"</strong>, then refresh the page.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <div class="footer">
+      <span>MUSF Wafy Union Web App • Majlis Umariyya Wafy College</span>
+      <span>Official Portal: https://musf-wafy-union.web.app</span>
+    </div>
+  </div>
+</body>
+</html>

@@ -9,7 +9,7 @@
  * 4. Cache bust and prompt for updates.
  */
 
-const CACHE_NAME = 'musf-summit-v34';
+const CACHE_NAME = 'musf-summit-v35';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
@@ -84,8 +84,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Immediately bypass Firebase/Firestore and all cross-origin streaming/API calls
-  if (BYPASS_HOSTS.has(url.hostname) || url.origin !== self.location.origin) {
+  // Immediately bypass Firebase/Firestore, crawlers (sitemap/robots/verification), and cross-origin calls
+  if (
+    BYPASS_HOSTS.has(url.hostname) ||
+    url.origin !== self.location.origin ||
+    url.pathname === '/sitemap.xml' ||
+    url.pathname === '/robots.txt' ||
+    url.pathname.startsWith('/google')
+  ) {
     return;
   }
 

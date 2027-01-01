@@ -100,7 +100,7 @@ export const NoticesManagement = () => {
         body: payload.message,
         audience: payload.audience || 'all',
         url: typeof window !== 'undefined' ? window.location.origin : '/',
-        data: { type: 'notice', author: payload.author }
+        data: { type: 'notice', author: payload.author, notifId: `notice_${Date.now()}` }
       }).catch(() => {});
       setPendingBroadcastNotice(payload);
     }
@@ -148,7 +148,7 @@ export const NoticesManagement = () => {
       body: notifMessage.trim(),
       audience: notifAudience || 'all',
       url: typeof window !== 'undefined' ? window.location.origin : '/',
-      data: { type: notifType || 'broadcast', author: currentUser?.name || 'Administrator' }
+      data: { type: notifType || 'broadcast', author: currentUser?.name || 'Administrator', notifId: `push_${Date.now()}` }
     }).catch(() => {});
 
     setFeedbackToast('Push notification broadcast successfully! All users will see the animated popup on their screens.');

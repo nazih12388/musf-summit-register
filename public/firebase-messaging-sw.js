@@ -22,16 +22,24 @@ firebase.initializeApp({
 
 const messaging = firebase.messaging();
 
+self.addEventListener('install', () => {
+  self.skipWaiting();
+});
+
+self.addEventListener('activate', (event) => {
+  event.waitUntil(self.clients.claim());
+});
+
 messaging.onBackgroundMessage((payload) => {
   const title = payload?.notification?.title || payload?.data?.title || 'MUSF Union Notice';
   const body = payload?.notification?.body || payload?.data?.body || 'You have a new union notification.';
-  const tag = payload?.data?.notifId ? `musf-notif-${payload.data.notifId}` : 'musf-union-push';
+  const tag = payload?.data?.tag || (payload?.data?.notifId ? `musf-notif-${payload.data.notifId}` : 'musf-union-push');
   const targetUrl = payload?.fcmOptions?.link || payload?.data?.url || '/';
 
   self.registration.showNotification(title, {
     body,
-    icon: '/musf-official-emblem.png',
-    badge: '/musf-official-emblem.png',
+    icon: 'https://musf-wafy-union.web.app/musf-official-emblem.png',
+    badge: 'https://musf-wafy-union.web.app/musf-official-emblem.png',
     tag,
     renotify: false,
     data: { url: targetUrl, notifId: payload?.data?.notifId || null }

@@ -45,6 +45,7 @@ import { BannerSlideManagerModal } from '../common/BannerSlideManagerModal';
 import { OfficialMalayalamReportModal } from '../reports/OfficialMalayalamReportModal';
 import { ClassWiseActivityReportModal } from '../reports/ClassWiseActivityReportModal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { BackupDataCard } from './BackupDataCard';
 import { isEmulatorMode } from '../../services/firebase';
 
 const SCOPE_OPTIONS_WING = [
@@ -622,6 +623,12 @@ export const AdminMoreScreen = ({
               {settingsSavedToast}
             </div>
           )}
+
+          <BackupDataCard
+            settings={settings}
+            onUpdateSettings={onUpdateSettings}
+            actorName={actorName}
+          />
 
           <Card>
             <form onSubmit={handleSaveYear} className="space-y-3 text-[13px]">

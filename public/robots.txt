@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://musf-wafy-union.web.app/sitemap.xml

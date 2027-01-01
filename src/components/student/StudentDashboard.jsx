@@ -28,6 +28,8 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   const { tr } = useLanguage();
   const {
     students = [],
+    studentsLoaded = true,
+    profileLoading = false,
     teams = [],
     classes = [],
     sections = [],
@@ -708,7 +710,18 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
   }, [summits, myAllSummitPrograms]);
 
   const studentAttendanceSummary = useMemo(() => {
-    if (!student) {
+    if ((profileLoading || !studentsLoaded) && !student) {
+    return (
+      <div className="min-h-[100dvh] bg-[#F6F8FB] dark:bg-[#0B1320] flex flex-col items-center justify-center p-6 gap-3">
+        <div className="w-10 h-10 rounded-full border-3 border-[#0E7C86]/25 border-t-[#0E7C86] animate-spin" />
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          {tr('Loading your profile...', 'പ്രൊഫൈൽ ലോഡ് ചെയ്യുന്നു...')}
+        </p>
+      </div>
+    );
+  }
+
+  if (!student) {
       return {
         percentage: 0,
         present: 0,
@@ -853,6 +866,17 @@ export const StudentDashboard = ({ activeTab, setActiveTab, isDark, setIsDark })
     }),
     [upcomingCount]
   );
+
+  if ((profileLoading || !studentsLoaded) && !student) {
+    return (
+      <div className="min-h-[100dvh] bg-[#F6F8FB] dark:bg-[#0B1320] flex flex-col items-center justify-center p-6 gap-3">
+        <div className="w-10 h-10 rounded-full border-3 border-[#0E7C86]/25 border-t-[#0E7C86] animate-spin" />
+        <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+          {tr('Loading your profile...', 'പ്രൊഫൈൽ ലോഡ് ചെയ്യുന്നു...')}
+        </p>
+      </div>
+    );
+  }
 
   if (!student) {
     return (
