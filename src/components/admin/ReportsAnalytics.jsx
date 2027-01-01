@@ -479,16 +479,25 @@ export const ReportsAnalytics = () => {
   };
 
   // Export Excel
-  const handleDownloadExcel = () => {
-    exportComprehensiveReportExcel(comprehensiveData, periodTitle, reportType);
-    addReportHistory({
-      name: `Excel: ${reportType === 'monthly' ? 'Monthly' : 'Multi-Month'} (${periodTitle})`,
-      reportType,
-      months: activePeriodMonths,
-      generatedBy: 'Director of Summits (Admin)',
-      sectionFilter: filterSection,
-      itemCount: comprehensiveData.studentReports.length
-    });
+  const handleDownloadExcel = async () => {
+    setDeadlineAlertToast('Generating Excel report with native charts...');
+    try {
+      await exportComprehensiveReportExcel(comprehensiveData, periodTitle, reportType);
+      setDeadlineAlertToast('Excel report downloaded.');
+      setTimeout(() => setDeadlineAlertToast(''), 3000);
+      addReportHistory({
+        name: `Excel: ${reportType === 'monthly' ? 'Monthly' : 'Multi-Month'} (${periodTitle})`,
+        reportType,
+        months: activePeriodMonths,
+        generatedBy: 'Director of Summits (Admin)',
+        sectionFilter: filterSection,
+        itemCount: comprehensiveData.studentReports.length
+      });
+    } catch (err) {
+      console.error('Excel export failed:', err);
+      setDeadlineAlertToast('Excel export failed. Please check your internet connection and try again.');
+      setTimeout(() => setDeadlineAlertToast(''), 5000);
+    }
   };
 
   // Print Report - Opens official formatted print preview modal

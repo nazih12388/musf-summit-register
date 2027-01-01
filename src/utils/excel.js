@@ -1,4 +1,45 @@
 import * as XLSX from 'xlsx';
+import academicExcelBuilderPy from './academic_excel_builder.py?raw';
+
+let pyodideReadyPromise = null;
+
+async function getPyodideWithOpenpyxl() {
+  if (pyodideReadyPromise) return pyodideReadyPromise;
+
+  pyodideReadyPromise = (async () => {
+    if (typeof window.loadPyodide !== 'function') {
+      await new Promise((resolve, reject) => {
+        const existing = document.querySelector('script[data-pyodide-loader="true"]');
+        if (existing) {
+          existing.addEventListener('load', resolve, { once: true });
+          existing.addEventListener('error', () => reject(new Error('Failed to load Pyodide')), { once: true });
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = 'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/pyodide.js';
+        script.async = true;
+        script.dataset.pyodideLoader = 'true';
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('Failed to load Pyodide script'));
+        document.head.appendChild(script);
+      });
+    }
+
+    const pyodide = await window.loadPyodide({
+      indexURL: 'https://cdn.jsdelivr.net/pyodide/v0.27.5/full/',
+    });
+    await pyodide.loadPackage('openpyxl');
+    await pyodide.runPythonAsync(academicExcelBuilderPy);
+    return pyodide;
+  })();
+
+  try {
+    return await pyodideReadyPromise;
+  } catch (err) {
+    pyodideReadyPromise = null;
+    throw err;
+  }
+}
 
 /**
  * Downloads a sample student Excel template
@@ -269,266 +310,26 @@ export function exportTeamRegistrationStatusExcel(rows, meta = {}) {
 /**
  * Report: Exports Comprehensive Monthly or Multi-Month Academic Report (Multiple Tabular Worksheets)
  */
-export function exportComprehensiveReportExcel(reportData, periodTitle, reportType = 'monthly') {
-  const wb = XLSX.utils.book_new();
-  const activeSummits = reportData.activePeriodSummits || [];
-  const summitRunningMap = reportData.summitRunningMap || {};
+export async function exportComprehensiveReportExcel(reportData, periodTitle, reportType = 'monthly') {
+  const pyodide = await getPyodideWithOpenpyxl();
+  const payload = JSON.stringify({ reportData, periodTitle, reportType });
+  pyodide.globals.set('_excel_payload', payload);
+  const pyBytes = await pyodide.runPythonAsync('build_academic_excel(_excel_payload)');
+  const uint8 = pyBytes.toJs({ create_pyproxies: false });
+  if (typeof pyBytes.destroy === 'function') {
+    pyBytes.destroy();
+  }
+  pyodide.globals.delete('_excel_payload');
 
-  // Sheet 1: Class-wise Matrix (matches the on-screen Class-wise Matrix modal)
-  const matrixAoA = [
-    [`MUSF Academic Report — ${periodTitle}`],
-    []
-  ];
-
-  (reportData.classReports || []).forEach(cr => {
-    matrixAoA.push([
-      `#${cr.classRank} ${cr.className}`,
-      `${cr.sectionName} • ${cr.studentCount} Enrolled Students`,
-      `Total: ${cr.totalMarks.toFixed(1)} pts`,
-      `Avg/Student: ${cr.averagePerStudent.toFixed(1)}`,
-      `Marks %: ${cr.marksPercentage.toFixed(1)}%`,
-      `Att: ${cr.attendancePercentage.toFixed(0)}%`
-    ]);
-
-    const headerRow = [
-      "Rank",
-      "Student Name",
-      "CIC No.",
-      "House Team",
-      ...activeSummits.map(sm => {
-        const label = summitRunningMap[sm.id]?.label || sm.name;
-        return sm.date ? `${label} (${sm.date})` : label;
-      }),
-      "Total Marks",
-      "Marks %",
-      "Grade"
-    ];
-    matrixAoA.push(headerRow);
-
-    (cr.students || []).forEach(st => {
-      const summitCells = activeSummits.map(sm => {
-        const sp = (st.summitPerformances || []).find(p => p.summitId === sm.id);
-        const hasPrograms = Boolean(sp && sp.programs && sp.programs.length > 0);
-        const hasAtt = Boolean(sp?.attendance?.hasMarkedAttendance);
-        if (!sp || (!hasPrograms && !hasAtt)) return "—";
-
-        const lines = [];
-        if (hasAtt) {
-          lines.push(`Att: ${Math.round(sp.attendance.percentage)}% (${sp.attendance.sessionsPresent}/${sp.attendance.sessionsMarkedCount})`);
-        }
-        if (hasPrograms) {
-          sp.programs.forEach(p => {
-            lines.push(`${p.programName}: ${p.marksObtained.toFixed(1)}/10 (${p.grade})`);
-          });
-          lines.push(`Subtotal: ${sp.obtainedMarks.toFixed(1)} / ${sp.maxMarks} (${sp.marksPercentage.toFixed(0)}%)`);
-        }
-        return lines.join("\n");
-      });
-
-      matrixAoA.push([
-        `#${st.classRank}`,
-        st.name,
-        st.cicNo,
-        st.teamName,
-        ...summitCells,
-        `${st.totalMarksObtained.toFixed(1)} / ${st.totalMaxMarks}`,
-        `${st.overallMarksPercentage.toFixed(1)}%`,
-        st.overallGrade
-      ]);
-    });
-
-    matrixAoA.push([]);
+  const blob = new Blob([uint8], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });
-
-  const wsMatrix = XLSX.utils.aoa_to_sheet(matrixAoA);
-  wsMatrix['!cols'] = [
-    { wch: 8 },
-    { wch: 26 },
-    { wch: 12 },
-    { wch: 14 },
-    ...activeSummits.map(() => ({ wch: 34 })),
-    { wch: 14 },
-    { wch: 10 },
-    { wch: 8 }
-  ];
-  XLSX.utils.book_append_sheet(wb, wsMatrix, "Class-wise Matrix");
-
-  // Sheet 2: Executive Summary
-  const summaryRows = [
-    { "Metric": "Academic Period", "Value": periodTitle },
-    { "Metric": "Total Summits Held", "Value": reportData.summary.totalSummits },
-    { "Metric": "Total Programs Conducted", "Value": reportData.summary.totalPrograms },
-    { "Metric": "Total Unique Participants", "Value": reportData.summary.totalParticipants },
-    { "Metric": "Total Score Accrued", "Value": reportData.summary.totalMarks.toFixed(1) },
-    { "Metric": "Average Marks Percentage", "Value": `${reportData.summary.averageMarksPercentage.toFixed(1)}%` },
-    { "Metric": "Average Attendance Percentage", "Value": `${reportData.summary.averageAttendancePercentage.toFixed(1)}%` }
-  ];
-  const wsSummary = XLSX.utils.json_to_sheet(summaryRows);
-  wsSummary['!cols'] = [{ wch: 30 }, { wch: 28 }];
-  XLSX.utils.book_append_sheet(wb, wsSummary, "Executive Summary");
-
-  // Sheet 2: Summits Breakdown
-  const summitRows = reportData.summitBreakdown.map(sm => {
-    const row = {
-      "Summit Running Tag": `Summit ${sm.runningNumber}`,
-      "Summit Name": sm.name,
-      "Date": sm.date,
-      "Venue": sm.venue,
-      "Status": sm.status,
-      "Programs Count": sm.programsCount,
-      "Participants Count": sm.participantsCount
-    };
-    reportData.teamReports.forEach(t => {
-      row[t.teamName] = (sm.teamTotals[t.teamId] || 0).toFixed(1);
-    });
-    return row;
-  });
-  const wsSummits = XLSX.utils.json_to_sheet(summitRows);
-  XLSX.utils.book_append_sheet(wb, wsSummits, "Summits Breakdown");
-
-  // Sheet 3: Class-Wise Performance
-  const classRows = reportData.classReports.map(cr => ({
-    "Class Rank": cr.classRank,
-    "Class Name": cr.className,
-    "Division / Section": cr.sectionName,
-    "Student Count": cr.studentCount,
-    "Total Marks": cr.totalMarks.toFixed(1),
-    "Max Marks": cr.totalMaxMarks,
-    "Marks %": `${cr.marksPercentage.toFixed(1)}%`,
-    "Average per Student": cr.averagePerStudent.toFixed(1),
-    "Attendance %": `${cr.attendancePercentage.toFixed(0)}%`,
-    "Top 3 Students": cr.top3.map(s => `${s.name} (${s.totalMarksObtained.toFixed(1)} pts)`).join('; ')
-  }));
-  const wsClasses = XLSX.utils.json_to_sheet(classRows);
-  XLSX.utils.book_append_sheet(wb, wsClasses, "Class Evaluations");
-
-  // Sheet 3b: Class-Wise Students Detailed (Each Summit Programs, Marks & %)
-  const classDetailRows = [];
-  reportData.classReports.forEach(cr => {
-    cr.students.forEach(st => {
-      const row = {
-        "Class": cr.className,
-        "Section": cr.sectionName,
-        "Class Rank": st.classRank,
-        "Student Name": st.name,
-        "CIC No": st.cicNo,
-        "Chest No": st.chestNo,
-        "House Team": st.teamName,
-      };
-
-      (st.summitPerformances || []).forEach(sp => {
-        const sLabel = sp.runningLabel || `Summit ${sp.runningNumber}`;
-        const progsStr = (sp.programs || []).map(p => `${p.programName}: ${p.marksObtained.toFixed(1)}/10 (${p.grade})`).join('; ');
-        row[`${sLabel} Events & Marks`] = progsStr || "No event";
-        row[`${sLabel} Subtotal`] = sp.obtainedMarks != null ? Number(sp.obtainedMarks).toFixed(1) : "0";
-      });
-
-      row["Total Marks Obtained"] = st.totalMarksObtained.toFixed(1);
-      row["Total Max Marks"] = st.totalMaxMarks;
-      row["Overall Marks %"] = `${st.overallMarksPercentage.toFixed(1)}%`;
-      row["Overall Grade"] = st.overallGrade;
-      row["Overall Section Rank"] = st.overallSectionRank;
-      row["Attendance %"] = `${st.overallAttendancePercentage.toFixed(0)}%`;
-
-      classDetailRows.push(row);
-    });
-  });
-  const wsClassDetails = XLSX.utils.json_to_sheet(classDetailRows);
-  XLSX.utils.book_append_sheet(wb, wsClassDetails, "Class Students Detailed");
-
-  // Sheet 4: Team-Wise Performance
-  const teamRows = reportData.teamReports.map(tr => {
-    const row = {
-      "Team Rank": tr.teamRank,
-      "House Team": tr.teamName,
-      "Member Count": tr.memberCount,
-      "Total Marks": tr.totalMarks.toFixed(1),
-      "Max Marks": tr.totalMaxMarks,
-      "Marks %": `${tr.marksPercentage.toFixed(1)}%`,
-      "Average per Member": tr.averagePerMember.toFixed(1),
-      "Attendance %": `${tr.attendancePercentage.toFixed(0)}%`,
-      "Top 3 Members": tr.top3.map(s => `${s.name} (${s.totalMarksObtained.toFixed(1)} pts)`).join('; ')
-    };
-    Object.values(tr.fieldTotals).forEach(f => {
-      row[`Field: ${f.fieldName}`] = f.marks.toFixed(1);
-    });
-    return row;
-  });
-  const wsTeams = XLSX.utils.json_to_sheet(teamRows);
-  XLSX.utils.book_append_sheet(wb, wsTeams, "House Standings");
-
-  // Sheet 5: Student Summary & Ranks
-  const studentRows = reportData.studentReports.map(st => {
-    const row = {
-      "Overall Rank": st.overallRank,
-      "Section Rank": st.overallSectionRank,
-      "Class Rank": st.classRank,
-      "Team Rank": st.teamRank,
-      "Student Name": st.name,
-      "CIC No": st.cicNo,
-      "Chest No": st.chestNo,
-      "Class": st.className,
-      "Section": st.sectionName,
-      "House Team": st.teamName,
-      "Programs Count": st.totalProgramsPerformed,
-      "Total Marks": st.totalMarksObtained.toFixed(1),
-      "Max Marks": st.totalMaxMarks,
-      "Marks %": `${st.overallMarksPercentage.toFixed(1)}%`,
-      "Overall Grade": st.overallGrade,
-      "Sessions Present": `${st.totalSessionsPresent} / ${st.totalPossibleSessions}`,
-      "Attendance %": `${st.overallAttendancePercentage.toFixed(0)}%`
-    };
-    if (reportType === 'selected_months') {
-      reportData.periodMonths.forEach(mKey => {
-        row[`Marks (${mKey})`] = (st.monthWiseMarks[mKey] || 0).toFixed(1);
-      });
-    }
-    return row;
-  });
-  const wsStudents = XLSX.utils.json_to_sheet(studentRows);
-  XLSX.utils.book_append_sheet(wb, wsStudents, "Student Summary");
-
-  // Sheet 6: Student Detailed Summit-by-Summit Log
-  const detailRows = [];
-  reportData.studentReports.forEach(st => {
-    st.summitPerformances.forEach(sp => {
-      if (sp.programs.length === 0) {
-        detailRows.push({
-          "Student Name": st.name,
-          "CIC No": st.cicNo,
-          "Class": st.className,
-          "Team": st.teamName,
-          "Summit": sp.runningLabel,
-          "Date": sp.summitDate,
-          "Program": "No Assigned Program",
-          "Field": "-",
-          "Score": "-",
-          "Grade": "-",
-          "Summit Attendance (S/M/E)": `${sp.attendance.start}/${sp.attendance.mid}/${sp.attendance.end}`,
-          "Summit Attendance %": sp.attendance.hasMarkedAttendance && sp.attendance.sessionsPresent > 0 ? `${sp.attendance.percentage.toFixed(0)}%` : "-"
-        });
-      } else {
-        sp.programs.forEach(prog => {
-          detailRows.push({
-            "Student Name": st.name,
-            "CIC No": st.cicNo,
-            "Class": st.className,
-            "Team": st.teamName,
-            "Summit": sp.runningLabel,
-            "Date": sp.summitDate,
-            "Program": prog.programName,
-            "Field": prog.fieldName,
-            "Score": prog.statusText,
-            "Grade": prog.grade,
-            "Summit Attendance (S/M/E)": `${sp.attendance.start}/${sp.attendance.mid}/${sp.attendance.end}`,
-            "Summit Attendance %": sp.attendance.hasMarkedAttendance && sp.attendance.sessionsPresent > 0 ? `${sp.attendance.percentage.toFixed(0)}%` : "-"
-          });
-        });
-      }
-    });
-  });
-  const wsDetails = XLSX.utils.json_to_sheet(detailRows);
-  XLSX.utils.book_append_sheet(wb, wsDetails, "Summit-by-Summit Details");
-
-  XLSX.writeFile(wb, `MUSF_Academic_Report_${periodTitle.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = `MUSF_Academic_Report_${periodTitle.replace(/[^a-zA-Z0-9]/g, '_')}_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
