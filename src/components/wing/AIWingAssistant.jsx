@@ -1,12 +1,8 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Bot,
   Sparkles,
   X,
-  MessageSquare,
-  FileText,
-  Megaphone,
-  ListChecks,
   Copy,
   Check,
   Trash2,
@@ -16,43 +12,26 @@ import {
   Send
 } from 'lucide-react';
 import { auth } from '../../services/firebase';
+import { useAuth } from '../../context/AuthContext';
+import { getAIConfigForRole } from '../../config/aiAssistantConfig';
 
 const MAX_CHARS = 4000;
 
-const MODES = [
-  {
-    id: 'chat',
-    label: 'Ask AI',
-    icon: MessageSquare,
-    placeholderMl: 'ഉദാ: ഹാജർ കുറവുള്ള വിദ്യാർത്ഥികൾ ആരൊക്കെയാണ്? അല്ലെങ്കിൽ വരുന്ന പ്രോഗ്രാമുകൾ ഏതെല്ലാമാണ്?',
-    placeholderEn: 'Ask about students, lowest attendance, or upcoming wing programs...'
-  },
-  {
-    id: 'report',
-    label: 'Polish Report',
-    icon: FileText,
-    placeholderMl: 'ഉദാ: ഇന്നലെ ഫൈൻ ആർട്സ് വിംഗ് മീറ്റിംഗ് നടന്നു. 25 പേർ പങ്കെടുത്തു...',
-    placeholderEn: 'Paste rough Malayalam, Manglish, or English notes to format into a formal wing report...'
-  },
-  {
-    id: 'notice',
-    label: 'Draft Notice',
-    icon: Megaphone,
-    placeholderMl: 'ഉദാ: നാളെ 2 മണിക്ക് ഓഡിറ്റോറിയത്തിൽ എല്ലാവരും എത്തണം...',
-    placeholderEn: 'Enter a short instruction to turn into a ready-to-share union notice...'
-  },
-  {
-    id: 'parse-list',
-    label: 'Parse List',
-    icon: ListChecks,
-    placeholderMl: 'ഉദാ: WhatsApp-ൽ നിന്ന് കോപ്പി ചെയ്ത പേരുകളുടെ ലിസ്റ്റ് ഇവിടെ പേസ്റ്റ് ചെയ്യുക...',
-    placeholderEn: 'Paste messy WhatsApp participant list to extract Name, Class, and Chest No / ID...'
-  }
-];
+export const AIWingAssistant = ({
+  role = '',
+  wingName = '',
+  contextLabel = '',
+  onApplyParsedList = null
+}) => {
+  const { currentUser } = useAuth();
+  const effectiveRole = role || currentUser?.role || 'student';
 
-export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => {
+  const config = useMemo(() => getAIConfigForRole(effectiveRole), [effectiveRole]);
+  const modes = config.modeItems;
+
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState('chat');
+  const [prevRole, setPrevRole] = useState(config.role);
+  const [mode, setMode] = useState(config.defaultMode || 'chat');
   const [language, setLanguage] = useState('ml');
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
@@ -63,12 +42,26 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
   const [copied, setCopied] = useState(false);
   const [appliedMsg, setAppliedMsg] = useState('');
 
+  // Reset active mode & state cleanly when switching roles
+  if (config.role !== prevRole) {
+    setPrevRole(config.role);
+    setMode(config.defaultMode || 'chat');
+    setErrorMsg('');
+    setResultText('');
+    setParsedRows([]);
+    setAppliedMsg('');
+  }
+
   const aiEndpoint =
     typeof import.meta.env?.VITE_AI_ENDPOINT === 'string'
       ? import.meta.env.VITE_AI_ENDPOINT.trim()
       : '';
 
-  const activeModeMeta = MODES.find((m) => m.id === mode) || MODES[0];
+  const activeModeMeta = modes.find((m) => m.id === mode) || modes[0];
+  const quickPrompts = config.quickPrompts?.[language] || config.quickPrompts?.en || [];
+  const headerSubtitle = wingName || contextLabel || config.subtitle;
+  const gridColsClass =
+    modes.length === 3 ? 'grid-cols-3' : modes.length === 2 ? 'grid-cols-2' : 'grid-cols-2 sm:grid-cols-4';
 
   const handleClear = () => {
     setInput('');
@@ -119,19 +112,19 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
     }
   };
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (overrideText = null) => {
     if (loading) return;
     setErrorMsg('');
     setAppliedMsg('');
 
     if (!aiEndpoint) {
       setErrorMsg(
-        'AI endpoint (VITE_AI_ENDPOINT) is not configured yet. Set VITE_AI_ENDPOINT in .env to enable AI Wing Assistant.'
+        'AI endpoint (VITE_AI_ENDPOINT) is not configured yet. Set VITE_AI_ENDPOINT in .env to enable AI Assistant.'
       );
       return;
     }
 
-    const trimmed = input.trim();
+    const trimmed = (typeof overrideText === 'string' ? overrideText : input).trim();
     if (!trimmed) {
       setErrorMsg('Please enter some text before sending.');
       return;
@@ -143,7 +136,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
 
     const idToken = await getFirebaseIdToken();
     if (!idToken) {
-      setErrorMsg('Authentication required: please sign in to use AI Wing Assistant.');
+      setErrorMsg('Authentication required: please sign in to use AI Assistant.');
       return;
     }
 
@@ -170,7 +163,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
           mode,
           input: trimmed,
           language,
-          wingName,
+          wingName: wingName || contextLabel || '',
           history: recentHistory
         })
       });
@@ -190,32 +183,32 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
         setResultText(String(data.text || ''));
       }
     } catch (err) {
-      setErrorMsg(err?.message || 'Could not reach AI Wing Assistant endpoint.');
+      setErrorMsg(err?.message || 'Could not reach AI Assistant endpoint.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end gap-3">
+    <div className="fixed bottom-[76px] md:bottom-5 right-4 md:right-5 z-50 flex flex-col items-end gap-3">
       {/* Compact Chat/Drawer Popover */}
       {open && (
-        <div className="w-[calc(100vw-24px)] sm:w-[410px] max-h-[82vh] flex flex-col rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.1] shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2">
+        <div className="w-[calc(100vw-24px)] sm:w-[420px] max-h-[78vh] md:max-h-[82vh] flex flex-col rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-white/[0.1] shadow-2xl overflow-hidden animate-in fade-in slide-in-from-bottom-2">
           {/* Popover Header */}
-          <div className="px-4 py-3 bg-gradient-to-r from-[#0F2A4A] to-[#0E7C86] text-white flex items-center justify-between gap-2 shrink-0">
+          <div className={`px-4 py-3 bg-gradient-to-r ${config.accentGradient} text-white flex items-center justify-between gap-2 shrink-0`}>
             <div className="flex items-center gap-2 min-w-0">
               <div className="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
                 <Bot className="w-4 h-4 text-amber-300" />
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-bold flex items-center gap-1.5">
-                  <span>AI Wing Assistant</span>
-                  <span className="text-[9.5px] px-1.5 py-0.5 rounded-full bg-amber-400 text-[#0F2A4A] font-extrabold">
+                  <span className="truncate">{config.title}</span>
+                  <span className="text-[9.5px] px-1.5 py-0.5 rounded-full bg-amber-400 text-[#0F2A4A] font-extrabold shrink-0">
                     AI
                   </span>
                 </div>
                 <p className="text-[10.5px] text-teal-100 truncate">
-                  {wingName ? `${wingName} • Role-Aware Gemini` : 'Role-Aware Gemini Assistant'}
+                  {headerSubtitle}
                 </p>
               </div>
             </div>
@@ -223,7 +216,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
               type="button"
               onClick={() => setOpen(false)}
               className="w-8 h-8 rounded-xl bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer shrink-0"
-              aria-label="Close AI Wing Assistant"
+              aria-label={`Close ${config.title}`}
             >
               <X className="w-4 h-4" />
             </button>
@@ -240,9 +233,9 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
               </div>
             )}
 
-            {/* 4 Mode Tabs */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-              {MODES.map((m) => {
+            {/* Role-Specific Mode Tabs */}
+            <div className={`grid ${gridColsClass} gap-1.5`}>
+              {modes.map((m) => {
                 const Icon = m.icon;
                 const active = mode === m.id;
                 return (
@@ -252,6 +245,8 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
                     onClick={() => {
                       setMode(m.id);
                       setErrorMsg('');
+                      setResultText('');
+                      setParsedRows([]);
                     }}
                     className={`min-h-[36px] px-1.5 py-1 rounded-xl text-[10.5px] font-semibold inline-flex items-center justify-center gap-1 border transition cursor-pointer ${
                       active
@@ -299,6 +294,23 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
               </div>
             )}
 
+            {/* Quick Starter Chips for Ask AI */}
+            {mode === 'chat' && chatHistory.length === 0 && quickPrompts.length > 0 && (
+              <div className="flex flex-wrap gap-1.5">
+                {quickPrompts.map((promptText, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    disabled={loading}
+                    onClick={() => handleGenerate(promptText)}
+                    className="px-2.5 py-1.5 rounded-xl bg-slate-50 dark:bg-[#0B1320] hover:bg-teal-50 dark:hover:bg-teal-950/40 border border-slate-200 dark:border-white/[0.1] text-[11px] text-slate-700 dark:text-slate-200 text-left transition cursor-pointer disabled:opacity-50"
+                  >
+                    {promptText}
+                  </button>
+                ))}
+              </div>
+            )}
+
             {/* Chat Conversation History */}
             {mode === 'chat' && chatHistory.length > 0 && (
               <div className="max-h-52 overflow-y-auto space-y-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200 dark:border-white/[0.08]">
@@ -334,7 +346,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
                     handleGenerate();
                   }
                 }}
-                placeholder={language === 'ml' ? activeModeMeta.placeholderMl : activeModeMeta.placeholderEn}
+                placeholder={language === 'ml' ? activeModeMeta?.placeholderMl : activeModeMeta?.placeholderEn}
                 className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-white/[0.1] bg-slate-50 dark:bg-[#0B1320] text-xs text-slate-900 dark:text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0E7C86]/40"
               />
               <div className="flex items-center justify-between text-[10.5px] text-slate-400">
@@ -351,7 +363,7 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
                   <button
                     type="button"
                     disabled={loading || !input.trim()}
-                    onClick={handleGenerate}
+                    onClick={() => handleGenerate()}
                     className="min-h-[36px] px-3.5 py-1 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                   >
                     {loading ? (
@@ -389,12 +401,12 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
               </div>
             )}
 
-            {/* Output for Polish Report & Draft Notice */}
-            {(mode === 'report' || mode === 'notice') && resultText && (
+            {/* Output for Static Helper Modes */}
+            {mode !== 'chat' && mode !== 'parse-list' && resultText && (
               <div className="p-3 rounded-xl bg-slate-50 dark:bg-[#0B1320] border border-slate-200 dark:border-white/[0.1] space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#0E7C86] dark:text-teal-300">
-                    {activeModeMeta.label}
+                    {activeModeMeta?.label || 'Result'}
                   </span>
                   <div className="flex items-center gap-1">
                     <button
@@ -479,12 +491,15 @@ export const AIWingAssistant = ({ wingName = '', onApplyParsedList = null }) => 
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
-        className="w-13 h-13 rounded-full bg-gradient-to-br from-[#0F2A4A] to-[#0E7C86] text-white shadow-xl hover:shadow-2xl border-2 border-white/80 dark:border-slate-700 flex items-center justify-center transition transform hover:scale-105 active:scale-95 cursor-pointer"
-        title="AI Wing Assistant"
-        aria-label="Open AI Wing Assistant"
+        className={`w-12 h-12 md:w-13 md:h-13 rounded-full bg-gradient-to-br ${config.accentGradient} text-white shadow-xl hover:shadow-2xl border-2 border-white/80 dark:border-slate-700 flex items-center justify-center transition transform hover:scale-105 active:scale-95 cursor-pointer`}
+        title={config.title}
+        aria-label={`Open ${config.title}`}
       >
         {open ? <X className="w-5 h-5" /> : <Bot className="w-6 h-6" />}
       </button>
     </div>
   );
 };
+
+export const AIAssistant = AIWingAssistant;
+export default AIAssistant;

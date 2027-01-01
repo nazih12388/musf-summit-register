@@ -462,6 +462,120 @@ async function toolGetWingPrograms(args, userContext) {
   };
 }
 
+async function toolGetTeamStandings(args, userContext) {
+  const db = getDb();
+  const [teamsSnap, marksSnap] = await Promise.all([
+    db.collection('teams').get(),
+    db.collection('marks').get()
+  ]);
+
+  const totals = new Map();
+  teamsSnap.forEach((doc) => {
+    const t = doc.data() || {};
+    totals.set(doc.id, {
+      id: doc.id,
+      name: t.name || t.title || doc.id,
+      color: t.color || '',
+      points: 0,
+      entriesScored: 0
+    });
+  });
+
+  marksSnap.forEach((doc) => {
+    const m = doc.data() || {};
+    const teamId = m.teamId || '';
+    const pts = Number(m.points ?? m.totalPoints ?? m.score ?? 0);
+    if (!teamId || Number.isNaN(pts)) return;
+    if (!totals.has(teamId)) {
+      totals.set(teamId, { id: teamId, name: m.teamName || teamId, color: '', points: 0, entriesScored: 0 });
+    }
+    const row = totals.get(teamId);
+    row.points += pts;
+    row.entriesScored += 1;
+  });
+
+  const standings = Array.from(totals.values())
+    .sort((a, b) => b.points - a.points)
+    .map((row, idx) => ({ rank: idx + 1, ...row }));
+
+  return {
+    found: standings.length > 0,
+    count: standings.length,
+    records: standings.slice(0, 20),
+    viewerRole: userContext.role
+  };
+}
+
+async function toolGetNotices(args) {
+  const db = getDb();
+  const maxItems = Math.min(20, Math.max(1, Number(args?.limit) || 8));
+  const snap = await db.collection('notices').get();
+  const items = [];
+
+  snap.forEach((doc) => {
+    const n = doc.data() || {};
+    items.push({
+      id: doc.id,
+      title: n.title || 'Notice',
+      message: String(n.message || n.body || n.content || '').slice(0, 300),
+      date: String(n.date || n.createdAt || n.timestamp || '').slice(0, 10),
+      category: n.category || n.type || 'general'
+    });
+  });
+
+  items.sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+  const records = items.slice(0, maxItems);
+  return {
+    found: records.length > 0,
+    count: records.length,
+    records
+  };
+}
+
+async function toolGetFundSummary(_args, userContext) {
+  const allowedFinanceRoles = new Set(['admin', 'executive', 'director', 'union_director', 'treasurer', 'chairman', 'secretary', 'general_secretary']);
+  if (userContext.scope !== 'all' && !allowedFinanceRoles.has(userContext.role) && !allowedFinanceRoles.has(userContext.positionId)) {
+    return {
+      found: false,
+      records: [],
+      error: 'Access denied: fund summary is restricted to Union Executives, Director, Treasurer, and Admin.'
+    };
+  }
+
+  const db = getDb();
+  const snap = await db.collection('accountBook').get();
+  let totalIncome = 0;
+  let totalExpense = 0;
+  let entryCount = 0;
+  const byCategory = {};
+
+  snap.forEach((doc) => {
+    const tx = doc.data() || {};
+    const amount = Number(tx.amount || 0);
+    if (!Number.isFinite(amount) || amount <= 0) return;
+    const type = String(tx.type || '').toLowerCase();
+    const category = String(tx.category || 'General').trim();
+    entryCount += 1;
+
+    if (type === 'income' || type === 'credit' || type === 'receipt') {
+      totalIncome += amount;
+      byCategory[category] = (byCategory[category] || 0) + amount;
+    } else if (type === 'expense' || type === 'debit' || type === 'payment') {
+      totalExpense += amount;
+      byCategory[category] = (byCategory[category] || 0) - amount;
+    }
+  });
+
+  return {
+    found: entryCount > 0,
+    entryCount,
+    totalIncome: Math.round(totalIncome * 100) / 100,
+    totalExpense: Math.round(totalExpense * 100) / 100,
+    balance: Math.round((totalIncome - totalExpense) * 100) / 100,
+    categoryNet: byCategory
+  };
+}
+
 const TOOL_DECLARATIONS = [
   {
     name: 'find_student',
@@ -503,6 +617,32 @@ const TOOL_DECLARATIONS = [
         limit: { type: 'NUMBER', description: 'Max number of programs to return (default 15).' }
       }
     }
+  },
+  {
+    name: 'get_team_standings',
+    description: 'Get current team point totals and leaderboard rankings.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {}
+    }
+  },
+  {
+    name: 'get_notices',
+    description: 'List recent official union notices and announcements.',
+    parameters: {
+      type: 'OBJECT',
+      properties: {
+        limit: { type: 'NUMBER', description: 'Max number of notices to return (default 8).' }
+      }
+    }
+  },
+  {
+    name: 'get_fund_summary',
+    description: 'Get union fund income, expense, and balance summary (restricted to executive, director, treasurer, admin).',
+    parameters: {
+      type: 'OBJECT',
+      properties: {}
+    }
   }
 ];
 
@@ -510,25 +650,64 @@ export async function executeToolCall(name, args, userContext) {
   if (name === 'find_student') return toolFindStudent(args, userContext);
   if (name === 'get_attendance') return toolGetAttendance(args, userContext);
   if (name === 'get_wing_programs') return toolGetWingPrograms(args, userContext);
+  if (name === 'get_team_standings') return toolGetTeamStandings(args, userContext);
+  if (name === 'get_notices') return toolGetNotices(args, userContext);
+  if (name === 'get_fund_summary') return toolGetFundSummary(args, userContext);
   return { found: false, records: [], error: `Unknown tool: ${name}` };
 }
 
-function buildStaticPrompt(mode, input, language, wingName) {
+function buildStaticPrompt(mode, input, language, wingName, role = 'convener') {
   const langLabel = language === 'ml' ? 'Malayalam' : 'English';
   const wingLabel = wingName ? ` for "${wingName}"` : '';
 
   if (mode === 'report') {
     return (
       `You are an official documentation assistant for MUSF Wafy Union (Majlis Umariyya Wafy College)${wingLabel}. ` +
-      `Convert the following rough notes into a clean, formal wing activity report written in ${langLabel}. ` +
+      `Convert the following rough notes into a clean, formal activity report written in ${langLabel}. ` +
       `Include Title, Date & Venue (only if mentioned; never invent), Summary, and Key Highlights.\n\nRough notes:\n${input}`
     );
   }
 
   if (mode === 'notice') {
     return (
-      `You are a union communications assistant for MUSF Wafy Union${wingLabel}. ` +
-      `Convert the following brief instruction into a polished union announcement / circular written in ${langLabel}.\n\nInstruction:\n${input}`
+      `You are a union communications assistant for MUSF Wafy Union${wingLabel} (caller role: ${role}). ` +
+      `Convert the following brief instruction into a polished announcement / circular written in ${langLabel}.\n\nInstruction:\n${input}`
+    );
+  }
+
+  if (mode === 'activity-note') {
+    return (
+      `You are a helpful student mentor for MUSF Wafy Union. ` +
+      `Rewrite the student's rough notes into a clear, concise, formal activity submission note (2–4 sentences + 2 key takeaways) written in ${langLabel}. ` +
+      `Never invent facts or dates not mentioned.\n\nStudent notes:\n${input}`
+    );
+  }
+
+  if (mode === 'speech') {
+    return (
+      `You are a competition & study coach for college students at Majlis Umariyya Wafy College. ` +
+      `Help prepare a structured outline (Opening Hook, 3 Key Points, Memorable Conclusion, and 3 quick delivery tips) in ${langLabel} for the following topic or request.\n\nRequest:\n${input}`
+    );
+  }
+
+  if (mode === 'criteria') {
+    return (
+      `You are an experienced cultural & academic festival judge advisor. ` +
+      `Create a fair, practical evaluation rubric with weighted scoring criteria (totaling 100 marks) and brief descriptors written in ${langLabel} for the following event.\n\nEvent:\n${input}`
+    );
+  }
+
+  if (mode === 'feedback') {
+    return (
+      `You are an experienced judging assistant. ` +
+      `Rewrite these rough judging notes into polite, constructive, balanced feedback (Strengths, Areas to Improve, Encouraging Closing) written in ${langLabel}. Never invent details not implied by the notes.\n\nNotes:\n${input}`
+    );
+  }
+
+  if (mode === 'summary') {
+    return (
+      `You are a senior executive advisor to the Union Director of MUSF Wafy Union. ` +
+      `Turn the following raw updates into a concise Executive Brief in ${langLabel} with: Key Takeaways, Decisions/Approvals Needed, Risks or Watchpoints, and Recommended Next Steps.\n\nUpdates:\n${input}`
     );
   }
 
@@ -654,11 +833,26 @@ export async function handler(event) {
   const input = String(body.input || '').trim();
   const history = Array.isArray(body.history) ? body.history.slice(-6) : [];
 
-  if (!['chat', 'report', 'notice', 'parse-list'].includes(mode)) {
+  const ALLOWED_MODES = [
+    'chat',
+    'report',
+    'notice',
+    'parse-list',
+    'activity-note',
+    'speech',
+    'criteria',
+    'feedback',
+    'summary'
+  ];
+
+  if (!ALLOWED_MODES.includes(mode)) {
     return {
       statusCode: 400,
       headers,
-      body: JSON.stringify({ ok: false, error: 'Invalid mode. Use chat, report, notice, or parse-list.' })
+      body: JSON.stringify({
+        ok: false,
+        error: `Invalid mode. Use one of: ${ALLOWED_MODES.join(', ')}.`
+      })
     };
   }
 
@@ -701,12 +895,12 @@ export async function handler(event) {
     if (mode === 'chat') {
       const langLabel = language === 'ml' ? 'Malayalam' : 'English';
       const systemText =
-        `You are the official AI Wing Assistant for MUSF Wafy Union (Majlis Umariyya Wafy College). ` +
+        `You are the official AI Assistant for MUSF Wafy Union (Majlis Umariyya Wafy College). ` +
         `Reply strictly in ${langLabel}. ` +
         `The verified caller has role="${userContext.role}", scope="${userContext.scope}"` +
         `${userContext.allowedWingIds ? `, allowedWings=[${userContext.allowedWingIds.join(',')}]` : ''}. ` +
-        `Use the provided read-only tools (find_student, get_attendance, get_wing_programs) whenever answering questions about students, attendance, or wing programs. ` +
-        `CRITICAL RULES: Never invent names, attendance percentages, or dates. If a tool returns { found: false, records: [] }, explicitly say no matching records were found. Never reveal passwords or phone numbers.`;
+        `Use the provided read-only tools (find_student, get_attendance, get_wing_programs, get_team_standings, get_notices, get_fund_summary) whenever answering questions about students, attendance, programs, team standings, notices, or union funds. ` +
+        `CRITICAL RULES: Never invent names, attendance percentages, balances, or dates. If a tool returns { found: false } or an access-denied error, explicitly state it in plain language. Never reveal passwords or phone numbers.`;
 
       const contents = [];
       history.forEach((turn) => {
@@ -779,8 +973,8 @@ export async function handler(event) {
       };
     }
 
-    // Modes 2–4: Polish Report, Draft Notice, Parse List
-    const prompt = buildStaticPrompt(mode, input, language, wingName);
+    // Static helper modes: report, notice, parse-list, activity-note, speech, criteria, feedback, summary
+    const prompt = buildStaticPrompt(mode, input, language, wingName, userContext.role);
     const res = await callGemini(apiKey, {
       contents: [{ parts: [{ text: prompt }] }],
       generationConfig:

@@ -15,7 +15,6 @@ import {
 import { getTimeGreeting, toTitleCase, formatWingDisplayName } from '@/utils/format';
 import { isFineArtsWing, isFineArtsWingConvener } from '../../utils/wingHelper';
 import { useLanguage } from '../../context/LanguageContext';
-import { AIWingAssistant } from './AIWingAssistant';
 
 function formatDateBadge(dateStr) {
   const d = dateStr ? new Date(dateStr) : null;
@@ -254,11 +253,6 @@ export const WingHomeScreen = ({
       <div className="px-4 sm:px-6 space-y-6">
         {/* Multi-wing / Chairman-Secretary Switcher */}
         {wingSwitcher}
-
-        {/* Free Inbuilt AI Wing Assistant (Authorized Wing / Executive / Admin roles only) */}
-        {(canAddProgram || isExecutive || currentUser?.role === 'convener' || currentUser?.role === 'admin') && (
-          <AIWingAssistant wingName={activeWingLabel} />
-        )}
 
         {/* Wing Poster Slides Carousel */}
         <div className="space-y-2">
