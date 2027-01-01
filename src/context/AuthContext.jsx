@@ -143,6 +143,17 @@ export const AuthProvider = ({ children }) => {
     }
   });
 
+  // Clear stale localStorage session if Firebase Auth has no real (non-anonymous) user after hydration
+  useEffect(() => {
+    if (!auth) return undefined;
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      if (!fbUser || fbUser.isAnonymous) {
+        setCurrentUser((prev) => (prev ? null : prev));
+      }
+    });
+    return () => unsub();
+  }, []);
+
   // Listen to Firebase Auth state safely
   useEffect(() => {
     if (!auth || isLocalPreview || !isFirebaseAuthEnabled) {
@@ -378,7 +389,11 @@ export const AuthProvider = ({ children }) => {
       try {
         const cred = await signInWithEmailAndPassword(auth, internalEmail, passStr);
         if (cred?.user?.uid) {
-          return cred.user;
+          const tokenResult = await cred.user.getIdTokenResult().catch(() => null);
+          if (tokenResult?.claims?.role) {
+            return cred.user;
+          }
+          // Token lacks canonical role custom claim; fall through to auth-migrate to sync claims & users/{uid}
         }
       } catch (err) {
         const code = err?.code || '';
@@ -412,11 +427,17 @@ export const AuthProvider = ({ children }) => {
 
       if (data.canUsePasswordSignIn && passStr.length >= 6) {
         const cred = await signInWithEmailAndPassword(auth, data.email || internalEmail, passStr);
+        if (cred?.user) {
+          await cred.user.getIdToken(true).catch(() => {});
+        }
         return cred?.user || auth.currentUser || null;
       }
 
       if (data.customToken) {
         const cred = await signInWithCustomToken(auth, data.customToken);
+        if (cred?.user) {
+          await cred.user.getIdToken(true).catch(() => {});
+        }
         return cred?.user || auth.currentUser || null;
       }
     } catch (migrateErr) {
