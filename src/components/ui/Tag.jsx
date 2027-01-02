@@ -13,6 +13,8 @@ export const Tag = ({
   variant = 'grey', // 'grey' | 'teal' | 'success' | 'warning' | 'danger'
   icon: Icon,
   showDot = false,
+  wrap = false,
+  dir,
   className = ''
 }) => {
   const styles = {
@@ -43,7 +45,10 @@ export const Tag = ({
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] border text-xs font-medium leading-[1.3] whitespace-nowrap select-none tabular-nums ${styles.box} ${className}`}
+      dir={dir || (wrap ? 'auto' : undefined)}
+      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] border text-xs font-medium leading-[1.3] select-none tabular-nums ${
+        wrap ? 'whitespace-normal break-words text-start max-w-full' : 'whitespace-nowrap'
+      } ${styles.box} ${className}`}
     >
       {Icon ? (
         <Icon className="w-3.5 h-3.5 shrink-0" />

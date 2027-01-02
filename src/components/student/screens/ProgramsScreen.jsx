@@ -154,7 +154,7 @@ export const ProgramsScreen = ({
                         subtitle={[item.summitName, item.fieldName, item.timeVenue].filter(Boolean).join(' • ')}
                         tags={[
                           item.topic ? (
-                            <Tag key="topic" variant="teal">
+                            <Tag key="topic" variant="teal" wrap>
                               Topic: {item.topic}
                             </Tag>
                           ) : null,
@@ -388,7 +388,7 @@ export const ProgramsScreen = ({
                         subtitle={`${detailsParts.join(' • ')}${memberInfo}`}
                         tags={[
                           item.topic ? (
-                            <Tag key="topic" variant="teal">
+                            <Tag key="topic" variant="teal" wrap>
                               Topic: {item.topic}
                             </Tag>
                           ) : null,

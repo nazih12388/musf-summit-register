@@ -8,12 +8,14 @@ import {
   BookOpen,
   Image as ImageIcon,
   FolderOpen,
-  Eye
+  Eye,
+  UploadCloud
 } from 'lucide-react';
 import { Card, Tag, SectionHeader, Sheet, EmptyState } from '@/components/ui';
 import { formatWingDisplayName, toSentenceCase } from '@/utils/format';
 import {
   WING_FILES_DRIVE_FOLDER_URL,
+  uploadFileToDrive,
   resolveDriveDocumentLinks,
   resolveDriveImageUrl,
   getDriveImageFallbackUrl
@@ -69,6 +71,8 @@ export const WingDocumentsSection = ({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState(null);
   const [previewDoc, setPreviewDoc] = useState(null);
+  const [uploadingFile, setUploadingFile] = useState(false);
+  const [uploadError, setUploadError] = useState('');
   const [form, setForm] = useState({
     wingId: '',
     title: '',
@@ -166,6 +170,7 @@ export const WingDocumentsSection = ({
 
   const openAddDoc = () => {
     setEditingDoc(null);
+    setUploadError('');
     setForm({
       wingId: selectedWingId !== 'all' ? selectedWingId : visibleWings[0]?.id || wings[0]?.id || '',
       title: '',
@@ -178,6 +183,7 @@ export const WingDocumentsSection = ({
 
   const openEditDoc = (doc) => {
     setEditingDoc(doc);
+    setUploadError('');
     setForm({
       wingId: doc.wingId || visibleWings[0]?.id || '',
       title: doc.title || '',
@@ -407,24 +413,71 @@ export const WingDocumentsSection = ({
           subtitle={tr('Upload to drive folder & paste the shared Drive link', 'ഡ്രൈവ് ഫോൾഡറിൽ അപ്‌ലോഡ് ചെയ്ത് ലിങ്ക് ഇവിടെ ചേർക്കുക')}
         >
           <form onSubmit={handleSaveDoc} className="space-y-3.5 text-[13px]">
-            <div className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 space-y-2">
+            <div className="p-3 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 space-y-2.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#0F2A4A] dark:text-teal-200">
-                  Step 1: Open drive folder
+                  Direct File Upload (to Drive)
                 </span>
                 <a
                   href={WING_FILES_DRIVE_FOLDER_URL}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-teal-200 dark:border-teal-700 text-[#0E7C86] dark:text-teal-300 text-[11px] font-bold inline-flex items-center gap-1"
                 >
                   <FolderOpen className="w-3.5 h-3.5" />
-                  <span>Open drive folder</span>
+                  <span>Open Drive Folder</span>
                 </a>
               </div>
-              <p className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug">
-                Upload file/photo in the drive folder &rarr; Set sharing <strong>&ldquo;Anyone with the link&rdquo;</strong> &rarr; Copy link &rarr; Paste below.
-              </p>
+              <label className={`flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border-2 border-dashed transition cursor-pointer ${
+                uploadingFile
+                  ? 'border-[#0E7C86] bg-teal-100/50 dark:bg-teal-900/30 opacity-80'
+                  : 'border-teal-300 dark:border-teal-700 hover:border-[#0E7C86] bg-white/80 dark:bg-slate-900/50'
+              }`}>
+                <UploadCloud className="w-5 h-5 text-[#0E7C86]" />
+                <span className="text-xs font-bold text-[#0F2A4A] dark:text-white text-center">
+                  {uploadingFile ? 'Uploading file to Google Drive...' : 'Choose file to upload directly (PDF, Image, Video, Doc)'}
+                </span>
+                <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                  Or paste a shared Drive link manually below
+                </span>
+                <input
+                  type="file"
+                  disabled={uploadingFile}
+                  className="hidden"
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    setUploadError('');
+                    setUploadingFile(true);
+                    try {
+                      const res = await uploadFileToDrive({
+                        file,
+                        folderUrl: WING_FILES_DRIVE_FOLDER_URL,
+                        fileName: file.name,
+                        metadata: {
+                          wingId: form.wingId || selectedWingId || 'general',
+                          uploadedBy: actorName
+                        }
+                      });
+                      setForm((prev) => ({
+                        ...prev,
+                        title: prev.title.trim() ? prev.title : file.name.replace(/\.[^.]+$/, ''),
+                        url: res.viewUrl || res.previewUrl || prev.url
+                      }));
+                    } catch (err) {
+                      setUploadError(err?.message || 'File upload failed.');
+                    } finally {
+                      setUploadingFile(false);
+                      e.target.value = '';
+                    }
+                  }}
+                />
+              </label>
+              {uploadError && (
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400">
+                  {uploadError}
+                </p>
+              )}
             </div>
 
             {selectedWingId === 'all' && visibleWings.length > 0 && (

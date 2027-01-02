@@ -187,7 +187,7 @@ export const FineArtsSummitScreen = ({
                     subtitle={`${detailsParts.join(' • ')}${memberInfo}`}
                     tags={[
                       item.topic ? (
-                        <Tag key="topic" variant="teal">
+                        <Tag key="topic" variant="teal" wrap>
                           Topic: {item.topic}
                         </Tag>
                       ) : null,

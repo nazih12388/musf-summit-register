@@ -524,7 +524,7 @@ export const StudentHomeScreen = ({
                         </p>
                         {item.topic && (
                           <div className="mt-1 inline-flex items-center px-2 py-0.5 rounded-md bg-teal-50 dark:bg-teal-950/50 border border-teal-200/70 dark:border-teal-800/60 text-[10px] font-bold text-[#0E7C86] dark:text-teal-300 max-w-full">
-                            <span className="truncate">Topic: {item.topic}</span>
+                            <span dir="auto" className="whitespace-normal break-words text-start">Topic: {item.topic}</span>
                           </div>
                         )}
                       </div>

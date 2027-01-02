@@ -151,6 +151,7 @@ export const ProgramManagement = () => {
   const [isBulkJudgeModalOpen, setIsBulkJudgeModalOpen] = useState(false);
   const [bulkJudgeIds, setBulkJudgeIds] = useState([]);
   const [judgeDrawerSearch, setJudgeDrawerSearch] = useState('');
+  const [topicPreviewModal, setTopicPreviewModal] = useState(null);
 
   const availableJudges = useMemo(() => {
     const map = new Map();
@@ -1659,9 +1660,15 @@ export const ProgramManagement = () => {
                                 </span>
                               )}
                               {prog.topic && (
-                                <span className="px-1.5 py-0.5 rounded bg-teal-50 dark:bg-teal-950/30 text-[#0E7C86] text-[10px] font-semibold truncate max-w-[160px]">
+                                <button
+                                  type="button"
+                                  onClick={() => setTopicPreviewModal({ name: prog.name, topic: prog.topic })}
+                                  dir="auto"
+                                  className="px-2 py-0.5 rounded bg-teal-50 dark:bg-teal-950/30 text-[#0E7C86] dark:text-teal-300 text-[10px] font-semibold whitespace-normal break-words text-start hover:underline cursor-pointer"
+                                  title="Click to view full topic"
+                                >
                                   Topic: {prog.topic}
-                                </span>
+                                </button>
                               )}
                             </div>
                           </div>
@@ -3045,6 +3052,33 @@ export const ProgramManagement = () => {
               </button>
             </div>
           </form>
+        </Modal>
+      )}
+
+      {/* Full Topic Preview Modal */}
+      {topicPreviewModal && (
+        <Modal
+          isOpen={Boolean(topicPreviewModal)}
+          onClose={() => setTopicPreviewModal(null)}
+          title={topicPreviewModal.name || 'Program Topic'}
+        >
+          <div className="space-y-4">
+            <div
+              dir="auto"
+              className="p-3.5 rounded-xl bg-teal-50/70 dark:bg-teal-950/30 border border-teal-200 dark:border-teal-800 text-sm font-semibold text-[#0F2A4A] dark:text-teal-100 whitespace-normal break-words leading-relaxed"
+            >
+              {topicPreviewModal.topic}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setTopicPreviewModal(null)}
+                className="px-4 py-2 rounded-xl bg-[#0E7C86] text-white text-xs font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </Modal>
       )}
     </div>

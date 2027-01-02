@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { History, BookOpen, Calendar, MapPin, Award, CheckCircle2, Clock } from 'lucide-react';
+import { History, BookOpen, Calendar, MapPin, Award, CheckCircle2, Clock, ExternalLink } from 'lucide-react';
 import {
   Hero,
   Card,
@@ -18,6 +18,7 @@ export const SummitHistoryScreen = ({
 }) => {
   const { tr } = useLanguage();
   const [selectedSummitId, setSelectedSummitId] = useState('all');
+  const [expandedTopics, setExpandedTopics] = useState({});
 
   const summitOptions = useMemo(() => {
     const map = new Map();
@@ -105,16 +106,38 @@ export const SummitHistoryScreen = ({
 
             return (
               <Card key={`${prog.id || idx}_${item.summitId || idx}`} className="space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2 mb-1.5">
                       <Tag variant="teal">{item.summitName || 'Summit'}</Tag>
                       {item.teamName && <Tag variant="neutral">{item.teamName}</Tag>}
                       <Tag variant={statusVariant}>{isAbs ? 'Registered • Absent' : (item.completionStatus || 'Time Completed')}</Tag>
                     </div>
-                    <h4 className="font-bold text-sm text-[#0F2A4A] dark:text-white truncate">
+                    <h4 className="font-bold text-sm text-[#0F2A4A] dark:text-white whitespace-normal break-words leading-snug">
                       {prog.name || prog.title || 'Summit Program'}
                     </h4>
+                    {item.topic && (() => {
+                      const topicKey = `${prog.id || idx}_${item.summitId || idx}`;
+                      const isLong = item.topic.length > 110;
+                      const isExpanded = Boolean(expandedTopics[topicKey]);
+                      const displayTopic = isLong && !isExpanded ? `${item.topic.slice(0, 110)}...` : item.topic;
+                      return (
+                        <div className="mt-2 p-2 rounded-lg bg-teal-50/80 dark:bg-teal-950/40 border border-teal-200/70 dark:border-teal-800/60 text-xs text-[#0E7C86] dark:text-teal-300">
+                          <div dir="auto" className="font-semibold whitespace-normal break-words leading-relaxed">
+                            <span className="font-bold">Topic:</span> {displayTopic}
+                          </div>
+                          {isLong && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedTopics((prev) => ({ ...prev, [topicKey]: !prev[topicKey] }))}
+                              className="mt-1 text-[11px] font-bold underline cursor-pointer"
+                            >
+                              {isExpanded ? 'Show less' : 'Show full topic'}
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {isAbs ? (
@@ -224,6 +247,17 @@ export const SummitHistoryScreen = ({
                       <MapPin className="w-3.5 h-3.5 text-[#0E7C86]" />
                       {item.resolvedVenue || prog.location || prog.stage || prog.venue}
                     </span>
+                  )}
+                  {(item.entry?.driveFile?.viewUrl || item.entry?.driveSubmission?.viewUrl || prog.driveUrl || prog.link) && (
+                    <a
+                      href={item.entry?.driveFile?.viewUrl || item.entry?.driveSubmission?.viewUrl || prog.driveUrl || prog.link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-semibold text-[#0E7C86] dark:text-teal-300 hover:underline ml-auto"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      <span>Open in Drive</span>
+                    </a>
                   )}
                 </div>
               </Card>

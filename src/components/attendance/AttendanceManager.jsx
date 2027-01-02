@@ -747,10 +747,10 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                     key={student.id}
                     className="p-3.5 bg-white dark:bg-[#0F1B2B] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs space-y-3 transition"
                   >
-                    {/* Header: Index + Avatar + Name + CIC + Class & House */}
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono font-bold text-xs flex items-center justify-center shrink-0">
+                    {/* Header: Index + Avatar + Full Name + CIC & Class + House & Status */}
+                    <div className="space-y-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <span className="w-6 h-6 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-500 font-mono font-bold text-xs flex items-center justify-center shrink-0 mt-0.5">
                           {idx + 1}
                         </span>
                         <DriveAvatar
@@ -761,45 +761,32 @@ export const AttendanceManager = ({ isLeaderView = false, leaderTeamId = null })
                           style={{ backgroundColor: team?.color || '#0E7C86' }}
                         />
                         <div className="min-w-0 flex-1">
-                          <h4 className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                          <h4 className="font-bold text-sm text-slate-900 dark:text-white whitespace-normal break-words leading-snug">
                             {student.name}
                           </h4>
-                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 flex-wrap">
+                          <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400 mt-1 flex-wrap">
                             <span className="font-mono text-emerald-700 dark:text-emerald-400 font-semibold">CIC: {student.cicNo}</span>
                             <span>•</span>
                             <span>{cl?.name || student.classId}</span>
+                            <span
+                              className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-xs"
+                              style={{ backgroundColor: team?.color || '#0E7C86' }}
+                            >
+                              {team?.name || 'House'}
+                            </span>
+                            <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${currentStatus
+                                ? currentStatus === 'Present'
+                                  ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                  : currentStatus === 'Absent'
+                                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
+                                    : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
+                              }`}>
+                              {currentStatus || 'Not Marked'}
+                            </span>
                           </div>
                         </div>
                       </div>
-
-                      <div className="flex flex-col items-end gap-1 shrink-0">
-                        <span
-                          className="px-2 py-0.5 rounded-full text-[10px] font-bold text-white shadow-xs"
-                          style={{ backgroundColor: team?.color || '#0E7C86' }}
-                        >
-                          {team?.name || 'House'}
-                        </span>
-                        <span className={`px-1.5 py-0.2 rounded text-[10px] font-mono font-bold ${currentStatus
-                            ? currentStatus === 'Present'
-                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                              : currentStatus === 'Absent'
-                                ? 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
-                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
-                            : 'bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400'
-                          }`}>
-                          {currentStatus || 'Not Marked'}
-                        </span>
-                      </div>
-                      {canManageFineArtsAttendance && currentStatus && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteStudentAttendance(student)}
-                          className="mt-2 w-full py-1.5 px-2.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800 text-[11px] font-bold flex items-center justify-center gap-1.5 transition"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Remove {selectedSession} Attendance</span>
-                        </button>
-                      )}
                     </div>
 
                     {/* Status Toggles Bar */}
