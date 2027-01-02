@@ -434,10 +434,18 @@ export function getDefaultLatestSummit(summitsList = []) {
   return active || sorted[0];
 }
 
-export function isSummitMarkingClosed(summit = null, settings = null) {
-  if (settings && settings.allowJudgeMarkEditing === false) return true;
-  if (!summit) return false;
-  return summit.isMarkingClosed === true || summit.markingOpen === false;
+export function isMarkingOpen(summit = null, settings = null, judge = null) {
+  if (judge && judge.allowMarkEditing === false) return false;
+  if (summit) {
+    if (summit.isMarkingClosed === true || summit.markingOpen === false) return false;
+    if (summit.markingOpen === true || summit.isMarkingClosed === false) return true;
+  }
+  if (settings && settings.allowJudgeMarkEditing === false) return false;
+  return true;
+}
+
+export function isSummitMarkingClosed(summit = null, settings = null, judge = null) {
+  return !isMarkingOpen(summit, settings, judge);
 }
 
 

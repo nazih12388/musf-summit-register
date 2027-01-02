@@ -7,6 +7,7 @@ import {
   getEffectiveProgramLocation,
   sortSummitsLatestFirst,
   getDefaultLatestSummit,
+  isMarkingOpen,
   isSummitMarkingClosed
 } from '../../utils/summitSchedule';
 import {
@@ -214,12 +215,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     return publishedSummits.find((s) => s.id === selectedSummitFilter) || null;
   }, [publishedSummits, selectedSummitFilter]);
 
-  // Admin mark edit restriction check:
-  // Global settings, per-judge settings, AND per-summit marking toggle must permit editing
-  const canEditMarks =
-    settings?.allowJudgeMarkEditing !== false &&
-    currentJudge?.allowMarkEditing !== false &&
-    !isSummitMarkingClosed(selectedSummitObj, settings);
+  // Admin mark edit restriction check using shared isMarkingOpen helper:
+  const canEditMarks = isMarkingOpen(selectedSummitObj, settings, currentJudge);
 
   const publishedSummitIds = useMemo(() => new Set(publishedSummits.map(s => s.id)), [publishedSummits]);
 
@@ -268,6 +265,10 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
   }, [assignedPrograms, selectedProgramId]);
 
   const currentProgram = (programs || []).find(p => p.id === selectedProgramId);
+  const currentProgramSummit = currentProgram
+    ? (summits || []).find((s) => s.id === currentProgram.summitId) || selectedSummitObj
+    : selectedSummitObj;
+  const isProgramMarkingOpen = isMarkingOpen(currentProgramSummit, settings, currentJudge);
   const isLocked = currentProgram?.status === 'locked' || currentProgram?.status === 'published';
 
   // Entries for selected program (collapsing same-team entries in group events so all nominated members appear together)
@@ -1098,12 +1099,12 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                 </button>
                 <span
                   className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${
-                    isLocked || !canEditMarks
+                    isLocked || !isProgramMarkingOpen
                       ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30'
                       : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
                   }`}
                 >
-                  {isLocked || !canEditMarks ? 'MARKING CLOSED' : 'MARKING OPEN'}
+                  {isLocked || !isProgramMarkingOpen ? 'MARKING CLOSED' : 'MARKING OPEN'}
                 </span>
               </div>
 
@@ -1221,7 +1222,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
 
                     const existingMark = findExistingJudgeMark(entry, selectedProgramId);
                     const hasSubmitted = Boolean(existingMark) || entry.isAbsent || String(entry.status || '').toUpperCase() === 'ABSENT' || (entry.status === 'scored' && entry.score != null);
-                    const isEditingRestricted = hasSubmitted && !canEditMarks;
+                    const isEditingRestricted = !isProgramMarkingOpen;
                     const isReadOnly = isLocked || isEditingRestricted;
                     const isActiveRow = activeEntryId === eKey;
                     const isSavedClean = hasSubmitted && (
@@ -1241,8 +1242,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                               : 'hover:bg-slate-50/70 dark:hover:bg-white/[0.02]'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-3">
-                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
+                          <div className="flex items-start gap-2.5 min-w-0 flex-1">
                             <span className={`w-7 h-7 rounded-full font-mono font-bold text-xs flex items-center justify-center shrink-0 mt-0.5 ${
                               isActiveRow
                                 ? 'bg-[#0E7C86] text-white'
@@ -1251,9 +1252,9 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                               {index + 1}
                             </span>
 
-                            <div className="min-w-0 flex-1">
+                            <div className="min-w-0 flex-1 space-y-1.5">
                               {isGroup && entryMembers.length > 0 ? (
-                                <div className="space-y-1">
+                                <div className="space-y-1.5">
                                   {entryMembers.map((mem, mIdx) => {
                                     const memClass = classesMap?.[mem?.classId]?.name || mem?.className || mem?.classId || '—';
                                     const memSec = getSectionDisplayName(getEffectiveStudentSectionId(mem, classesMap), sections);
@@ -1272,37 +1273,15 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                       </div>
                                     );
                                   })}
-                                  <p className="text-[11px] text-slate-500 dark:text-slate-400 pt-0.5 flex items-center gap-2 flex-wrap">
+                                  <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 flex-wrap">
                                     {entry.chestNo && (
                                       <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.08] text-[#0F2A4A] dark:text-slate-200">
                                         {entry.chestNo}
                                       </span>
                                     )}
-                                    {(entry.topic || currentProgram?.topic) && (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px]">
-                                        Topic: {entry.topic || currentProgram?.topic}
-                                      </span>
-                                    )}
                                     <span>{tm?.name || 'House Team'} &middot; {entryMembers.length} {entryMembers.length === 1 ? 'member' : 'members'}</span>
                                     {isSavedClean && (
-                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                        isAbs
-                                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                      }`}>
-                                        <Check className="w-3 h-3" /> {isAbs ? 'Absent (0 pts)' : `Scored ${Number(val)}/100 (${(Number(val) / 10).toFixed(2)}/10)`}
-                                      </span>
-                                    )}
-                                  </p>
-                                </div>
-                              ) : (
-                                <>
-                                  <div className="flex items-center gap-2">
-                                    <p className="font-bold text-sm text-[#0F2A4A] dark:text-white truncate">
-                                      {st?.name || entryMembers[0]?.name || 'Student'}
-                                    </p>
-                                    {isSavedClean && (
-                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
+                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${
                                         isAbs
                                           ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                                           : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -1311,21 +1290,47 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                       </span>
                                     )}
                                   </div>
-                                  <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 flex-wrap">
-                                    {entry.chestNo && (
-                                      <span className="font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.08] text-[#0F2A4A] dark:text-slate-200 text-[10px]">
-                                        {entry.chestNo}
+                                  {(entry.topic || currentProgram?.topic) && (
+                                    <div
+                                      dir="auto"
+                                      className="px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 font-semibold text-[11px] whitespace-normal break-words leading-snug"
+                                    >
+                                      <span className="font-bold">Topic:</span> {entry.topic || currentProgram?.topic}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <>
+                                  <div className="flex items-start justify-between gap-2 flex-wrap">
+                                    <p className="font-bold text-sm text-[#0F2A4A] dark:text-white whitespace-normal break-words leading-snug">
+                                      {st?.name || entryMembers[0]?.name || 'Student'}
+                                      {entry.chestNo && (
+                                        <span className="ml-1.5 font-mono font-bold px-1.5 py-0.5 rounded bg-slate-100 dark:bg-white/[0.08] text-[#0F2A4A] dark:text-slate-200 text-[10px] align-middle">
+                                          {entry.chestNo}
+                                        </span>
+                                      )}
+                                    </p>
+                                    {isSavedClean && (
+                                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-bold shrink-0 ${
+                                        isAbs
+                                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                          : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      }`}>
+                                        <Check className="w-3 h-3" /> {isAbs ? 'Absent (0 pts)' : `Scored ${Number(val)}/100 (${(Number(val) / 10).toFixed(2)}/10)`}
                                       </span>
                                     )}
-                                    {(entry.topic || currentProgram?.topic) && (
-                                      <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 font-bold text-[10px]">
-                                        Topic: {entry.topic || currentProgram?.topic}
-                                      </span>
-                                    )}
-                                    <span className="truncate">
-                                      {tm?.name || 'House Team'} &middot; {st?.cicNo || entryMembers[0]?.cicNo || 'CIC'} &middot; {classLabel} &middot; {sectionLabel}
-                                    </span>
+                                  </div>
+                                  <p className="text-xs text-slate-500 dark:text-slate-400 whitespace-normal break-words">
+                                    {tm?.name || 'House Team'} &middot; {st?.cicNo || entryMembers[0]?.cicNo || 'CIC'} &middot; {classLabel} &middot; {sectionLabel}
                                   </p>
+                                  {(entry.topic || currentProgram?.topic) && (
+                                    <div
+                                      dir="auto"
+                                      className="px-2.5 py-1.5 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-[#0E7C86]/30 text-[#0E7C86] dark:text-teal-300 font-semibold text-[11px] whitespace-normal break-words leading-snug"
+                                    >
+                                      <span className="font-bold">Topic:</span> {entry.topic || currentProgram?.topic}
+                                    </div>
+                                  )}
                                 </>
                               )}
                             </div>
@@ -1564,7 +1569,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   </button>
                   <button
                     type="button"
-                    disabled={isSavingScores || !hasUnsavedChanges || isLocked || hasInvalidMarks || (!canEditMarks && currentEntries.every((e) => Boolean(findExistingJudgeMark(e, selectedProgramId))))}
+                    disabled={isSavingScores || !hasUnsavedChanges || isLocked || hasInvalidMarks || !isProgramMarkingOpen}
+                    onClick={handleSaveAllMarks}
                     onClick={handleSaveAllMarks}
                     className="flex-1 sm:flex-initial min-w-[150px] min-h-[44px] px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
                   >
