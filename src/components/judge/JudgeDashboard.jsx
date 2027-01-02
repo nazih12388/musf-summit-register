@@ -326,11 +326,13 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     return list;
   }, [entries, selectedProgramId, currentProgram, participantSearch, students, classesMap, classes, teamsMap, teams]);
 
-  // Local state of marks & absent toggles entered by this judge
+  // Local state of marks, absent toggles & critics entered by this judge
   const [marksState, setMarksState] = useState({});
   const [savedMarksBaseline, setSavedMarksBaseline] = useState({});
   const [absentState, setAbsentState] = useState({});
   const [savedAbsentBaseline, setSavedAbsentBaseline] = useState({});
+  const [criticsState, setCriticsState] = useState({});
+  const [savedCriticsBaseline, setSavedCriticsBaseline] = useState({});
 
   const getEntryKey = (entry) => {
     if (!entry) return '';
@@ -357,6 +359,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
   useEffect(() => {
     const initial = {};
     const initialAbsent = {};
+    const initialCritics = {};
     currentEntries.forEach((e) => {
       const eKey = getEntryKey(e);
       const existing = findExistingJudgeMark(e, selectedProgramId);
@@ -382,11 +385,19 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       if (!isAbs && raw100 != null && !Number.isNaN(raw100)) {
         initial[eKey] = String(raw100);
       }
+      const savedCritic = String(
+        existing?.critic ?? existing?.remarks ?? existing?.comment ?? existing?.judgeCritic ?? existing?.feedback ?? ''
+      ).trim();
+      if (savedCritic) {
+        initialCritics[eKey] = savedCritic;
+      }
     });
     setMarksState(initial);
     setSavedMarksBaseline(initial);
     setAbsentState(initialAbsent);
     setSavedAbsentBaseline(initialAbsent);
+    setCriticsState(initialCritics);
+    setSavedCriticsBaseline(initialCritics);
     setFailedRowIds({});
     setActiveEntryId(null);
   }, [selectedProgramId, currentEntries.length, marks, currentUser?.id]);
@@ -412,9 +423,11 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
       const base = savedMarksBaseline[eKey] ?? '';
       const curAbs = Boolean(absentState[eKey]);
       const baseAbs = Boolean(savedAbsentBaseline[eKey]);
-      return String(cur) !== String(base) || curAbs !== baseAbs;
+      const curCritic = String(criticsState[eKey] ?? '').trim();
+      const baseCritic = String(savedCriticsBaseline[eKey] ?? '').trim();
+      return String(cur) !== String(base) || curAbs !== baseAbs || curCritic !== baseCritic;
     });
-  }, [currentEntries, marksState, savedMarksBaseline, absentState, savedAbsentBaseline]);
+  }, [currentEntries, marksState, savedMarksBaseline, absentState, savedAbsentBaseline, criticsState, savedCriticsBaseline]);
 
   const scoredCount = useMemo(() => {
     return currentEntries.filter((entry) => {
@@ -437,6 +450,24 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     } else {
       actionFn();
     }
+  };
+
+    const handleCriticChange = (entryKey, val) => {
+    const targetEntry = currentEntries.find((e) => getEntryKey(e) === entryKey);
+    const existing = findExistingJudgeMark(targetEntry, selectedProgramId);
+    if (!canEditMarks && existing) {
+      setToastMsg('Mark editing is restricted by Admin. Submitted scores cannot be modified.');
+      setTimeout(() => setToastMsg(''), 3000);
+      return;
+    }
+    setCriticsState(prev => ({ ...prev, [entryKey]: val }));
+  };
+
+  const handleResetScores = () => {
+    setMarksState({ ...savedMarksBaseline });
+    setAbsentState({ ...savedAbsentBaseline });
+    setCriticsState({ ...savedCriticsBaseline });
+    setFailedRowIds({});
   };
 
   const handleMarkChange = (entryKey, val) => {
@@ -642,7 +673,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                 currentUser.name,
                 markOutOf10,
                 `judge:${currentUser.name}`,
-                { rawMark100: raw100, isAbsent: isAbs }
+                { rawMark100: raw100, isAbsent: isAbs, critic: String(criticsState[eKey] ?? '').trim() }
               )
             );
             savedCount++;
@@ -1015,10 +1046,48 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   })}
                 </div>
               )}
+
+              {/* Compact Recent Saved Critics Preview */}
+              {(() => {
+                const recentCritics = (marks || [])
+                  .filter(
+                    (m) =>
+                      m.programId === selectedProgramId &&
+                      m.enteredBy === currentUser?.id &&
+                      String(m.critic || m.remarks || '').trim().length > 0
+                  )
+                  .slice(0, 5);
+                if (recentCritics.length === 0) return null;
+                return (
+                  <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-2">
+                    <div className="text-xs font-bold text-[#0F2A4A] dark:text-white">
+                      Recent Saved Critics
+                    </div>
+                    <div className="space-y-1.5">
+                      {recentCritics.map((m) => {
+                        const st = (students || []).find((s) => s.id === m.studentId);
+                        return (
+                          <div key={m.id} className="text-xs p-2 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-100 dark:border-white/[0.06]">
+                            <div className="font-semibold text-[#0F2A4A] dark:text-slate-200 flex items-center justify-between gap-2">
+                              <span className="truncate">{st?.name || m.entryId}</span>
+                              <span className="font-mono text-[11px] text-[#0E7C86] shrink-0">
+                                {Number(m.score ?? m.marks ?? 0).toFixed(1)}/10
+                              </span>
+                            </div>
+                            <p dir="auto" className="text-[11px] text-slate-600 dark:text-slate-300 whitespace-normal break-words mt-0.5">
+                              {m.critic || m.remarks}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <button
                   type="button"
                   onClick={() => requestGuardedAction(() => setJudgeSubView('list'))}
@@ -1027,6 +1096,15 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   <ArrowLeft className="w-4 h-4" />
                   <span>Back to programs</span>
                 </button>
+                <span
+                  className={`px-2.5 py-1 rounded-full text-[10px] font-bold uppercase tracking-wider shrink-0 ${
+                    isLocked || !canEditMarks
+                      ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300 border border-rose-500/30'
+                      : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30'
+                  }`}
+                >
+                  {isLocked || !canEditMarks ? 'MARKING CLOSED' : 'MARKING OPEN'}
+                </span>
               </div>
 
               {/* Event Card */}
@@ -1253,8 +1331,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                             </div>
                           </div>
 
-                          <div className="flex flex-col items-end gap-1 shrink-0">
-                            <div className="flex items-center gap-1.5">
+                          <div className="w-full sm:w-auto shrink-0">
+                            <div className="grid grid-cols-2 gap-2 items-center">
                               <button
                                 type="button"
                                 disabled={isReadOnly}
@@ -1263,7 +1341,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                   setActiveEntryId(eKey);
                                   handleToggleAbsent(eKey);
                                 }}
-                                className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold border transition shrink-0 ${
+                                className={`min-h-[44px] px-2.5 rounded-xl text-[11px] font-bold border transition w-full ${
                                   isReadOnly ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'
                                 } ${
                                   isAbs
@@ -1288,7 +1366,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                 onChange={(e) => handleMarkChange(eKey, e.target.value)}
                                 placeholder={isAbs ? 'ABS' : '0–100'}
                                 aria-label={`Score out of 100 for ${st?.name || tm?.name || 'participant'}`}
-                                className={`w-[68px] min-h-[44px] text-center font-mono font-bold text-sm rounded-xl border-2 shrink-0 transition ${
+                                className={`w-full sm:w-[76px] min-h-[44px] text-center font-mono font-bold text-sm rounded-xl border-2 transition ${
                                   isInvalid || isRowFailed
                                     ? 'border-rose-500 bg-rose-500/10 text-rose-600 dark:text-rose-300'
                                     : isReadOnly || isAbs
@@ -1297,16 +1375,60 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                                 }`}
                               />
                             </div>
-                            {isAbs ? (
-                              <span className="text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400">
-                                Absent &bull; 0.00 / 10
-                              </span>
-                            ) : val !== '' && !isInvalid ? (
-                              <span className="text-[10px] font-mono font-bold text-[#0E7C86] dark:text-teal-300">
-                                = {(Number(val) / 10).toFixed(2)} / 10
-                              </span>
-                            ) : null}
+                            <div className="mt-1 text-right">
+                              {isAbs ? (
+                                <span className="text-[10px] font-mono font-bold text-rose-600 dark:text-rose-400">
+                                  Absent &bull; 0.00 / 10
+                                </span>
+                              ) : val !== '' && !isInvalid ? (
+                                <span className="text-[10px] font-mono font-bold text-[#0E7C86] dark:text-teal-300">
+                                  = {(Number(val) / 10).toFixed(2)} / 10
+                                </span>
+                              ) : null}
+                            </div>
                           </div>
+                        </div>
+
+                        {/* Critic / Remarks Textarea + Quick Critic Chips */}
+                        <div className="space-y-1.5 pt-1" onClick={(e) => e.stopPropagation()}>
+                          <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                            Critic / Remarks
+                          </label>
+                          <textarea
+                            rows={3}
+                            dir="auto"
+                            readOnly={isReadOnly}
+                            disabled={isReadOnly}
+                            value={criticsState[eKey] || ''}
+                            onFocus={() => setActiveEntryId(eKey)}
+                            onChange={(e) => handleCriticChange(eKey, e.target.value)}
+                            placeholder="Write judge critic or feedback..."
+                            className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-white/[0.12] bg-slate-50 dark:bg-[#0B1320] text-xs text-[#0F2A4A] dark:text-white whitespace-normal break-words focus:border-[#0E7C86] focus:outline-none disabled:opacity-60"
+                          />
+                          {!isReadOnly && (
+                            <div className="flex flex-wrap gap-1.5">
+                              {[
+                                'Clear delivery',
+                                'Strong content',
+                                'Good expression',
+                                'Needs better pacing',
+                                'Improve pronunciation'
+                              ].map((chip) => (
+                                <button
+                                  key={chip}
+                                  type="button"
+                                  onClick={() => {
+                                    const cur = String(criticsState[eKey] || '').trim();
+                                    const next = cur ? `${cur}; ${chip}` : chip;
+                                    handleCriticChange(eKey, next);
+                                  }}
+                                  className="px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-white/[0.06] hover:bg-teal-500/15 text-[11px] font-medium text-slate-700 dark:text-slate-300 hover:text-[#0E7C86] transition cursor-pointer"
+                                >
+                                  + {chip}
+                                </button>
+                              ))}
+                            </div>
+                          )}
                         </div>
 
                         {/* Quick Preset Score Chips */}
@@ -1371,6 +1493,44 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   })}
                 </div>
               )}
+
+              {/* Compact Recent Saved Critics Preview */}
+              {(() => {
+                const recentCritics = (marks || [])
+                  .filter(
+                    (m) =>
+                      m.programId === selectedProgramId &&
+                      m.enteredBy === currentUser?.id &&
+                      String(m.critic || m.remarks || '').trim().length > 0
+                  )
+                  .slice(0, 5);
+                if (recentCritics.length === 0) return null;
+                return (
+                  <div className="p-3.5 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] space-y-2">
+                    <div className="text-xs font-bold text-[#0F2A4A] dark:text-white">
+                      Recent Saved Critics
+                    </div>
+                    <div className="space-y-1.5">
+                      {recentCritics.map((m) => {
+                        const st = (students || []).find((s) => s.id === m.studentId);
+                        return (
+                          <div key={m.id} className="text-xs p-2 rounded-xl bg-slate-50 dark:bg-white/[0.03] border border-slate-100 dark:border-white/[0.06]">
+                            <div className="font-semibold text-[#0F2A4A] dark:text-slate-200 flex items-center justify-between gap-2">
+                              <span className="truncate">{st?.name || m.entryId}</span>
+                              <span className="font-mono text-[11px] text-[#0E7C86] shrink-0">
+                                {Number(m.score ?? m.marks ?? 0).toFixed(1)}/10
+                              </span>
+                            </div>
+                            <p dir="auto" className="text-[11px] text-slate-600 dark:text-slate-300 whitespace-normal break-words mt-0.5">
+                              {m.critic || m.remarks}
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           ) : (
             <div className="p-8 rounded-2xl bg-white dark:bg-[#111B2B] border border-slate-200 dark:border-white/[0.08] text-center space-y-2">
@@ -1389,28 +1549,38 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
           {/* Sticky Save Bar above Bottom Nav */}
           {judgeSubView === 'scoring' && currentProgram && currentEntries.length > 0 && (
             <div className="fixed bottom-[calc(64px+env(safe-area-inset-bottom,0px))] left-0 right-0 z-40 bg-white/95 dark:bg-[#111B2B]/95 backdrop-blur-md border-t border-slate-200 dark:border-white/[0.08] px-4 py-2.5">
-              <div className="max-w-5xl mx-auto flex items-center justify-between gap-3">
-                <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
+              <div className="max-w-5xl mx-auto flex items-center justify-between gap-2">
+                <span className="hidden sm:inline text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums shrink-0">
                   {scoredCount} of {currentEntries.length} scored
                 </span>
-                <button
-                  type="button"
-                  disabled={isSavingScores || !hasUnsavedChanges || isLocked || hasInvalidMarks || (!canEditMarks && currentEntries.every((e) => Boolean(findExistingJudgeMark(e, selectedProgramId))))}
-                  onClick={handleSaveAllMarks}
-                  className="flex-1 max-w-[220px] min-h-[44px] px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
-                >
-                  {isSavingScores ? (
-                    <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Saving...</span>
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4" />
-                      <span>Save scores</span>
-                    </>
-                  )}
-                </button>
+                <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+                  <button
+                    type="button"
+                    disabled={!hasUnsavedChanges || isSavingScores}
+                    onClick={handleResetScores}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-slate-300 dark:border-white/[0.12] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold disabled:opacity-50 cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isSavingScores || !hasUnsavedChanges || isLocked || hasInvalidMarks || (!canEditMarks && currentEntries.every((e) => Boolean(findExistingJudgeMark(e, selectedProgramId))))}
+                    onClick={handleSaveAllMarks}
+                    className="flex-1 sm:flex-initial min-w-[150px] min-h-[44px] px-4 py-2 rounded-xl bg-[#0E7C86] hover:bg-[#0B666E] text-white text-xs font-bold inline-flex items-center justify-center gap-2 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer"
+                  >
+                    {isSavingScores ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Saving...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Save className="w-4 h-4" />
+                        <span>Save &amp; Critic</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
             </div>
           )}

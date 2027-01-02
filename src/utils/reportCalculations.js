@@ -282,6 +282,26 @@ export function computeComprehensiveReport({
         const score = finalMark !== null ? finalMark : 0;
         const grade = isAbsent ? 'Absent' : getGradeFromScore(score, maxM, settings.gradeRanges);
 
+        const extractCriticText = (rec) =>
+          String(
+            rec?.critic ?? rec?.remarks ?? rec?.comment ?? rec?.judgeCritic ?? rec?.feedback ?? ''
+          ).trim();
+
+        const criticParts = [];
+        const seenCritics = new Set();
+        (entryMarks || []).forEach((m) => {
+          const txt = extractCriticText(m);
+          if (txt && !seenCritics.has(txt)) {
+            seenCritics.add(txt);
+            criticParts.push(txt);
+          }
+        });
+        if (criticParts.length === 0) {
+          const entryCritic = extractCriticText(entry);
+          if (entryCritic) criticParts.push(entryCritic);
+        }
+        const critic = criticParts.join(' | ');
+
         return {
           entryId: entry.id,
           programId: prog?.id || entry.programId,
@@ -297,6 +317,7 @@ export function computeComprehensiveReport({
           isPublished,
           grade,
           isAbsent,
+          critic,
           statusText: isAbsent ? 'Absent / Not Performed' : (hasScoredMark ? `${score.toFixed(1)} / ${maxM}` : 'Pending')
         };
       });

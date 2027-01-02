@@ -96,6 +96,7 @@ export function generateComprehensiveAcademicReportPDF({
   sectionFilter = 'all',
   classFilter = 'all',
   teamFilter = 'all',
+  includeCritics = true,
   settings = {}
 }) {
   const isMultiMonth = reportType === 'selected_months';
@@ -407,7 +408,12 @@ export function generateComprehensiveAcademicReportPDF({
             ? `Att: ${Math.round(sp.attendance.percentage)}% (${sp.attendance.sessionsPresent}/${sp.attendance.sessionsMarkedCount})`
             : '';
           if (hasPrograms) {
-            const progStr = sp.programs.map(p => `${p.programName}: ${p.marksObtained.toFixed(1)}/10`).join(', ');
+            const progStr = sp.programs
+              .map(p => {
+                const criticPart = includeCritics ? ` [Critic: ${p.critic || '—'}]` : '';
+                return `${p.programName}: ${p.marksObtained.toFixed(1)}/10${criticPart}`;
+              })
+              .join(', ');
             const subPart = `${progStr} (Tot: ${sp.obtainedMarks.toFixed(1)}/${sp.maxMarks})`;
             summitSummaryParts.push(`${label}: ${attPart ? `${attPart} | ${subPart}` : subPart}`);
           } else if (attPart) {
@@ -528,7 +534,12 @@ export function generateComprehensiveAcademicReportPDF({
             ? `Att: ${Math.round(sp.attendance.percentage)}% (${sp.attendance.sessionsPresent}/${sp.attendance.sessionsMarkedCount})`
             : '';
           if (hasPrograms) {
-            const progStr = sp.programs.map(p => `${p.programName}: ${p.marksObtained.toFixed(1)}/10`).join(', ');
+            const progStr = sp.programs
+              .map(p => {
+                const criticPart = includeCritics ? ` [Critic: ${p.critic || '—'}]` : '';
+                return `${p.programName}: ${p.marksObtained.toFixed(1)}/10${criticPart}`;
+              })
+              .join(', ');
             const subPart = `${progStr} (Tot: ${sp.obtainedMarks.toFixed(1)}/${sp.maxMarks})`;
             summitSummaryParts.push(`${label}: ${attPart ? `${attPart} | ${subPart}` : subPart}`);
           } else if (attPart) {

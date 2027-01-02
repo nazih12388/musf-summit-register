@@ -80,6 +80,7 @@ export const ReportsAnalytics = () => {
 
   const [deadlineAlertToast, setDeadlineAlertToast] = useState('');
   const [isExportingExcel, setIsExportingExcel] = useState(false);
+  const [includeCritics, setIncludeCritics] = useState(true);
 
   // Primary Tab: 'monthly', 'selected_months', 'summit_progs', 'participation', 'field_perf', 'assignment_matrix', 'registration_status', 'report_history'
   const [reportType, setReportType] = useState('monthly');
@@ -466,6 +467,7 @@ export const ReportsAnalytics = () => {
       sectionFilter: filterSection,
       classFilter: filterClass,
       teamFilter: filterTeam,
+      includeCritics,
       settings
     });
 
@@ -726,6 +728,25 @@ export const ReportsAnalytics = () => {
         </div>
 
         <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={() => setIncludeCritics((prev) => !prev)}
+            className={`min-h-[44px] py-2.5 px-3.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition border shadow-xs cursor-pointer ${
+              includeCritics
+                ? 'bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 border-[#0E7C86]/40'
+                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+            }`}
+            title="Include judge critics & remarks in report, print preview, and PDF"
+          >
+            <input
+              type="checkbox"
+              checked={includeCritics}
+              readOnly
+              className="rounded text-[#0E7C86] pointer-events-none"
+            />
+            <span>Include Critics</span>
+          </button>
+
           <button
             type="button"
             onClick={() => {
@@ -1293,23 +1314,30 @@ export const ReportsAnalytics = () => {
                                       )}
 
                                       {sp.programs.map((prog, pIdx) => (
-                                        <div key={pIdx} className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 flex items-center justify-between gap-1">
-                                          <div className="truncate max-w-[130px]">
-                                            <div className="font-semibold text-slate-800 dark:text-slate-200 truncate text-[11px]" title={prog.programName}>
-                                              {prog.programName}
+                                        <div key={pIdx} className="p-1.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 space-y-1">
+                                          <div className="flex items-center justify-between gap-1">
+                                            <div className="truncate max-w-[130px]">
+                                              <div className="font-semibold text-slate-800 dark:text-slate-200 truncate text-[11px]" title={prog.programName}>
+                                                {prog.programName}
+                                              </div>
+                                              <div className="text-[9px] text-slate-400 font-mono">
+                                                {prog.fieldName}
+                                              </div>
                                             </div>
-                                            <div className="text-[9px] text-slate-400 font-mono">
-                                              {prog.fieldName}
+                                            <div className="text-right shrink-0">
+                                              <span className="font-mono font-bold text-xs text-[#0E7C86] dark:text-teal-400">
+                                                {prog.marksObtained.toFixed(1)}/10
+                                              </span>
+                                              <span className="ml-1 text-[9px] font-bold px-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                                {prog.grade}
+                                              </span>
                                             </div>
                                           </div>
-                                          <div className="text-right shrink-0">
-                                            <span className="font-mono font-bold text-xs text-[#0E7C86] dark:text-teal-400">
-                                              {prog.marksObtained.toFixed(1)}/10
-                                            </span>
-                                            <span className="ml-1 text-[9px] font-bold px-1 rounded bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300">
-                                              {prog.grade}
-                                            </span>
-                                          </div>
+                                          {includeCritics && (
+                                            <div dir="auto" className="text-[10px] text-slate-600 dark:text-slate-300 whitespace-normal break-words border-t border-slate-200/60 dark:border-slate-700/60 pt-1">
+                                              <span className="font-semibold text-slate-500">Critic:</span> {prog.critic || '—'}
+                                            </div>
+                                          )}
                                         </div>
                                       ))}
 
@@ -2820,8 +2848,15 @@ export const ReportsAnalytics = () => {
                                     </div>
                                   )}
                                   {sp.programs.map((prog, pIdx) => (
-                                    <div key={pIdx} className="leading-tight">
-                                      {prog.programName}: <strong className="font-mono">{prog.marksObtained.toFixed(1)}/10</strong>
+                                    <div key={pIdx} className="leading-tight mb-0.5">
+                                      <div>
+                                        {prog.programName}: <strong className="font-mono">{prog.marksObtained.toFixed(1)}/10</strong>
+                                      </div>
+                                      {includeCritics && (
+                                        <div dir="auto" className="text-[8px] text-slate-600 whitespace-normal break-words pl-1">
+                                          Critic: {prog.critic || '—'}
+                                        </div>
+                                      )}
                                     </div>
                                   ))}
                                   {hasPrograms && (
