@@ -3623,9 +3623,11 @@ export const AppProvider = ({ children }) => {
       return entry;
     };
 
-    const updateSummit = (id, updates, actor) => {
+    const updateSummit = async (id, updates, actor) => {
       const existing = summits.find(s => s.id === id);
-      if (!existing) return;
+      if (!existing) {
+        throw new Error(`Summit "${id}" not found.`);
+      }
 
       const forceSyncAll = Boolean(updates.syncAllProgramsToDefaults);
       const normalizedUpdates = { ...updates };
@@ -3656,9 +3658,17 @@ export const AppProvider = ({ children }) => {
         normalizedUpdates.reopenedAfterDeadline = false;
       }
 
-      const nextSummit = { ...existing, ...normalizedUpdates };
+      const rawNextSummit = { ...existing, ...normalizedUpdates, updatedAt: new Date().toISOString() };
+      const nextSummit = Object.fromEntries(
+        Object.entries(rawNextSummit).filter(([, v]) => v !== undefined)
+      );
+
+      // 1. Persist the summit document first and surface any Firestore error clearly
+      await ensureAuthRoleDocSynced();
+      await saveDoc(COLLECTIONS.SUMMITS, id, nextSummit);
       setSummits(prev => prev.map(s => (s.id === id ? nextSummit : s)));
 
+      // 2. Decoupled: propagate default time/date/location to non-custom programs without blocking summit save
       const nextEventTime = getSummitEventTime(nextSummit);
       const hasTimeUpdate = Boolean(
         (updates.eventTime !== undefined || updates.time !== undefined || forceSyncAll) &&
@@ -3719,14 +3729,18 @@ export const AppProvider = ({ children }) => {
         );
       }
 
-      (async () => {
-        await ensureAuthRoleDocSynced();
-        await saveDoc(COLLECTIONS.SUMMITS, id, nextSummit);
-        if (updatedProgs.length > 0) {
-          await batchSaveDocs(COLLECTIONS.PROGRAMS, updatedProgs, 50).catch(() => {});
+      let programSyncWarning = '';
+      if (updatedProgs.length > 0) {
+        try {
+          await batchSaveDocs(COLLECTIONS.PROGRAMS, updatedProgs, 50);
+        } catch (syncErr) {
+          console.warn('[updateSummit] Summit saved, but program sync failed:', syncErr);
+          programSyncWarning = syncErr?.message || 'Program sync failed';
         }
-      })();
+      }
+
       addAuditLog(actor, 'UPDATE_SUMMIT', `Updated summit ${id}`);
+      return { ok: true, summit: nextSummit, programSyncWarning };
     };
 
     const deleteSummit = (id, actor) => {

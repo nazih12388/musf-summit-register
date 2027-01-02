@@ -54,6 +54,8 @@ export const SummitManagement = () => {
   const [isBulkOpen, setIsBulkOpen] = useState(false);
   const [is12MonthOpen, setIs12MonthOpen] = useState(false);
   const [editingSummit, setEditingSummit] = useState(null);
+  const [isUpdatingSummit, setIsUpdatingSummit] = useState(false);
+  const [editSummitError, setEditSummitError] = useState('');
   const [deletingSummitId, setDeletingSummitId] = useState(null);
 
   // Month filter for Month Overview Screen
@@ -171,11 +173,44 @@ export const SummitManagement = () => {
     setIs12MonthOpen(false);
   };
 
-  const handleEditSubmit = (e) => {
+  const handleEditSubmit = async (e) => {
     e.preventDefault();
-    if (!editingSummit) return;
-    updateSummit(editingSummit.id, editingSummit, currentUser?.username);
-    setEditingSummit(null);
+    if (!editingSummit || isUpdatingSummit) return;
+
+    const cleanName = String(editingSummit.name || '').trim();
+    const cleanDate = String(editingSummit.date || '').trim();
+    if (!cleanName) {
+      setEditSummitError('Summit Title is required.');
+      return;
+    }
+    if (!cleanDate) {
+      setEditSummitError('Event Date is required.');
+      return;
+    }
+
+    setEditSummitError('');
+    setIsUpdatingSummit(true);
+    try {
+      await updateSummit(
+        editingSummit.id,
+        {
+          ...editingSummit,
+          name: cleanName,
+          date: cleanDate,
+          month: editingSummit.month || cleanDate.slice(0, 7)
+        },
+        currentUser?.username
+      );
+      setEditingSummit(null);
+    } catch (err) {
+      console.error('[SummitManagement] Failed to update summit:', err);
+      const code = err?.code ? ` (${err.code})` : '';
+      setEditSummitError(
+        `${err?.message || 'Failed to save summit changes to Firestore.'}${code}`
+      );
+    } finally {
+      setIsUpdatingSummit(false);
+    }
   };
 
   // Month summary metrics for active filter
@@ -797,8 +832,22 @@ export const SummitManagement = () => {
 
       {/* Edit Summit Modal */}
       {editingSummit && (
-        <Modal isOpen={Boolean(editingSummit)} onClose={() => setEditingSummit(null)} title="Edit Summit Details" maxWidth="max-w-md">
-          <form onSubmit={handleEditSubmit} className="space-y-3 text-xs">
+        <Modal
+          isOpen={Boolean(editingSummit)}
+          onClose={() => {
+            if (isUpdatingSummit) return;
+            setEditSummitError('');
+            setEditingSummit(null);
+          }}
+          title="Edit Summit Details"
+          maxWidth="max-w-md"
+        >
+          <form onSubmit={handleEditSubmit} noValidate className="space-y-3 text-xs">
+            {editSummitError && (
+              <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 font-semibold">
+                {editSummitError}
+              </div>
+            )}
             <div>
               <label className="block font-semibold mb-1">Summit Title</label>
               <input
@@ -960,9 +1009,10 @@ export const SummitManagement = () => {
 
             <button
               type="submit"
-              className="w-full py-2.5 bg-[#0F2A4A] dark:bg-[#0E7C86] text-white font-semibold rounded-xl mt-3 shadow-xs"
+              disabled={isUpdatingSummit}
+              className="w-full py-2.5 bg-[#0F2A4A] dark:bg-[#0E7C86] disabled:opacity-60 text-white font-semibold rounded-xl mt-3 shadow-xs cursor-pointer"
             >
-              Update Summit
+              {isUpdatingSummit ? 'Updating Summit...' : 'Update Summit'}
             </button>
           </form>
         </Modal>
