@@ -84,6 +84,7 @@ export const ReportsAnalytics = () => {
 
   // Primary Tab: 'monthly', 'selected_months', 'summit_progs', 'participation', 'field_perf', 'assignment_matrix', 'registration_status', 'report_history'
   const [reportType, setReportType] = useState('monthly');
+  const [periodScope, setPeriodScope] = useState('all'); // 'all' | 'single' | 'selected' | 'full_year'
 
   // Preview sub-tab: 'summary', 'class_wise', 'team_wise', 'top10', 'matrix', 'dossier'
   const [previewTab, setPreviewTab] = useState('summary');
@@ -711,30 +712,27 @@ export const ReportsAnalytics = () => {
   }, [programs, selectedSummitId, filterSection, filterTeam, fields, sections, teams, entries, students]);
 
   return (
-    <div className="space-y-6">
-      {/* Top Banner with Actions */}
-      <div className="p-6 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-teal-50 dark:bg-teal-950/60 text-[#0E7C86] font-mono text-[10px] font-bold uppercase tracking-wider mb-2">
-            <BarChart3 className="w-3.5 h-3.5" />
-            <span>Collegiate Institutional Evaluation Cell</span>
-          </div>
-          <h2 className="text-xl sm:text-2xl font-bold text-[#0F2A4A] dark:text-white tracking-tight">
-            Academic Reports &amp; Multi-Month Evaluation Center
+    <div className="space-y-4 bg-[#f3f6fa] dark:bg-[#080E18] p-3 sm:p-5 rounded-xl font-['Plus_Jakarta_Sans',sans-serif]">
+      {/* Navy Header */}
+      <div className="p-4 sm:p-5 rounded-xl bg-[#14284b] text-white flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="text-lg sm:text-xl font-bold tracking-tight flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-teal-300 shrink-0" />
+            <span>Academic Reports &amp; Multi-Month Evaluation Center</span>
           </h2>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-2xl">
-            Generate formal monthly audits, multi-month cumulative dossiers, class and house standings, and individual student performance report cards with vector-quality PDF, Excel, and Print exports.
+          <p className="text-xs text-slate-200/90 max-w-2xl">
+            Formal academic audits, class and house standings, and student dossiers with PDF, Excel, and Print exports.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div className="grid grid-cols-1 sm:flex sm:flex-wrap items-center gap-2 w-full lg:w-auto">
           <button
             type="button"
             onClick={() => setIncludeCritics((prev) => !prev)}
-            className={`min-h-[44px] py-2.5 px-3.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-1.5 transition border shadow-xs cursor-pointer ${
+            className={`min-h-[44px] py-2 px-3.5 rounded-xl font-semibold text-xs flex items-center justify-center gap-2 transition border cursor-pointer ${
               includeCritics
-                ? 'bg-teal-50 dark:bg-teal-950/40 text-[#0E7C86] dark:text-teal-300 border-[#0E7C86]/40'
-                : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700'
+                ? 'bg-[#0b6e72] text-white border-[#0b6e72]'
+                : 'bg-white/10 text-white border-white/20 hover:bg-white/15'
             }`}
             title="Include judge critics & remarks in report, print preview, and PDF"
           >
@@ -742,25 +740,18 @@ export const ReportsAnalytics = () => {
               type="checkbox"
               checked={includeCritics}
               readOnly
-              className="rounded text-[#0E7C86] pointer-events-none"
+              className="rounded text-[#0b6e72] pointer-events-none"
             />
             <span>Include Critics</span>
           </button>
 
           <button
             type="button"
-            onClick={() => {
-              if (reportType === 'summit_attendance') {
-                handlePrintSummitAttendance();
-              } else {
-                handlePrint();
-              }
-            }}
-            className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-800 dark:text-slate-200 font-semibold text-xs flex items-center justify-center gap-1.5 transition border border-slate-300 dark:border-slate-700 shadow-xs active:scale-98"
-            title="Preview and print official academic audit matching active filters"
+            onClick={() => handleDownloadPDF()}
+            className="min-h-[44px] py-2 px-4 rounded-xl bg-[#0b6e72] hover:bg-[#095a5d] text-white font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
           >
-            <Printer className="w-4 h-4 text-[#C9A227]" />
-            <span>Print Filtered Report</span>
+            <Download className="w-4 h-4 shrink-0" />
+            <span>Generate Official PDF</span>
           </button>
 
           <button
@@ -775,31 +766,34 @@ export const ReportsAnalytics = () => {
               else if (reportType === 'registration_status') exportTeamRegistrationStatusExcel(teamRegistrationStatusRows, exportMeta);
               else if (reportType === 'summit_attendance') handleExportSummitAttendanceExcel();
             }}
-            className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-xs active:scale-98"
+            className="min-h-[44px] py-2 px-3.5 rounded-xl bg-white text-[#14284b] hover:bg-slate-100 disabled:opacity-60 font-semibold text-xs flex items-center justify-center gap-2 transition cursor-pointer"
           >
-            <FileSpreadsheet className="w-4 h-4" />
+            <FileSpreadsheet className="w-4 h-4 text-[#0b6e72] shrink-0" />
             <span>{isExportingExcel ? 'Generating Excel...' : 'Download Excel'}</span>
           </button>
 
           <button
             type="button"
             onClick={() => {
-              if (reportType === 'monthly' || reportType === 'selected_months') handleDownloadPDF();
-              else handleDownloadPDF();
+              if (reportType === 'summit_attendance') {
+                handlePrintSummitAttendance();
+              } else {
+                handlePrint();
+              }
             }}
-            className="min-h-[44px] py-2.5 px-4 rounded-xl bg-[#0F2A4A] hover:bg-[#1E3A5F] dark:bg-[#0E7C86] text-white font-semibold text-xs flex items-center justify-center gap-2 transition shadow-xs active:scale-98"
+            className="min-h-[44px] py-2 px-3.5 rounded-xl bg-white/10 hover:bg-white/20 text-white font-semibold text-xs flex items-center justify-center gap-2 transition border border-white/20 cursor-pointer"
+            title="Preview and print official academic audit matching active filters"
           >
-            <Download className="w-4 h-4" />
-            <span>Generate Official PDF</span>
+            <Printer className="w-4 h-4 shrink-0" />
+            <span>Print Filtered Report</span>
           </button>
         </div>
       </div>
 
-      {/* Main Report Navigation Tabs */}
-      <div className="flex flex-wrap gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-3 text-xs">
+      {/* Report Type Tabs */}
+      <div className="flex flex-wrap gap-2 text-xs">
         {[
-          { id: 'monthly', label: 'Monthly Report (PDF/Excel)', icon: Calendar },
-          { id: 'selected_months', label: 'Selected Months / Full Year Audit', icon: CalendarDays },
+          { id: 'period', label: 'Period Report', icon: Calendar },
           { id: 'summit_progs', label: '1. Summit Programs List', icon: BookOpen },
           { id: 'participation', label: '2. Participation Report', icon: Users },
           { id: 'field_perf', label: '3. Field-wise Performance', icon: Sliders },
@@ -809,18 +803,28 @@ export const ReportsAnalytics = () => {
           { id: 'report_history', label: 'Report History Log', icon: History }
         ].map(tab => {
           const Icon = tab.icon;
-          const isActive = reportType === tab.id;
+          const isActive =
+            tab.id === 'period'
+              ? reportType === 'monthly' || reportType === 'selected_months'
+              : reportType === tab.id;
           return (
             <button
               key={tab.id}
-              onClick={() => setReportType(tab.id)}
-              className={`px-3 py-2 rounded-xl font-semibold flex items-center gap-1.5 transition ${
+              type="button"
+              onClick={() => {
+                if (tab.id === 'period') {
+                  setReportType(periodScope === 'selected' || periodScope === 'full_year' ? 'selected_months' : 'monthly');
+                } else {
+                  setReportType(tab.id);
+                }
+              }}
+              className={`min-h-[44px] px-3.5 py-2 rounded-xl font-semibold flex items-center gap-2 transition cursor-pointer border ${
                 isActive
-                  ? 'bg-[#0F2A4A] text-white shadow-xs'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
+                  ? 'bg-[#14284b] text-white border-[#14284b]'
+                  : 'bg-white dark:bg-[#0F1B2B] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
               }`}
             >
-              <Icon className={`w-3.5 h-3.5 ${isActive ? 'text-[#0E7C86]' : 'text-slate-400'}`} />
+              <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-teal-300' : 'text-[#0b6e72]'}`} />
               <span>{tab.label}</span>
             </button>
           );
@@ -828,54 +832,66 @@ export const ReportsAnalytics = () => {
       </div>
 
       {/* ======================================================== */}
-      {/* REPORT CONFIGURATION CONSOLE (For Monthly & Multi-Month) */}
+      {/* FILTERS CARD (For Period Report) */}
       {/* ======================================================== */}
       {(reportType === 'monthly' || reportType === 'selected_months') && (
-        <div className="p-5 rounded-2xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs space-y-4 text-xs">
-          <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-3">
-            <div className="flex items-center gap-2">
-              <Filter className="w-4 h-4 text-[#0E7C86]" />
-              <h4 className="font-bold text-sm text-[#0F2A4A] dark:text-white">
-                Report Generation Parameters &amp; Filter Options
-              </h4>
+        <div className="p-4 sm:p-5 rounded-xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 space-y-4 text-xs">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+            {/* 1. Period Mode Filter */}
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
+                Period
+              </label>
+              <select
+                value={periodScope}
+                onChange={(e) => {
+                  const next = e.target.value;
+                  setPeriodScope(next);
+                  if (next === 'all') {
+                    setReportType('monthly');
+                    setSelectedMonth('all');
+                  } else if (next === 'single') {
+                    setReportType('monthly');
+                    if (selectedMonth === 'all') setSelectedMonth(availableMonths[0] || 'all');
+                  } else if (next === 'selected') {
+                    setReportType('selected_months');
+                  } else if (next === 'full_year') {
+                    setReportType('selected_months');
+                    setSelectedMonthsMulti([...availableMonths]);
+                  }
+                }}
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#f3f6fa] dark:bg-slate-800 font-semibold text-[#14284b] dark:text-white"
+              >
+                <option value="all">All months</option>
+                <option value="single">Single month</option>
+                <option value="selected">Selected months</option>
+                <option value="full_year">Full year</option>
+              </select>
             </div>
-            <span className="font-mono text-[11px] text-slate-400">
-              Active Scope: {periodTitle}
-            </span>
-          </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* 1. Month Picker */}
-            {reportType === 'monthly' ? (
+            {periodScope === 'single' && (
               <div>
                 <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
-                  Select Month
+                  Month
                 </label>
                 <select
                   value={selectedMonth}
                   onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-bold text-[#0E7C86]"
+                  className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#f3f6fa] dark:bg-slate-800 font-semibold text-[#0b6e72]"
                 >
-                  <option value="all">All Available Months ({availableMonths.length})</option>
                   {availableMonths.map(m => (
                     <option key={m} value={m}>{formatMonthLabel(m)} ({m})</option>
                   ))}
                 </select>
               </div>
-            ) : (
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="font-semibold text-slate-600 dark:text-slate-400">
-                    Selected Months
-                  </label>
-                  <button
-                    onClick={() => setSelectedMonthsMulti([...availableMonths])}
-                    className="text-[10px] text-[#0E7C86] font-bold hover:underline"
-                  >
-                    Select All (Full Year)
-                  </button>
-                </div>
-                <div className="flex flex-wrap gap-1.5 p-2 bg-slate-50 dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 max-h-24 overflow-y-auto">
+            )}
+
+            {periodScope === 'selected' && (
+              <div className="sm:col-span-2 lg:col-span-1">
+                <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
+                  Select Months
+                </label>
+                <div className="flex flex-wrap gap-1.5 p-2 bg-[#f3f6fa] dark:bg-slate-800/80 rounded-xl border border-slate-200 dark:border-slate-700 max-h-24 overflow-y-auto">
                   {availableMonths.map(m => {
                     const isChecked = selectedMonthsMulti.includes(m);
                     return (
@@ -883,13 +899,13 @@ export const ReportsAnalytics = () => {
                         key={m}
                         type="button"
                         onClick={() => toggleMonthSelection(m)}
-                        className={`px-2 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition ${
+                        className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold flex items-center gap-1 transition cursor-pointer ${
                           isChecked
-                            ? 'bg-[#0F2A4A] text-white'
+                            ? 'bg-[#14284b] text-white'
                             : 'bg-white dark:bg-slate-900 text-slate-600 border border-slate-200'
                         }`}
                       >
-                        {isChecked && <Check className="w-3 h-3 text-teal-400" />}
+                        {isChecked && <Check className="w-3 h-3 text-teal-300" />}
                         <span>{formatMonthLabel(m)}</span>
                       </button>
                     );
@@ -898,31 +914,31 @@ export const ReportsAnalytics = () => {
               </div>
             )}
 
-            {/* 2. Section Scope */}
+            {/* 2. Section */}
             <div>
               <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
-                Collegiate Section
+                Section
               </label>
               <select
                 value={filterSection}
                 onChange={(e) => setFilterSection(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#f3f6fa] dark:bg-slate-800 font-semibold"
               >
-                <option value="all">All Sections (Thamheediyya &amp; Aliya Combined)</option>
+                <option value="all">All Sections</option>
                 <option value="thamheediyya">Thamheediyya</option>
                 <option value="aliya">Aliya</option>
               </select>
             </div>
 
-            {/* 3. Output View Focus */}
+            {/* 3. View Type */}
             <div>
               <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
-                Report View Composition
+                View Type
               </label>
               <select
                 value={viewMode}
                 onChange={(e) => setViewMode(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#f3f6fa] dark:bg-slate-800 font-semibold"
               >
                 <option value="both">Both Class-Wise &amp; Team-Wise</option>
                 <option value="class_wise">Class-Wise Only</option>
@@ -930,128 +946,80 @@ export const ReportsAnalytics = () => {
               </select>
             </div>
 
-            {/* 4. Format Mode */}
+            {/* 4. PDF Detail */}
             <div>
               <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
-                Detail Mode in PDF
+                PDF Detail
               </label>
               <select
                 value={detailMode}
                 onChange={(e) => setDetailMode(e.target.value)}
-                className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 font-semibold text-[#0F2A4A] dark:text-teal-400"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#f3f6fa] dark:bg-slate-800 font-semibold text-[#14284b] dark:text-teal-400"
               >
-                <option value="summary">Summary Tables Only (Compact)</option>
-                <option value="detailed">Detailed Dossier (Each Student's Program &amp; Marks)</option>
+                <option value="summary">Summary Tables Only</option>
+                <option value="detailed">Detailed Dossier</option>
               </select>
             </div>
-          </div>
 
-          {/* Secondary Specific Filter Bar */}
-          <div className="flex flex-wrap items-center gap-3 pt-3 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-500">Focus Class:</span>
+            {/* 5. Focus Class */}
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
+                Focus Class
+              </label>
               <select
                 value={filterClass}
                 onChange={(e) => setFilterClass(e.target.value)}
-                className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#f3f6fa] dark:bg-slate-800 font-semibold"
               >
-                <option value="all">All 5 Classes</option>
+                <option value="all">All Classes</option>
                 {classes.map(c => (
                   <option key={c.id} value={c.id}>{c.name}</option>
                 ))}
               </select>
             </div>
 
-            <div className="flex items-center gap-1.5">
-              <span className="font-semibold text-slate-500">Focus House:</span>
+            {/* 6. Focus House */}
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
+                Focus House
+              </label>
               <select
                 value={filterTeam}
                 onChange={(e) => setFilterTeam(e.target.value)}
-                className="p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#f3f6fa] dark:bg-slate-800 font-semibold"
               >
-                <option value="all">All 4 House Teams</option>
+                <option value="all">All Houses</option>
                 {teams.map(t => (
                   <option key={t.id} value={t.id}>{t.name}</option>
                 ))}
               </select>
             </div>
 
-            <div className="flex-1 max-w-xs relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" />
-              <input
-                type="text"
-                placeholder="Search student by name, CIC, chest..."
-                value={searchStudent}
-                onChange={(e) => setSearchStudent(e.target.value)}
-                className="w-full pl-8 p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs"
-              />
+            {/* 7. Student Search */}
+            <div>
+              <label className="block font-semibold mb-1 text-slate-600 dark:text-slate-400">
+                Search Student
+              </label>
+              <div className="relative">
+                <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <input
+                  type="text"
+                  placeholder="Name, CIC, chest..."
+                  value={searchStudent}
+                  onChange={(e) => setSearchStudent(e.target.value)}
+                  className="w-full min-h-[44px] pl-9 pr-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-[#f3f6fa] dark:bg-slate-800 text-xs"
+                />
+              </div>
             </div>
-          </div>
-
-          {/* ACTIVE APPLIED FILTERS STATUS BANNER */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800 text-xs">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-bold text-slate-500 uppercase tracking-wider text-[10px] flex items-center gap-1 mr-1">
-                <Filter className="w-3.5 h-3.5 text-[#0E7C86]" />
-                Active Filter Scope:
-              </span>
-              <span className="px-2 py-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 font-bold text-[#0F2A4A] dark:text-white">
-                Period: {periodTitle}
-              </span>
-              <span className={`px-2 py-0.5 rounded-lg border font-semibold ${
-                filterSection !== 'all'
-                  ? 'bg-teal-50 dark:bg-teal-950/50 border-teal-300 dark:border-teal-700 text-[#0E7C86] font-bold'
-                  : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
-              }`}>
-                Section: {filterSection === 'all' ? 'All (Thamheediyya & Aliya)' : (filterSection === 'aliya' ? 'Aliya' : 'Thamheediyya')}
-              </span>
-              {filterClass !== 'all' && (
-                <span className="px-2 py-0.5 rounded-lg bg-blue-50 dark:bg-blue-950/50 border border-blue-300 dark:border-blue-700 font-bold text-blue-700 dark:text-blue-300 flex items-center gap-1">
-                  Class: {classes.find(c => c.id === filterClass)?.name || filterClass}
-                  <button onClick={() => setFilterClass('all')} className="hover:text-rose-600" title="Clear class filter"><X className="w-3 h-3" /></button>
-                </span>
-              )}
-              {filterTeam !== 'all' && (
-                <span className="px-2 py-0.5 rounded-lg bg-purple-50 dark:bg-purple-950/50 border border-purple-300 dark:border-purple-700 font-bold text-purple-700 dark:text-purple-300 flex items-center gap-1">
-                  House: {teams.find(t => t.id === filterTeam)?.name || filterTeam}
-                  <button onClick={() => setFilterTeam('all')} className="hover:text-rose-600" title="Clear house filter"><X className="w-3 h-3" /></button>
-                </span>
-              )}
-              {searchStudent.trim() && (
-                <span className="px-2 py-0.5 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700 font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1">
-                  Search: "{searchStudent}"
-                  <button onClick={() => setSearchStudent('')} className="hover:text-rose-600" title="Clear search query"><X className="w-3 h-3" /></button>
-                </span>
-              )}
-              <span className="text-slate-400 font-mono text-[11px] ml-1">
-                ({displayStudentReports.length} students matched)
-              </span>
-            </div>
-
-            {(filterSection !== 'all' || filterClass !== 'all' || filterTeam !== 'all' || searchStudent.trim()) && (
-              <button
-                onClick={() => {
-                  setFilterSection('all');
-                  setFilterClass('all');
-                  setFilterTeam('all');
-                  setSearchStudent('');
-                }}
-                className="px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 font-bold text-[11px] transition flex items-center gap-1 border border-rose-200 dark:border-rose-800"
-              >
-                <X className="w-3 h-3" />
-                <span>Reset All Filters</span>
-              </button>
-            )}
           </div>
         </div>
       )}
 
       {/* ======================================================== */}
-      {/* INTERACTIVE REPORT PREVIEW TABS (For Monthly & Multi-Month) */}
+      {/* REPORT VIEW TABS & SUMMARY CARDS */}
       {/* ======================================================== */}
       {(reportType === 'monthly' || reportType === 'selected_months') && (
         <div className="space-y-4">
-          {/* Sub Tabs */}
           {comprehensiveData.summary.unpublishedMarksCount > 0 && (
             <div className="px-3.5 py-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 flex items-center gap-2 font-semibold">
               <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" />
@@ -1060,58 +1028,68 @@ export const ReportsAnalytics = () => {
               </span>
             </div>
           )}
-          <div className="flex items-center justify-between flex-wrap gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 text-xs">
-            <div className="flex items-center gap-1 overflow-x-auto pb-1">
-              {[
-                { id: 'summary', label: 'Executive Summary & Summits', icon: FileText },
-                { id: 'class_wise', label: 'Class Evaluations (5 Classes)', icon: Building },
-                { id: 'team_wise', label: 'House Standings & Fields', icon: Layers },
-                { id: 'top10', label: 'Period Top 10 Leaders', icon: Award },
-                { id: 'matrix', label: 'Multi-Summit Student Matrix', icon: Table },
-                { id: 'dossier', label: 'Student Detailed Dossiers', icon: Users }
-              ].map(sub => {
-                const Icon = sub.icon;
-                const isAct = previewTab === sub.id;
-                return (
-                  <button
-                    key={sub.id}
-                    onClick={() => setPreviewTab(sub.id)}
-                    className={`px-3 py-1.5 rounded-lg font-bold flex items-center gap-1.5 transition shrink-0 ${
-                      isAct
-                        ? 'bg-[#0E7C86] text-white shadow-xs'
-                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200'
-                    }`}
-                  >
-                    <Icon className="w-3.5 h-3.5" />
-                    <span>{sub.label}</span>
-                  </button>
-                );
-              })}
-            </div>
 
-            <span className="text-xs text-slate-400 font-mono">
-              {displayStudentReports.length} Students Audited
+          {/* Report View Tabs */}
+          <div className="flex flex-wrap gap-2 text-xs">
+            {[
+              { id: 'summary', label: 'Executive Summary & Summits', icon: FileText },
+              { id: 'class_wise', label: 'Class Evaluations', icon: Building },
+              { id: 'team_wise', label: 'House Standings & Fields', icon: Layers },
+              { id: 'top10', label: 'Period Top 10 Leaders', icon: Award },
+              { id: 'matrix', label: 'Multi-Summit Student Matrix', icon: Table },
+              { id: 'dossier', label: 'Student Directory', icon: Users }
+            ].map(sub => {
+              const Icon = sub.icon;
+              const isAct = previewTab === sub.id;
+              return (
+                <button
+                  key={sub.id}
+                  type="button"
+                  onClick={() => setPreviewTab(sub.id)}
+                  className={`min-h-[44px] px-3.5 py-2 rounded-xl font-semibold flex items-center gap-2 transition cursor-pointer border ${
+                    isAct
+                      ? 'bg-[#0b6e72] text-white border-[#0b6e72]'
+                      : 'bg-white dark:bg-[#0F1B2B] text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:bg-slate-50'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{sub.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Matched Student Count (shown once) */}
+          <div className="flex items-center justify-between text-xs text-slate-600 dark:text-slate-400 px-1">
+            <span className="font-semibold">
+              {displayStudentReports.length} students matched
             </span>
           </div>
 
           {/* SUB-VIEW 1: EXECUTIVE SUMMARY & SUMMITS BREAKDOWN */}
           {previewTab === 'summary' && (
-            <div className="space-y-5">
-              {/* Metric summary boxes */}
+            <div className="space-y-4">
+              {/* Summary cards with icons */}
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                 {[
-                  { label: 'Weekly Summits', val: comprehensiveData.summary.totalSummits, col: 'text-[#0F2A4A] dark:text-white' },
-                  { label: 'Programs Held', val: comprehensiveData.summary.totalPrograms, col: 'text-blue-600' },
-                  { label: 'Total Participants', val: comprehensiveData.summary.totalParticipants, col: 'text-emerald-600' },
-                  { label: 'Total Score', val: `${comprehensiveData.summary.totalMarks.toFixed(1)} pts`, col: 'text-purple-600' },
-                  { label: 'Avg Marks %', val: `${comprehensiveData.summary.averageMarksPercentage.toFixed(1)}%`, col: 'text-teal-600' },
-                  { label: 'Avg Attendance %', val: `${comprehensiveData.summary.averageAttendancePercentage.toFixed(1)}%`, col: 'text-amber-600' }
-                ].map((m, idx) => (
-                  <div key={idx} className="p-4 rounded-xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 shadow-xs text-center">
-                    <span className="text-[10px] uppercase font-bold text-slate-400 block mb-1">{m.label}</span>
-                    <span className={`text-xl font-bold ${m.col}`}>{m.val}</span>
-                  </div>
-                ))}
+                  { label: 'Weekly Summits', val: comprehensiveData.summary.totalSummits, icon: Calendar, col: 'text-[#14284b] dark:text-white' },
+                  { label: 'Programs Held', val: comprehensiveData.summary.totalPrograms, icon: BookOpen, col: 'text-[#0b6e72] dark:text-teal-300' },
+                  { label: 'Total Participants', val: comprehensiveData.summary.totalParticipants, icon: Users, col: 'text-emerald-700 dark:text-emerald-300' },
+                  { label: 'Total Score', val: `${comprehensiveData.summary.totalMarks.toFixed(1)} pts`, icon: Award, col: 'text-[#14284b] dark:text-white' },
+                  { label: 'Avg Marks %', val: `${comprehensiveData.summary.averageMarksPercentage.toFixed(1)}%`, icon: BarChart3, col: 'text-[#0b6e72] dark:text-teal-300' },
+                  { label: 'Avg Attendance %', val: `${comprehensiveData.summary.averageAttendancePercentage.toFixed(1)}%`, icon: CheckCircle2, col: 'text-amber-700 dark:text-amber-300' }
+                ].map((m, idx) => {
+                  const Icon = m.icon;
+                  return (
+                    <div key={idx} className="p-4 rounded-xl bg-white dark:bg-[#0F1B2B] border border-slate-200 dark:border-slate-800 space-y-1.5">
+                      <div className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+                        <Icon className="w-4 h-4 text-[#0b6e72] shrink-0" />
+                        <span className="text-[11px] font-semibold">{m.label}</span>
+                      </div>
+                      <div className={`text-xl font-bold ${m.col}`}>{m.val}</div>
+                    </div>
+                  );
+                })}
               </div>
 
               {/* Weekly Summits Table */}
