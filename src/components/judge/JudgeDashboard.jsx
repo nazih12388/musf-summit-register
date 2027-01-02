@@ -269,7 +269,15 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
     ? (summits || []).find((s) => s.id === currentProgram.summitId) || selectedSummitObj
     : selectedSummitObj;
   const isProgramMarkingOpen = isMarkingOpen(currentProgramSummit, settings, currentJudge);
-  const isLocked = currentProgram?.status === 'locked' || currentProgram?.status === 'published';
+  const isExplicitSummitOpen =
+    currentProgramSummit?.markingOpen === true ||
+    currentProgramSummit?.isMarkingClosed === false;
+  const isExplicitEventLocked =
+    currentProgram?.status === 'locked' ||
+    currentProgram?.markingLocked === true;
+  const isLocked =
+    isExplicitEventLocked ||
+    (!isExplicitSummitOpen && currentProgram?.status === 'published');
 
   // Entries for selected program (collapsing same-team entries in group events so all nominated members appear together)
   const currentEntries = useMemo(() => {
@@ -970,7 +978,14 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
               ) : (
                 <div className="space-y-3">
                   {assignedPrograms.map((prog) => {
-                    const progLocked = prog.status === 'locked' || prog.status === 'published';
+                    const progSummitObj = (summits || []).find((s) => s.id === prog.summitId);
+                    const progExplicitSummitOpen =
+                      progSummitObj?.markingOpen === true ||
+                      progSummitObj?.isMarkingClosed === false;
+                    const progLocked =
+                      prog.status === 'locked' ||
+                      prog.markingLocked === true ||
+                      (!progExplicitSummitOpen && prog.status === 'published');
                     const { totalParticipants, isSubmitted, isInProgress } = getProgramScoringSummary(prog);
                     const rawField = fieldsMap?.[prog.fieldId]?.name || prog.fieldName || prog.field || 'General';
                     const fieldLabel = toSentenceCase(rawField);
@@ -1127,12 +1142,11 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   ]
                     .filter(Boolean)
                     .join(' • ');
-                  const statusLabel = isLocked ? 'Closed' : !canEditMarks ? 'Locked' : 'Open';
-                  const statusClasses = isLocked
-                    ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    : !canEditMarks
-                      ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                      : 'bg-teal-500/15 text-[#0E7C86] dark:text-teal-300';
+                  const eventMarkingActive = !isLocked && isProgramMarkingOpen;
+                  const statusLabel = eventMarkingActive ? 'Open' : 'Closed';
+                  const statusClasses = eventMarkingActive
+                    ? 'bg-teal-500/15 text-[#0E7C86] dark:text-teal-300'
+                    : 'bg-rose-500/15 text-rose-600 dark:text-rose-300';
                   return (
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -1618,7 +1632,12 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                   {assignedPrograms.map((prog) => {
                     const sm = summits.find((s) => s.id === prog.summitId);
                     const isSelected = prog.id === selectedProgramId;
-                    const progLocked = prog.status === 'locked' || prog.status === 'published';
+                    const smExplicitOpen = sm?.markingOpen === true || sm?.isMarkingClosed === false;
+                    const progLocked =
+                      prog.status === 'locked' ||
+                      prog.markingLocked === true ||
+                      (!smExplicitOpen && prog.status === 'published');
+                    const sheetMarkingActive = !progLocked && isMarkingOpen(sm, settings, currentJudge);
                     return (
                       <button
                         key={prog.id}
@@ -1640,11 +1659,11 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                           </p>
                         </div>
                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold shrink-0 ${
-                          progLocked
-                            ? 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          !sheetMarkingActive
+                            ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
                             : 'bg-teal-500/15 text-[#0E7C86] dark:text-teal-300'
                         }`}>
-                          {progLocked ? 'Closed' : 'Open'}
+                          {!sheetMarkingActive ? 'Closed' : 'Open'}
                         </span>
                       </button>
                     );
