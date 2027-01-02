@@ -3,6 +3,7 @@ import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { Modal } from '../common/Modal';
 import { ConfirmDialog } from '../common/ConfirmDialog';
+import { sortSummitsLatestFirst } from '../../utils/summitSchedule';
 import {
   Gavel,
   UserPlus,
@@ -545,7 +546,7 @@ export const JudgeManagement = () => {
             className="min-h-[40px] px-3 py-1.5 rounded-xl border border-[#0E7C86]/35 bg-white dark:bg-slate-800 text-xs font-bold text-[#0F2A4A] dark:text-white cursor-pointer"
           >
             <option value="all">All Summits</option>
-            {summits.map((s) => (
+            {sortSummitsLatestFirst(summits).map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name}
               </option>

@@ -18,7 +18,10 @@ import {
   toTimeInputValue,
   toDateTimeLocalInput,
   normalizeFieldLocationsMap,
-  isLibraryProgramInSummit
+  isLibraryProgramInSummit,
+  sortSummitsLatestFirst,
+  getDefaultLatestSummit,
+  isSummitMarkingClosed
 } from '../../utils/summitSchedule';
 import {
   DEFAULT_DRIVE_FOLDER_URL,
@@ -100,6 +103,7 @@ export const ProgramManagement = () => {
     judges = [],
     unionOfficials = [],
     addSummit,
+    updateSummit,
     syncSummitFromLibrary,
     batchUpdateSummitPrograms,
     assignProgramToSummit,
@@ -115,11 +119,27 @@ export const ProgramManagement = () => {
   } = useApp();
   const { currentUser } = useAuth();
 
-  // Active Summit Selector
-  const [selectedSummitId, setSelectedSummitId] = useState(summits[0]?.id || 'summit1');
-  const activeSummit = summits.find((s) => s.id === selectedSummitId) || summits[0];
+  // Active Summit Selector (always sorted latest-first by date, defaulting to latest summit)
+  const sortedSummits = useMemo(() => sortSummitsLatestFirst(summits), [summits]);
+  const hasUserPickedSummitRef = useRef(false);
+  const [selectedSummitId, setSelectedSummitId] = useState(
+    () => getDefaultLatestSummit(summits)?.id || summits[0]?.id || 'summit1'
+  );
+
+  useEffect(() => {
+    if (sortedSummits.length === 0) return;
+    if (!hasUserPickedSummitRef.current || !sortedSummits.some((s) => s.id === selectedSummitId)) {
+      const latest = getDefaultLatestSummit(sortedSummits);
+      if (latest?.id && latest.id !== selectedSummitId) {
+        setSelectedSummitId(latest.id);
+      }
+    }
+  }, [sortedSummits, selectedSummitId]);
+
+  const activeSummit = sortedSummits.find((s) => s.id === selectedSummitId) || sortedSummits[0];
   const activeSummitDefaultTime = getSummitEventTime(activeSummit);
   const activeSummitLock = getSummitLockState(activeSummit);
+  const activeSummitMarkingClosed = isSummitMarkingClosed(activeSummit);
 
   // Section Tab ('thamheediyya' | 'aliya')
   const [activeSection, setActiveSection] = useState('thamheediyya');
@@ -1006,6 +1026,30 @@ export const ProgramManagement = () => {
                     ? 'Registration locked'
                     : 'Registration open'}
               </span>
+              {typeof updateSummit === 'function' && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateSummit(
+                      activeSummit.id,
+                      {
+                        markingOpen: activeSummitMarkingClosed,
+                        isMarkingClosed: !activeSummitMarkingClosed
+                      },
+                      currentUser?.username
+                    )
+                  }
+                  className={`px-2 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-1 border transition cursor-pointer ${
+                    activeSummitMarkingClosed
+                      ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800'
+                      : 'bg-teal-50 text-[#0E7C86] border-teal-200 hover:bg-teal-100 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800'
+                  }`}
+                  title={activeSummitMarkingClosed ? 'Open Judges Marking for this summit' : 'Close Judges Marking for this summit'}
+                >
+                  {activeSummitMarkingClosed ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
+                  <span>{activeSummitMarkingClosed ? 'Judges Marking: Closed' : 'Judges Marking: Open'}</span>
+                </button>
+              )}
             </div>
 
             <select
@@ -1014,6 +1058,7 @@ export const ProgramManagement = () => {
                 if (pendingChangeCount > 0 && !window.confirm('You have unsaved team assignment changes. Switch summit and discard them?')) {
                   return;
                 }
+                hasUserPickedSummitRef.current = true;
                 setPendingAllocations({});
                 setSelectedSummitId(e.target.value);
                 setSelectedProgramIds([]);
@@ -1022,7 +1067,7 @@ export const ProgramManagement = () => {
               }}
               className="w-full min-[900px]:max-w-md text-base sm:text-lg font-bold text-[#0F2A4A] dark:text-white bg-transparent border-b-2 border-[#0E7C86] pb-1 focus:outline-none cursor-pointer"
             >
-              {summits.map((s) => (
+              {sortedSummits.map((s) => (
                 <option
                   key={s.id}
                   value={s.id}

@@ -28,7 +28,9 @@ import {
   toTimeInputValue,
   toDateTimeLocalInput,
   formatTimeTo12h,
-  normalizeFieldLocationsMap
+  normalizeFieldLocationsMap,
+  sortSummitsLatestFirst,
+  isSummitMarkingClosed
 } from '../../utils/summitSchedule';
 
 export const SummitManagement = () => {
@@ -91,15 +93,14 @@ export const SummitManagement = () => {
     return Array.from(set).sort();
   }, [summits]);
 
-  // Filtered summits sorted by date
+  // Filtered summits sorted latest first (chronological descending)
   const filteredSummits = useMemo(() => {
-    return summits
-      .filter(s => {
-        if (selectedMonthFilter === 'all') return true;
-        const m = s.month || (s.date ? s.date.slice(0, 7) : '');
-        return m === selectedMonthFilter;
-      })
-      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+    const filtered = summits.filter(s => {
+      if (selectedMonthFilter === 'all') return true;
+      const m = s.month || (s.date ? s.date.slice(0, 7) : '');
+      return m === selectedMonthFilter;
+    });
+    return sortSummitsLatestFirst(filtered);
   }, [summits, selectedMonthFilter]);
 
   // Preview dates for Bulk creation
@@ -349,6 +350,7 @@ export const SummitManagement = () => {
           // Status badge styling (reflects manual lock OR automatic deadline lock)
           const lockState = getSummitLockState(summit);
           const isLocked = lockState.isLocked;
+          const markingClosed = isSummitMarkingClosed(summit);
           const summitTimeLabel = getSummitEventTime(summit);
           const statusText = summit.status || 'open';
 
@@ -385,6 +387,25 @@ export const SummitManagement = () => {
                         {lockState.isDeadlineLocked ? 'Locked (Deadline Passed)' : isLocked ? 'Locked' : 'Open'}
                       </span>
                     </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateSummit(
+                          summit.id,
+                          { markingOpen: markingClosed, isMarkingClosed: !markingClosed },
+                          currentUser?.username
+                        )
+                      }
+                      title={markingClosed ? 'Open Judges Marking for this Summit' : 'Close Judges Marking for this Summit'}
+                      className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded flex items-center gap-1 border transition cursor-pointer ${
+                        markingClosed
+                          ? 'bg-rose-50 text-rose-700 border-rose-200 hover:bg-rose-100 dark:bg-rose-950/50 dark:text-rose-300 dark:border-rose-800'
+                          : 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                      }`}
+                    >
+                      {markingClosed ? <Lock className="w-2.5 h-2.5" /> : <Unlock className="w-2.5 h-2.5" />}
+                      <span>{markingClosed ? 'Marking Closed' : 'Marking Open'}</span>
+                    </button>
                   </div>
 
                   <div className="flex items-center gap-1 shrink-0">

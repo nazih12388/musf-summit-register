@@ -1,8 +1,14 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { useApp } from '../../context/AppContext';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { getEffectiveProgramTime, getEffectiveProgramLocation } from '../../utils/summitSchedule';
+import {
+  getEffectiveProgramTime,
+  getEffectiveProgramLocation,
+  sortSummitsLatestFirst,
+  getDefaultLatestSummit,
+  isSummitMarkingClosed
+} from '../../utils/summitSchedule';
 import {
   Gavel,
   Lock,
@@ -174,17 +180,12 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
   // Strict per-judge scoping: only show explicitly assigned programs
   const isUnrestricted = false;
 
-  // Admin mark edit restriction check:
-  // Both global settings and per-judge settings must permit editing
-  const canEditMarks =
-    settings?.allowJudgeMarkEditing !== false &&
-    currentJudge?.allowMarkEditing !== false;
-
+  const hasUserPickedSummitRef = useRef(false);
   const [selectedSummitFilter, setSelectedSummitFilter] = useState('all');
   const [searchFilter, setSearchFilter] = useState('');
   const [participantSearch, setParticipantSearch] = useState('');
 
-  // 1. SUMMITS CONTAINING EXPLICITLY ASSIGNED PROGRAMS FOR THIS JUDGE
+  // 1. SUMMITS CONTAINING EXPLICITLY ASSIGNED PROGRAMS FOR THIS JUDGE (sorted latest-first)
   const publishedSummits = useMemo(() => {
     const activeSummits = (summits || []).filter(s => s.status && s.status !== 'planned' && s.status !== 'cancelled');
     const assignedSummitIds = new Set();
@@ -194,8 +195,31 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
         assignedSummitIds.add(p.summitId);
       }
     });
-    return activeSummits.filter(s => assignedSummitIds.has(s.id));
+    return sortSummitsLatestFirst(activeSummits.filter(s => assignedSummitIds.has(s.id)));
   }, [summits, programs, judgeIdentifiers, explicitlyAssignedProgramIds]);
+
+  // Auto-select latest summit on load unless the judge explicitly picked another option
+  useEffect(() => {
+    if (publishedSummits.length === 0) return;
+    if (!hasUserPickedSummitRef.current) {
+      const latest = getDefaultLatestSummit(publishedSummits);
+      if (latest?.id && selectedSummitFilter !== latest.id) {
+        setSelectedSummitFilter(latest.id);
+      }
+    }
+  }, [publishedSummits, selectedSummitFilter]);
+
+  const selectedSummitObj = useMemo(() => {
+    if (selectedSummitFilter === 'all') return getDefaultLatestSummit(publishedSummits);
+    return publishedSummits.find((s) => s.id === selectedSummitFilter) || null;
+  }, [publishedSummits, selectedSummitFilter]);
+
+  // Admin mark edit restriction check:
+  // Global settings, per-judge settings, AND per-summit marking toggle must permit editing
+  const canEditMarks =
+    settings?.allowJudgeMarkEditing !== false &&
+    currentJudge?.allowMarkEditing !== false &&
+    !isSummitMarkingClosed(selectedSummitObj, settings);
 
   const publishedSummitIds = useMemo(() => new Set(publishedSummits.map(s => s.id)), [publishedSummits]);
 
@@ -772,8 +796,8 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                         canEditMarks ? 'bg-emerald-400' : 'bg-slate-300'
                       }`}
                     />
-                    <span className={canEditMarks ? 'text-emerald-100' : 'text-slate-200'}>
-                      {canEditMarks ? 'Scoring open' : 'Scoring closed'}
+                    <span className={canEditMarks ? 'text-emerald-100' : 'text-rose-200'}>
+                      {canEditMarks ? 'Scoring open' : 'Marking Closed by Admin'}
                     </span>
                   </span>
                 </div>
@@ -837,6 +861,7 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
             value={selectedSummitFilter}
             onChange={(e) => {
               const nextVal = e.target.value;
+              hasUserPickedSummitRef.current = true;
               requestGuardedAction(() => {
                 setSelectedSummitFilter(nextVal);
                 setSelectedProgramId('');
@@ -856,6 +881,15 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
             ))}
           </select>
         </div>
+
+        {!canEditMarks && (
+          <div className="p-3.5 rounded-2xl bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold flex items-center gap-2">
+            <Lock className="w-4 h-4 shrink-0" />
+            <span>
+              Marking Closed by Admin — You can view existing scores, but editing or submitting new marks is currently locked.
+            </span>
+          </div>
+        )}
 
         {toastMsg && (
           <div
@@ -926,14 +960,16 @@ export const JudgeDashboard = ({ activeTab = 'home', setActiveTab, isDark, setIs
                         ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                         : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
 
+                    const progSummit = publishedSummits.find((s) => s.id === prog.summitId);
+                    const progMarkingClosed = !canEditMarks || isSummitMarkingClosed(progSummit, settings);
                     const actionLabel =
-                      isSubmitted || progLocked || !canEditMarks
+                      isSubmitted || progLocked || progMarkingClosed
                         ? 'View marks'
                         : isInProgress
                           ? 'Continue'
                           : 'Start scoring';
                     const actionBtnClass =
-                      isSubmitted || progLocked || !canEditMarks
+                      isSubmitted || progLocked || progMarkingClosed
                         ? 'bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-[#0F2A4A] dark:text-slate-100'
                         : isInProgress
                           ? 'bg-teal-50 hover:bg-teal-100 dark:bg-teal-950/50 dark:hover:bg-teal-950/80 text-[#0E7C86] dark:text-teal-300 border border-[#0E7C86]/30'

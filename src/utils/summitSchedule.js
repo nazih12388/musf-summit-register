@@ -393,3 +393,51 @@ export function buildMissingSummitProgramsFromLibrary({
     });
 }
 
+export function getSummitDateTimestamp(summit) {
+  const raw = String(summit?.date || summit?.startDate || '').trim();
+  if (!raw) return 0;
+  const iso = raw.slice(0, 10);
+  const ts = Date.parse(`${iso}T12:00:00Z`);
+  if (!Number.isNaN(ts)) return ts;
+  const fallback = Date.parse(raw);
+  return Number.isNaN(fallback) ? 0 : fallback;
+}
+
+export function getSummitNumberFromName(summit) {
+  const name = String(summit?.name || '');
+  const match = name.match(/(\d+)\s*$/);
+  return match ? Number(match[1]) : 0;
+}
+
+export function sortSummitsLatestFirst(summitsList = []) {
+  return [...(summitsList || [])].sort((a, b) => {
+    const da = getSummitDateTimestamp(a);
+    const db = getSummitDateTimestamp(b);
+    if (db !== da) return db - da;
+
+    const ca = Date.parse(a?.createdAt || '') || 0;
+    const cb = Date.parse(b?.createdAt || '') || 0;
+    if (cb !== ca) return cb - ca;
+
+    const na = getSummitNumberFromName(a);
+    const nb = getSummitNumberFromName(b);
+    if (nb !== na) return nb - na;
+
+    return String(b?.name || '').localeCompare(String(a?.name || ''));
+  });
+}
+
+export function getDefaultLatestSummit(summitsList = []) {
+  const sorted = sortSummitsLatestFirst(summitsList);
+  if (sorted.length === 0) return null;
+  const active = sorted.find((s) => s?.status && s.status !== 'planned' && s.status !== 'cancelled');
+  return active || sorted[0];
+}
+
+export function isSummitMarkingClosed(summit = null, settings = null) {
+  if (settings && settings.allowJudgeMarkEditing === false) return true;
+  if (!summit) return false;
+  return summit.isMarkingClosed === true || summit.markingOpen === false;
+}
+
+
