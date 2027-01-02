@@ -188,6 +188,10 @@ export const SummitManagement = () => {
       return;
     }
 
+    const derivedMonth = /^\d{4}-\d{2}-\d{2}$/.test(cleanDate)
+      ? cleanDate.slice(0, 7)
+      : String(editingSummit.month || '').trim();
+
     setEditSummitError('');
     setIsUpdatingSummit(true);
     try {
@@ -197,7 +201,7 @@ export const SummitManagement = () => {
           ...editingSummit,
           name: cleanName,
           date: cleanDate,
-          month: editingSummit.month || cleanDate.slice(0, 7)
+          month: derivedMonth
         },
         currentUser?.username
       );
@@ -865,7 +869,7 @@ export const SummitManagement = () => {
                 <input
                   type="month"
                   required
-                  value={editingSummit.month}
+                  value={editingSummit.month || (editingSummit.date ? editingSummit.date.slice(0, 7) : '')}
                   onChange={(e) => setEditingSummit(prev => ({ ...prev, month: e.target.value }))}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                 />
@@ -875,8 +879,15 @@ export const SummitManagement = () => {
                 <input
                   type="date"
                   required
-                  value={editingSummit.date}
-                  onChange={(e) => setEditingSummit(prev => ({ ...prev, date: e.target.value, month: e.target.value.slice(0, 7) }))}
+                  value={editingSummit.date || ''}
+                  onChange={(e) => {
+                    const nextDate = e.target.value;
+                    setEditingSummit(prev => ({
+                      ...prev,
+                      date: nextDate,
+                      month: nextDate ? nextDate.slice(0, 7) : prev.month
+                    }));
+                  }}
                   className="w-full p-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900"
                 />
               </div>

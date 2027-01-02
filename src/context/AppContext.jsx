@@ -3633,6 +3633,18 @@ export const AppProvider = ({ children }) => {
       const normalizedUpdates = { ...updates };
       delete normalizedUpdates.syncAllProgramsToDefaults;
 
+      if (updates.date !== undefined || updates.startDate !== undefined) {
+        const cleanDateVal = cleanTimeString(updates.date ?? updates.startDate ?? '');
+        if (cleanDateVal) {
+          normalizedUpdates.date = cleanDateVal;
+          if (existing.startDate !== undefined || updates.startDate !== undefined) {
+            normalizedUpdates.startDate = cleanDateVal;
+          }
+          if (/^\d{4}-\d{2}-\d{2}/.test(cleanDateVal)) {
+            normalizedUpdates.month = cleanDateVal.slice(0, 7);
+          }
+        }
+      }
       if (updates.fieldLocations !== undefined) {
         normalizedUpdates.fieldLocations = normalizeFieldLocationsMap(updates.fieldLocations);
       }
@@ -3665,7 +3677,10 @@ export const AppProvider = ({ children }) => {
 
       // 1. Persist the summit document first and surface any Firestore error clearly
       await ensureAuthRoleDocSynced();
-      await saveDoc(COLLECTIONS.SUMMITS, id, nextSummit);
+      const saved = await saveDoc(COLLECTIONS.SUMMITS, id, nextSummit);
+      if (saved === false) {
+        throw new Error('Failed to save summit to Firestore. Please check your Firebase sign-in permissions or quota.');
+      }
       setSummits(prev => prev.map(s => (s.id === id ? nextSummit : s)));
 
       // 2. Decoupled: propagate default time/date/location to non-custom programs without blocking summit save
